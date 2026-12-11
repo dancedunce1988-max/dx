@@ -4732,7 +4732,7 @@
 <body>
 <div id="app">
   <header>
-    <h1>知識ドリル<span>DX</span><span class="ver-tag">ver14.60</span></h1>
+    <h1>知識ドリル<span>DX</span><span class="ver-tag">ver14.63</span></h1>
     <div class="header-actions">
       <button class="home-btn" onclick="showHelp()">📖 せつめい</button>
       <button class="home-btn" onclick="showHome()">ホームへ</button>
@@ -10176,6 +10176,16 @@ const kwsProfile = {
   perStrokeMin: 0.42, lenMin: 0.60, lenMax: 3.30, strokeDiffMax: 0,
   checkpointTol: 6.5, checkpointThreshold: 0.40
 };
+// 画数の少ない字（4画以下）だけに使う、易しめの判定基準（教員の指示、2026-12-11：
+// 「漢字Questで画数が少ない漢字の判定が厳しい。体感で三倍くらい簡単に」）。
+// 画が少ないと1画のぶれが全体の割合に大きく響くため、位置のずれの許容幅と各割合の
+// 下限をゆるめる。画数の過不足（strokeDiffMax）はゆるめない（書き間違いの手がかりなので）。
+// 今は漢字Quest（mbSubmitJudge）だけが使う。
+const KWS_SMALL_STROKE_MAX = 4;
+const kwsProfileSmall = Object.assign({}, kwsProfile, {
+  tol: 25, hitMin: 0.55, assignMin: 0.50, covMin: 0.30, perStrokeMin: 0.40, lenMin: 0.36
+});
+// 2026-12-11、教員が「漢字Quest_4画以下判定基準_調整ツール.html」で実際に書いて決めた値。
 
 const KWS_VB = 109;             // KanjiVGの元のviewBoxサイズ（1文字あたり）
 const KWS_CHAR_CELL_PX = 520;   // 1文字あたりの内部解像度（px）
@@ -11440,19 +11450,21 @@ function kwsCharIndexForStroke(strokePts, charCount){
 }
 
 // 2文字の言葉を、文字ごとに分けて判定する（○×表示・一言診断・全体合否のAND判定に使う）
-function kwsEvaluateCharacters(kdata, completedStrokes, profile){
+// smallProfile（省略可）：その文字の画数がKWS_SMALL_STROKE_MAX以下のときだけ、profileの代わりに使う基準。
+function kwsEvaluateCharacters(kdata, completedStrokes, baseProfile, smallProfile){
   const charCount = kdata.charCount;
   const buckets = Array.from({ length: charCount }, () => []);
   completedStrokes.forEach(strokePts => {
     buckets[kwsCharIndexForStroke(strokePts, charCount)].push(strokePts);
   });
 
-  const CP_TOL = profile.checkpointTol * KWS_SCALE;
   const results = [];
   for(let c = 0; c < charCount; c++){
     const start = kdata.firstStrokeIndices[c];
     const end = c + 1 < charCount ? kdata.firstStrokeIndices[c + 1] : kdata.strokes.length;
     const targetStrokes = kdata.strokes.slice(start, end);
+    const profile = (smallProfile && targetStrokes.length <= KWS_SMALL_STROKE_MAX) ? smallProfile : baseProfile;
+    const CP_TOL = profile.checkpointTol * KWS_SCALE;
     const totalTargetLen = targetStrokes.reduce((s, t) => s + t.totalLength, 0);
     const r = kwsEvaluateAgainstStrokes(targetStrokes, totalTargetLen, buckets[c], profile);
 
@@ -14591,8 +14603,8 @@ function mgApplyPendingEventXp(st){
 }
 /* だるま落とし〜文の成分〜（ミニゲーム試作/だるま落とし/daruma_kokkaku.html、2026-11-03〜試作）は「文の成分・文節相互の関係」
    （bunsetsu_kankei）。塔を1本完成させるたびに＋1、まちがいでは下げない（教員の指示）。 */
-const MG_LVUP_CATS = ["kanji_shiwake", "keigo", "setsuzokushi", "hyougen", "kanbun_yj", "kanbun_kt", "shikibetsu", "bunsetsu_kankei", "koji", "doushi_katsuyo", "hinshi"];   // hinshi：品詞でGO！（正解1問ごとに＋1、2026-11-26〜）
-//   // doushi_katsuyo：変化の里（2026-11-23〜、試作）／koji：故事成語すごろく（正解1問ごとに＋1、2026-11-15〜）
+const MG_LVUP_CATS = ["kanji_shiwake", "keigo", "setsuzokushi", "hyougen", "kanbun_yj", "kanbun_kt", "shikibetsu", "bunsetsu_kankei", "koji", "doushi_katsuyo", "katsuyo", "hinshi"];   // hinshi：品詞でGO！（正解1問ごとに＋1、2026-11-26〜）
+//   // doushi_katsuyo：変化の里（2026-11-23〜、試作）／katsuyo：活用忍伝の形容詞・形容動詞の問題（2026-12-01〜、動詞の問題はdoushi_katsuyo）／koji：故事成語すごろく（正解1問ごとに＋1、2026-11-15〜）
 function mgApplyPendingLevelUps(st){
   let raw;
   try{ raw = localStorage.getItem(MG_PENDING_LVUP_LSKEY); }catch(e){ raw = null; }
@@ -19860,6 +19872,9 @@ function resetStats(){
    入れないもの：kokugo_minigame_pending_*・kokugo_vs_pending_v1・kokugo_koji_boss_defeated_v1・story_*_done_v1・kokugo_mg_played_v1
    （本体へ反映するための書き置き・合図。もう反映ずみの分を新しい端末でもう一度足してしまうため）。
    日付で解禁するゲーム（つなぎ橋・九尾・魔術道・言霊並べ・竹林・鯉）は端末の日付で決まり、保存された解禁状態はない。 */
+/* ミニゲームの記録のキー。新しいミニゲームを作ったら、必ずここに足す（2026-12-01、教員の指示）。
+   足すだけで ①記録の書き出し・読みこみ ②管理者画面（記録の中身が自動で入力欄になる：adminAutoSecs）に入る。
+   名前つきの見やすい欄や、つじつま合わせが要るなら ADMIN_GAME_FORMS にも書く（活用忍伝を参考に）。 */
 const MG_SAVE_KEYS = [
   {key:"kokugo_daruma_unlocked_v1", label:"叩け！文節だるま落とし の解禁", flag:true},
   {key:"kokugo_panda_unlocked_v1",  label:"大熊猫の竹林わたり の解禁（解禁日前）", flag:true},
@@ -20187,6 +20202,8 @@ const ADMIN_CSS = `<style>
   #adminRec .adm-h{font-weight:bold;font-size:.86rem;margin:10px 0 2px;color:#444}
   #adminRec .adm-chip{display:inline-flex;align-items:center;gap:4px;margin:3px;padding:4px 10px;border:1px solid #ddd;border-radius:16px;font-size:.84rem;cursor:pointer;background:#fafafa;user-select:none}
   #adminRec .adm-chip input{margin:0}
+  #adminRec .adm-auto-box{margin-top:10px;border-top:1px dashed #ccc;padding-top:4px}
+  #adminRec .adm-auto-box>summary{cursor:pointer;font-size:.86rem;color:#555}
   #adminRec .adm-chip:has(input:checked){background:#fff1c9;border-color:#e0b23a;font-weight:bold}
   #adminRec .adm-chip:has(input:disabled){opacity:.7;cursor:default}
   #adminRec .adm-grid{display:flex;flex-wrap:wrap;gap:4px 8px}
@@ -20513,7 +20530,7 @@ function adminMgSummary(key, raw){
     case "kokugo_kotodama_shoko_v1": return `巻のクリア ${Object.values(o.kanClears||{}).filter(v => v > 0).length}・挑戦 ${o.plays||0}回`;
     case "panda_chikurin_v1": return `踏破 ${n((o.stageClear||{}).yj) + n((o.stageClear||{}).kt)}か所・笹 ${o.sasa||0}本`;
     case "koji_sugoroku_v1": return `ゴール ${o.clears||0}回・倒したボス ${Object.values(o.defeated||{}).filter(v => v > 0).length}体・赤 ${(o.redOwned||[]).length}色`;
-    case "katsuyo_ninpou_v1": return `クリア ${Object.values(o.stars||{}).filter(v => v > 0).length}章・星 ${Object.values(o.stars||{}).reduce((a, v) => a + (Number(v)||0), 0)}個`;
+    case "katsuyo_ninpou_v1": return `忍者Lv${adminNinpouLv(o.xp||0)}・クリア ${Object.values(o.stars||{}).filter(v => v > 0).length}章・星 ${Object.values(o.stars||{}).reduce((a, v) => a + (Number(v)||0), 0)}個・${o.ryo||0}両`;
     case "kokugoBattleStats_v1": return `対戦 ${o.plays||0}回`;
     case "nobiru_records_v1": return `${n(o)}教材`;
   }
@@ -20668,12 +20685,13 @@ function adminMgCardHtml(){
     <div class="card" style="margin-top:12px" data-zone="mg"><h3 class="section">🎮 ミニゲーム・二人対戦・そのほか</h3>
       <p class="note" style="margin:0 0 4px">見出しを押すと開きます。直したら、下の「保存」を押してください。</p>
       ${adminSec("🔓", "隠しコマンドの解禁", `${flagOn}/${flagMs.length}`, flags)}
-      ${adminSec("🪵", "叩け！文節だるま落とし", sum("daruma_kokkaku_save_v1"), darumaBody)}
-      ${adminSec("🦊", "九尾の化かし合い", sum("kitsune_bakashiai_v4"), kitsuneBody)}
-      ${adminSec("🔮", "表現の魔術道", sum("gihou_madousho_v1"), gihouBody)}
+      ${adminSec("🪵", "叩け！文節だるま落とし", sum("daruma_kokkaku_save_v1"), darumaBody + adminAutoFieldsHtml("daruma_kokkaku_save_v1"))}
+      ${adminSec("🦊", "九尾の化かし合い", sum("kitsune_bakashiai_v4"), kitsuneBody + adminAutoFieldsHtml("kitsune_bakashiai_v4"))}
+      ${adminSec("🔮", "表現の魔術道", sum("gihou_madousho_v1"), gihouBody + adminAutoFieldsHtml("gihou_madousho_v1"))}
       ${adminGameSecs()}
-      ${adminSec("⚔️", "二人対戦", sum("kokugoBattleStats_v1"), battleBody)}
-      ${adminSec("📗", "伸びる読解（前回との比較）", sum("nobiru_records_v1"), `<p class="note" style="margin:0">教材ごとの「前回・最高の経験値・回数」です。直すときは下の「JSONで直す」で。</p>`)}
+      ${adminAutoSecs()}
+      ${adminSec("⚔️", "二人対戦", sum("kokugoBattleStats_v1"), battleBody + adminAutoFieldsHtml("kokugoBattleStats_v1"))}
+      ${adminSec("📗", "伸びる読解（前回との比較）", sum("nobiru_records_v1"), `<p class="note" style="margin:0">教材ごとの「前回・最高の経験値・回数」です。</p>` + adminAutoFieldsHtml("nobiru_records_v1", true))}
       ${adminSec("🛠️", "JSONで直す（上級者向け）", "全ゲーム", jsonRows + `<p class="note">JSONを書きかえたゲームは、上の入力よりJSONが優先されます。</p>`)}
       <div class="adm-savebar" data-bar="mg">
         <span class="msg">変更はありません</span>
@@ -20691,6 +20709,48 @@ function adminMgCardHtml(){
 const ADMIN_PANDA_STAGES = [[1,"レの竹林"],[2,"一二の竹林"],[7,"レ・一二の竹林"],[3,"一レの竹林"],[4,"上下の竹林"],[5,"置き字の竹林"],[6,"まじりあう竹林"]];   // panda_chikurin.html の STAGES_ALL
 const ADMIN_PANDA_RESET_VER = 2;   // panda_chikurin.html の PC_RESET_VER（これとちがうと、ゲームを開いたときに記録が初めからになる）
 const ADMIN_KOJI_RED_TOTAL = (typeof KOJI_REDS !== "undefined") ? KOJI_REDS.length : 200;  // koji_reds_data.js の KOJI_REDS の数（2026-11-20〜本体でも読みこむ）
+/* --- 活用忍伝（katsuyo_ninpou.html）の名前の写し（2026-12-01〜、教員の指示「管理者画面でも細かく後から調整できるように」） ---
+   向こうで章・装備・野良忍者・道場・伝説の相手・地方・団子のお品書きを足したら、ここにも足す。
+   足し忘れても、記録にある項目は「そのほかの項目（自動）」に出るので、直すことはできる。 */
+const ADMIN_NINPOU_CH = [["jo","序 変化の術"],["ichi","一 六つの合言葉"],["ni","二 流派を見抜け"],["san","三 偽忍者の襲来"],["shi","四 巻物の復元"],["tsui","終 城での決戦"],["gai1","外一 港の術者"],["gai2","外二 異国の術者"]];   // CHAPTERS の順（前の章をクリアすると次が開く）
+const ADMIN_NINPOU_TRAIN = ["ichi","ni","san","shi","tsui"];   // 寺子屋の修行がある章
+const ADMIN_NINPOU_SLOTS = [["head","頭"],["face","顔"],["neck","首"],["body","体"],["arm","腕"],["hand","手"],["waist","腰"],["pants","ズボン"],["legs","脚"],["feet","靴"],["weapon","武器"],["acc1","装飾品①"],["acc2","装飾品②"]];
+const ADMIN_NINPOU_TIER = ["見習い","下忍","中忍","上忍","伝説"];
+const ADMIN_NINPOU_EQUIP = (() => {   // katsuyo_ninpou.html の EQ_DEF・装飾品・秘宝・道場の品・魔境の宝珠
+  const L = [];
+  [["head",["鉢巻","頭巾","鉢金","鎖頭巾","龍の兜"]],["face",["布面","半頬","面頬","鬼面","影の面"]],["neck",["首巻","数珠","勾玉の首飾り","鈴の首飾り","天狗の数珠"]],
+   ["body",["野良着","忍装束","鎖帷子","黒影装束","天衣"]],["arm",["腕巻","籠手","鉄籠手","鎖籠手","鬼神の籠手"]],["hand",["手甲","革手甲","手甲鉤","鋼の手甲鉤","雷神の手甲"]],
+   ["waist",["帯","忍び帯","道具帯","鎖帯","龍の帯"]],["pants",["股引","忍袴","鎖袴","影袴","天狗袴"]],["legs",["脚絆","布の脛当て","脛当て","鉄の脛当て","風神の脛当て"]],
+   ["feet",["草鞋","足袋","忍び足袋","水蜘蛛","韋駄天の足袋"]],["weapon",["苦無","手裏剣","忍び刀","鎖鎌","影打ちの刀"]]]
+    .forEach(([slot, ns]) => ns.forEach((name, t) => L.push({id:slot + t, slot, tier:t, name})));
+  [["acc_omamori","acc",0,"お守り"],["acc_suzu","acc",1,"鈴"],["acc_magatama","acc",2,"勾玉"],["acc_makimono","acc",2,"巻物入れ"],["acc_neko","acc",3,"招き猫"],["acc_hoju","acc",4,"龍の宝珠"],
+   ["rare_hachimaki","head",1,"✨旋風の鉢巻"],["rare_hagoromo","body",2,"✨月光の羽衣"],["rare_kasumi","face",2,"✨霞の面"],["rare_kote","arm",3,"✨岩砕きの籠手"],["rare_katana","weapon",4,"✨黒風の忍び刀"],
+   ["rare_kinsuzu","acc",2,"✨金の鈴"],["rare_tengu","acc",3,"✨天狗の羽うちわ"],["rare_kakuremino","acc",3,"✨隠れ蓑の札"],["rare_rashin","acc",4,"✨海賊の羅針盤"],["rare_nanban","head",4,"✨南蛮の帽子"],
+   ["dojo_tenugui","head",1,"🥋道場の手ぬぐい"],["dojo_gi","body",2,"🥋道場着"],["dojo_kote","arm",2,"🥋師範代の籠手"],["legend_ougi","acc",4,"🥋初代の扇"],["makyo_hoju","acc",4,"😈魔境の宝珠"]]
+    .forEach(([id, slot, tier, name]) => L.push({id, slot, tier, name}));
+  return L;
+})();
+const ADMIN_NINPOU_START_GEAR = ["body0","feet0","weapon0"];   // START_GEAR（記録がまだ無いときの持ち物）
+// 記録がまだ無いときの形（ゲームの最初と同じ。空の {inv:{}} などを作ると、ゲームが最初の装備を入れてくれなくなるため）
+const adminNinpouInit = () => ({ryo:100, inv:{body0:1, feet0:1, weapon0:1}, got:{body0:1, feet0:1, weapon0:1}, equip:{body:"body0", feet:"feet0", weapon:"weapon0"},
+  alloc:{}, bag:{dango:2, kemuri:1}, stars:{}, seen:{}, shopOpen:false, castleOpen:false});
+const ADMIN_NINPOU_WILD = [["hagure","はぐれ見習い"],["tanuki","狸忍"],["kaeru","蛙忍"],["saru","猿飛び"],["fukuro","梟忍"],["kitsune","狐忍"],["hebi","蛇忍"],["koumori","蝙蝠忍"],["kumo","蜘蛛忍"],
+  ["ookami","狼忍"],["kuma","熊忍"],["taka","鷹忍"],["oni","鬼忍"],["yurei","亡霊忍"],["ryu","龍忍"],["kani","蟹忍"],["kamome","鷗忍"],["tako","蛸忍"],["same","鮫忍"],["oumu","鸚鵡忍"],
+  ["wani","鰐忍"],["kame","亀忍"],["kai","貝忍"],["koban","小判鼠"],
+  ["kotaro","★つむじ風の小太郎"],["okina","★竹取の翁忍"],["kasumi","★水面の霞"],["gozan","★岩砕きの剛山"],["kokufu","★黒き風の主"],["ginji","★荒波の銀次"],["majo","★南海の魔女"],
+  ["mk_kage","😈写し身の影"],["mk_oni","😈魔境の鬼"],["mk_tengu","😈魔天狗"],["mk_nushi","😈魔境の主"],["mk_orochi","😈八つ首の大蛇"]];   // WILD（★＝名のある忍、😈＝魔境）
+const ADMIN_NINPOU_DOJO = [["taro","門下生・太郎"],["hana","門下生・花"],["go","師範代・剛"],["shizu","師範・静"],["tessai","道場主・鉄斎"],["kage","影の師範"]];   // DOJO（前の相手に勝つと次と戦える）
+const ADMIN_NINPOU_LEGENDS = [["lg_kaede","一番弟子・楓"],["lg_okina","初代道場主・翁"],["lg_ouna","初代の奥方・媼"]];   // LEGENDS（隠居の家・伝説の試練）
+const ADMIN_NINPOU_FIELDS = ["里の外れ","竹林の小道","霧の川辺","岩山の峠","影の森","潮風の港","異国の島","魔境"];   // FIELDS
+const ADMIN_NINPOU_PIONEER = 5;   // PIONEER_WINS（その地方で5回勝つまで開拓ボーナス）
+const ADMIN_NINPOU_DANGO = [["godan","五段の団子"],["verb","いろいろな動詞"],["adj","形容詞の団子"],["adjv","形容動詞まぜ団子"]];   // DANGO_LEVELS（茶屋）
+const ADMIN_NINPOU_PTS_PER_LV = 4;   // PTS_PER_LV
+const ADMIN_NINPOU_STATS = ["hp","atk","def","nin","res"];
+const adminNinpouXpNext = lv => 20 + (lv - 1) * 10;   // xpForNext
+function adminNinpouLv(xp){ let lv = 1; xp = Math.max(0, xp || 0); while(xp >= adminNinpouXpNext(lv) && lv < 99){ xp -= adminNinpouXpNext(lv); lv++; } return lv; }
+function adminNinpouXpFor(lv){ let x = 0; for(let i = 1; i < Math.min(99, Math.max(1, lv)); i++) x += adminNinpouXpNext(i); return x; }
+const adminNinpouSlotItems = slot => ADMIN_NINPOU_EQUIP.filter(it => it.slot === (slot.startsWith("acc") ? "acc" : slot));
+const adminNinpouName = id => (ADMIN_NINPOU_EQUIP.find(e => e.id === id) || {name:id}).name;
 const ADMIN_GAME_FORMS = [
   {key:"enro_run_v1", icon:"🐺", title:"炎狼ラン", groups:[
     {h:"記録", fields:[
@@ -20804,7 +20864,209 @@ const ADMIN_GAME_FORMS = [
          }
        }
      }},
+  {key:"katsuyo_ninpou_v1", icon:"🥷", title:"活用忍伝 ―変化ノ極意―",
+   autoSkip:["inv","got","offers"], init:adminNinpouInit,   // 持ち物・図鑑は「1つずつ選ぶ」欄で。任務の一覧(offers)はゲームが作り直す
+   groups:[
+    {h:"忍者", fields:[
+      ["@lv","忍者Lv（経験値と連動）","num",99], ["xp","経験値","num"], ["ryo","両","num"], ["totalOk","これまでの正解数","num"],
+      ["elem","得意属性","sel",[["","なし"],["fire","🔥 火"],["water","💧 水"],["wood","🍃 木"]]],
+      ["qdone","こなした任務の数","num"], ["sandBest","サンドバッグ打ちの最高（正解数）","num"]]},
+    {h:"ステータスの振り分け（忍術ポイント。Lvが1上がるごとに＋" + ADMIN_NINPOU_PTS_PER_LV + "）", fields:[
+      ["alloc.hp","❤️ 体力","num"], ["alloc.atk","⚔️ 攻撃","num"], ["alloc.def","🛡️ 守り","num"], ["alloc.nin","🔥 忍術","num"], ["alloc.res","🔮 結界","num"],
+      ["@pts","残りのポイント","auto"]]},
+    {h:"物語の章（星の数 0〜3。0＝まだ。後ろの章に星をつけると、前の章も星1に）", quick:"max", quickLabels:["全部 星3に","全部 まだに"], fields:ADMIN_NINPOU_CH.map(([id, n]) => ["stars." + id, n, "opt", 3])},
+    {h:"章の物語を見た", quick:"chk", fields:ADMIN_NINPOU_CH.map(([id, n]) => ["seen." + id, n, "chk"])},
+    {h:"寺子屋の修行に合格", quick:"chk", fields:ADMIN_NINPOU_TRAIN.map(id => ["trained." + id, (ADMIN_NINPOU_CH.find(c => c[0] === id) || [id, id])[1], "chk"])},
+    {h:"里の建物・出来事", fields:[
+      ["introSeen","最初の物語を見た","chk"], ["castleOpen","🏯 城が開いた","bool"], ["ryoEarned","はじめて両を手に入れた","chk"], ["shopOpen","🏮 萬屋が開いた","bool"],
+      ["dojoOpen","🥋 道場の工事が終わった","chk"], ["keyItems.kage","🎴 影の認め札（隠居の家が開く）","chk"], ["hermitMet","隠居の家をたずねた","chk"],
+      ["okinaEvent","翁に勝ったあとの話を見た","chk"], ["keyItems.makyo","魔境への道しるべ（翁から）","chk"], ["ounaReveal","媼が姿を見せた","chk"], ["ounaMet","媼と話した","chk"]]},
+    {h:"エンディング（寺子屋で見返せる）", quick:"chk", fields:[["endings.1","🎆 第一部","chk"], ["endings.2","🎌 終幕","chk"], ["endings.3","👑 真・終幕","chk"]]},
+    {h:"道具", fields:[["bag.dango","🍡 団子","num"], ["bag.kemuri","💨 煙玉","num"]]},
+    {h:"着ている装備（持っていない物を選ぶと、持ち物にも入ります）", fields:ADMIN_NINPOU_SLOTS.map(([slot, n]) => ["equip." + slot, n, "sel",
+      [["","（なし）"]].concat(adminNinpouSlotItems(slot).map(it => [it.id, `${it.name}（${ADMIN_NINPOU_TIER[it.tier] || ""}）`]))])},
+    {h:"外の地方（開拓の勝ち数は" + ADMIN_NINPOU_PIONEER + "で開拓ずみ）", fields:[
+      ["fieldMax","いちばん奥まで行った地方","sel", ADMIN_NINPOU_FIELDS.map((n, i) => [String(i), n])]].concat(
+      ADMIN_NINPOU_FIELDS.map((n, i) => ["pioneer." + i, `${n}：開拓の勝ち数`, "opt", ADMIN_NINPOU_PIONEER]))},
+    {h:"魔境", fields:[["makyoWins","魔境で勝った数","num"], ["makyoBoss","魔境の主を倒した回数","opt"], ["makyoTitle","称号","txt"]]},
+    {h:"道場（勝った回数。0＝まだ。前の相手に勝つと次と戦える）", quick:"one", fields:ADMIN_NINPOU_DOJO.map(([id, n]) => ["dojo." + id, n, "opt"])},
+    {h:"伝説の試練（隠居の家。前の相手に勝つと次と戦える）", fields:ADMIN_NINPOU_LEGENDS.map(([id, n]) => ["shinken." + id + ".wins", n + "：勝った回数", "num"]).concat([["shinken.lg_ouna.best","媼：連続正解チャレンジの最高","num"]])},
+    {h:"茶屋（団子屋）のお品書きごとの最高", fields:ADMIN_NINPOU_DANGO.flatMap(([id, n]) => [["chaya.best." + id + ".stars", n + "：星（0〜3）", "num", 3], ["chaya.best." + id + ".coins", n + "：両", "num"]])},
+    {h:"野良忍者の図鑑：出会った回数", fields:ADMIN_NINPOU_WILD.map(([id, n]) => ["dex." + id + ".seen", n, "num"])},
+    {h:"野良忍者の図鑑：倒した回数（出会った回数は、これより少なくならないよう自動で合わせます）", fields:ADMIN_NINPOU_WILD.map(([id, n]) => ["dex." + id + ".beat", n, "num"])},
+   ],
+   get:(o, path) => {
+     if(path === "@lv") return adminNinpouLv(o.xp || 0);
+     if(path === "@pts") return (adminNinpouLv(o.xp || 0) - 1) * ADMIN_NINPOU_PTS_PER_LV - ADMIN_NINPOU_STATS.reduce((a, k) => a + ((o.alloc || {})[k] || 0), 0);
+     if(path === "fieldMax") return String(o.fieldMax || 0);
+     return undefined;
+   },
+   extra:() => adminColHtml("ninv") + adminColHtml("ngot"),
+   live:(F, tid) => {
+     const lv = F("@lv"), xp = F("xp");
+     if(lv && xp){
+       if(tid && tid === lv.id){ const L = Math.max(1, Math.min(99, Math.floor(Number(lv.value) || 1))); if(adminNinpouLv(Number(xp.value) || 0) !== L) xp.value = adminNinpouXpFor(L); }
+       if(document.activeElement !== lv) lv.value = adminNinpouLv(Number(xp.value) || 0);
+       const pts = F("@pts");
+       if(pts) pts.value = (adminNinpouLv(Number(xp.value) || 0) - 1) * ADMIN_NINPOU_PTS_PER_LV - ADMIN_NINPOU_STATS.reduce((a, k) => a + Math.max(0, Number((F("alloc." + k) || {}).value) || 0), 0);
+     }
+     ADMIN_NINPOU_WILD.forEach(([id]) => { const se = F("dex." + id + ".seen"), be = F("dex." + id + ".beat"); if(se && be && Number(be.value) > Number(se.value)) se.value = be.value; });
+   },
+   after:(o, chg, val, note) => {
+     const T = "活用忍伝：";
+     // 振り分けが持ち点をこえたら、大きいものから減らす（ゲームは、こえていると全部を振り直しにしてしまうため）
+     const pts = (adminNinpouLv(o.xp || 0) - 1) * ADMIN_NINPOU_PTS_PER_LV;
+     o.alloc = o.alloc || {};
+     let over = ADMIN_NINPOU_STATS.reduce((a, k) => a + (o.alloc[k] || 0), 0) - pts;
+     if(over > 0){
+       while(over > 0){ const k = ADMIN_NINPOU_STATS.reduce((m, k) => (o.alloc[k] || 0) > (o.alloc[m] || 0) ? k : m, "hp"); o.alloc[k]--; over--; }
+       note(T + `振り分けが忍者Lvの持ち点（${pts}）をこえていたので、大きいものから減らしました`);
+     }
+     // 章は順に開く：後ろの章に星があれば、前の章も星1以上。星のある章は物語を見たことに
+     o.stars = o.stars || {}; o.seen = o.seen || {};
+     const lastCh = ADMIN_NINPOU_CH.reduce((m, [id], i) => (o.stars[id] || 0) > 0 ? i : m, -1);
+     let filled = false;
+     ADMIN_NINPOU_CH.forEach(([id], i) => {
+       if(i < lastCh && !((o.stars[id] || 0) > 0)){ o.stars[id] = 1; filled = true; }
+       if((o.stars[id] || 0) > 0) o.seen[id] = 1;
+     });
+     if(filled) note(T + "後ろの章に星があるので、前の章も星1にしました");
+     if(lastCh >= 0) o.introSeen = 1;
+     // 道場・伝説の試練も、前の相手に勝っていないと次と戦えない
+     o.dojo = o.dojo || {};
+     const lastD = ADMIN_NINPOU_DOJO.reduce((m, [id], i) => (o.dojo[id] || 0) > 0 ? i : m, -1);
+     ADMIN_NINPOU_DOJO.forEach(([id, n], i) => { if(i < lastD && !(o.dojo[id] > 0)){ o.dojo[id] = 1; note(T + `道場：${n}にも勝ったことにしました`); } });
+     if(lastD >= 0 && !o.dojoOpen){ o.dojoOpen = true; note(T + "道場で勝っているので、道場の工事は終わったことにしました"); }
+     if((o.dojo.kage || 0) > 0 && !(o.keyItems || {}).kage){ o.keyItems = o.keyItems || {}; o.keyItems.kage = 1; note(T + "影の師範に勝っているので、影の認め札を持っていることにしました"); }
+     o.shinken = o.shinken || {};
+     const lastL = ADMIN_NINPOU_LEGENDS.reduce((m, [id], i) => ((o.shinken[id] || {}).wins || 0) > 0 ? i : m, -1);
+     ADMIN_NINPOU_LEGENDS.forEach(([id, n], i) => {
+       const r = o.shinken[id];
+       if(i < lastL && !(r && r.wins > 0)){ o.shinken[id] = Object.assign({}, r || {}, {wins:1}); note(T + `伝説の試練：${n}にも勝ったことにしました`); }
+       else if(r && !(r.wins > 0)) delete o.shinken[id];   // 勝っていない相手の記録が残っていると、ゲームは「勝った」とみなすので消す
+     });
+     // 茶屋：星も両も0のお品書きは記録ごと消す
+     if(o.chaya && o.chaya.best) Object.keys(o.chaya.best).forEach(k => { const b = o.chaya.best[k]; if(!b || (!(b.stars > 0) && !(b.coins > 0))) delete o.chaya.best[k]; });
+     // 図鑑：倒した数 ≦ 出会った数。どちらも0なら消す
+     if(o.dex) Object.keys(o.dex).forEach(k => { const d = o.dex[k]; if(!d) return; d.beat = d.beat || 0; d.seen = Math.max(d.seen || 0, d.beat); if(!d.seen) delete o.dex[k]; });
+     // 地方：今いる場所が、行ったことのある地方より奥にならないように
+     if(o.field && (o.field.f || 0) > (o.fieldMax || 0)){ o.field = {f:o.fieldMax || 0}; note(T + "今いる地方を、いちばん奥まで行った地方にしました"); }
+     // 装備：着ている物は持ち物へ（下の「持っている装備」の欄でも、着ている物は外さない）。装飾品の①②に同じ物は着けられない
+     o.equip = o.equip || {}; o.inv = o.inv || {}; o.got = o.got || {};
+     if(o.equip.acc1 && o.equip.acc1 === o.equip.acc2){ delete o.equip.acc2; note(T + "装飾品①と②が同じだったので、②を外しました"); }
+     Object.values(o.equip).forEach(id => { if(id && !o.inv[id]){ o.inv[id] = 1; note(T + `着ている「${adminNinpouName(id)}」を持ち物に入れました`); } });
+     Object.keys(o.inv).forEach(id => { if(o.inv[id]) o.got[id] = 1; });
+     if((o.ryo || 0) > 0 && o.ryo !== 100) o.ryoEarned = true;
+   }},
 ];
+/* --- 管理者画面：記録の中身を自動で欄にする（2026-12-01〜、教員の指示「これから作るミニゲームも、すべて管理者画面で細かく調整できるように」） ---
+   MG_SAVE_KEYS に載っているゲームなら、専用の欄が無くても、記録（JSON）の中の「数・オン/オフ・文字」を1つずつ入力欄にして出す。
+   ・専用の欄があるゲームは、その欄の下に「🧩 そのほかの項目」として、専用の欄で扱っていない項目だけを出す
+     （扱っている項目＝ADMIN_GAME_FORMS の path と autoSkip、手で作った欄は ADMIN_AUTO_SKIP）。
+   ・専用の欄がまだ無いゲーム（新しいゲーム）は、自動の欄だけの見出しを作って出す（adminAutoSecs）。
+   保存は adminApplyAutoFields（変えた欄だけを書きもどす。JSONで直したゲームはJSONが優先）。 */
+const ADMIN_AUTO_MAX = 500;   // 1つのゲームで出す欄の上限（こえた分は「JSONで直す」で）
+const ADMIN_AUTO_WORDS = {plays:"遊んだ回数", clears:"クリア回数", wins:"勝った回数", best:"最高", bestScore:"最高得点", score:"得点", exp:"経験値", xp:"経験値",
+  lv:"レベル", level:"レベル", total:"合計", count:"数", stars:"星", seen:"見た", beat:"倒した", got:"手に入れた", done:"済み", cleared:"クリア", clear:"クリア",
+  unlocked:"解禁", sound:"音", mute:"音を消す", coins:"コイン", ryo:"両", stage:"ステージ", hp:"体力", atk:"攻撃", def:"守り", money:"お金", points:"ポイント",
+  correct:"正解", ok:"正解", ng:"まちがい", miss:"ミス", streak:"連続", combo:"連続", time:"時間", date:"日付", last:"最後", name:"名前", owned:"持っている"};
+const ADMIN_AUTO_SKIP = {   // 手で作った欄・集めものの欄で扱っている項目（その場所から下は自動の欄に出さない）
+  daruma_kokkaku_save_v1:["order","equip","total","done","chBest","pend","headDone"],
+  kitsune_bakashiai_v4:["cleared","zk"],
+  gihou_madousho_v1:["exp","plays","clears","shinyMet","shinyWins","best","power","dragons","achv","got","barrierGot","v","powerV2"],
+  kokugoBattleStats_v1:["plays","history"],
+  koji_sugoroku_v1:["redOwned","stamps","ep"],
+};
+const ADMIN_MG_HAND_SECS = ["daruma_kokkaku_save_v1","kitsune_bakashiai_v4","gihou_madousho_v1","kokugoBattleStats_v1","nobiru_records_v1"];   // adminMgCardHtml で手で作った見出し
+function adminAutoSkipList(key){
+  const L = (ADMIN_AUTO_SKIP[key] || []).slice();
+  const gf = ADMIN_GAME_FORMS.find(g => g.key === key);
+  if(gf){
+    (gf.autoSkip || []).forEach(x => L.push(x));
+    gf.groups.forEach(g => g.fields.forEach(f => { if(f[0].charAt(0) !== "@") L.push(f[0]); }));
+  }
+  return L;
+}
+function adminAutoLeaves(o, skip){
+  const out = []; let over = false;
+  const skipped = path => skip.some(sp => path === sp || path.startsWith(sp + "."));
+  const walk = (v, keys, depth) => {
+    if(out.length >= ADMIN_AUTO_MAX){ over = true; return; }
+    if(keys.length && skipped(keys.join("."))) return;
+    if(typeof v === "number" || typeof v === "boolean" || (typeof v === "string" && v.length <= 80)){ if(keys.length) out.push({keys:keys.slice(), v}); return; }
+    if(v && typeof v === "object" && depth < 6) Object.keys(v).forEach(k => walk(v[k], keys.concat(k), depth + 1));
+  };
+  walk(o, [], 0);
+  return {out, over};
+}
+function adminAutoLabel(keys){
+  const w = ADMIN_AUTO_WORDS[keys[keys.length - 1]];
+  return keys.join(" › ") + (w ? `（${w}）` : "");
+}
+// そのゲームの自動の欄（plain＝見出しの中にそのまま出す。でなければ「そのほかの項目」として折りたたむ）
+function adminAutoFieldsHtml(key, plain){
+  const ki = MG_SAVE_KEYS.findIndex(m => m.key === key);
+  if(ki < 0) return "";
+  const o = adminLsJson(key);
+  if(!o || typeof o !== "object") return "";
+  const {out, over} = adminAutoLeaves(o, adminAutoSkipList(key));
+  if(!out.length) return "";
+  const cells = out.map((f, n) => {
+    const id = `adm_au_${ki}_${n}`, dp = encodeURIComponent(JSON.stringify(f.keys)), label = esc(adminAutoLabel(f.keys));
+    if(typeof f.v === "boolean") return `<label class="adm-chip"><input type="checkbox" id="${id}" data-au="${dp}"${f.v ? " checked" : ""}>${label}</label>`;
+    if(typeof f.v === "number") return `<label class="adm-cell">${label} <input type="number" step="any" id="${id}" data-au="${dp}" value="${f.v}" style="width:6.5em"></label>`;
+    return `<label class="adm-cell">${label} <input type="text" id="${id}" data-au="${dp}" value="${esc(f.v)}" style="width:10em"></label>`;
+  }).join("");
+  const tail = over ? `<p class="note">項目が多いので、${ADMIN_AUTO_MAX}こまで出しています。残りは「JSONで直す」で。</p>` : "";
+  const body = `<p class="note" style="margin:0 0 4px">記録の中身を、名前（記録の中での呼び名）のまま並べています。ゲームどうしのつじつまは自動では合わせないので、意味の分かる項目だけ直してください。</p><div class="adm-grid">${cells}</div>${tail}`;
+  return plain ? body : `<details class="adm-auto-box"><summary>🧩 そのほかの項目（自動で並べたもの・${out.length}こ）</summary>${body}</details>`;
+}
+// 専用の欄がまだ無いゲーム（MG_SAVE_KEYS に足しただけの新しいゲーム）の見出し
+function adminAutoSecs(){
+  return MG_SAVE_KEYS.filter(m => !m.flag && !m.sub && !ADMIN_MG_HAND_SECS.includes(m.key) && !ADMIN_GAME_FORMS.some(g => g.key === m.key)).map(m => {
+    const body = adminAutoFieldsHtml(m.key, true) || `<p class="note" style="margin:0">まだ記録がありません（このゲームを一度遊ぶと、ここに項目が出ます）。</p>`;
+    return adminSec("🎮", m.label, adminMgSummary(m.key, adminLsGet(m.key)), body);
+  }).join("");
+}
+// 自動の欄を記録へ（変えた欄だけ）。同じゲームのほかの欄（writes[key]）があれば、その上に重ねる
+// 記録（JSON文字列）の変わった項目を「場所：前 → 後」で（多いときは先頭の8つ）
+function adminJsonDiff(a, b){
+  let x = null, y = null;
+  try{ x = a == null ? {} : JSON.parse(a); }catch(e){ return []; }
+  try{ y = b == null ? {} : JSON.parse(b); }catch(e){ return []; }
+  if(!x || typeof x !== "object" || !y || typeof y !== "object") return [];
+  const flat = (o, pre, out) => { Object.keys(o || {}).forEach(k => { const v = o[k], p = pre ? pre + "." + k : k;
+    if(v && typeof v === "object") flat(v, p, out); else out[p] = v; }); return out; };
+  const fx = flat(x, "", {}), fy = flat(y, "", {});
+  const keys = [...new Set(Object.keys(fx).concat(Object.keys(fy)))].filter(k => JSON.stringify(fx[k]) !== JSON.stringify(fy[k]));
+  const show = v => v === undefined ? "（なし）" : JSON.stringify(v);
+  const L = keys.slice(0, 8).map(k => `${k}：${show(fx[k])} → ${show(fy[k])}`);
+  if(keys.length > 8) L.push(`ほか${keys.length - 8}か所`);
+  return L;
+}
+function adminApplyAutoFields(writes, jsonEdited){
+  MG_SAVE_KEYS.forEach((m, ki) => {
+    const pre = `adm_au_${ki}_`;
+    if(jsonEdited[m.key] || !adminInputsChanged(pre)) return;
+    let o = null;
+    if(typeof writes[m.key] === "string"){ try{ o = JSON.parse(writes[m.key]); }catch(e){ o = null; } }
+    if(!o || typeof o !== "object") o = adminLsJson(m.key);
+    if(!o || typeof o !== "object") return;
+    document.querySelectorAll(`#adminRec [id^="${pre}"]`).forEach(el => {
+      if(el.disabled || !adminElChanged(el)) return;
+      let keys; try{ keys = JSON.parse(decodeURIComponent(el.getAttribute("data-au"))); }catch(e){ return; }
+      if(!Array.isArray(keys) || !keys.length) return;
+      let v;
+      if(el.type === "checkbox") v = el.checked;
+      else if(el.type === "number"){ v = Number(el.value); if(el.value === "" || !isFinite(v)) return; }
+      else v = el.value;
+      let a = o;
+      for(let i = 0; i < keys.length - 1; i++){ if(!a[keys[i]] || typeof a[keys[i]] !== "object") a[keys[i]] = {}; a = a[keys[i]]; }
+      a[keys[keys.length - 1]] = v;
+    });
+    writes[m.key] = JSON.stringify(o);
+  });
+}
 function adminPathGet(o, path){ return path.split(".").reduce((a,k) => (a && typeof a === "object") ? a[k] : undefined, o); }
 function adminPathSet(o, path, v){
   const ks = path.split("."); let a = o;
@@ -20813,12 +21075,12 @@ function adminPathSet(o, path, v){
 }
 function adminGameSecs(){
   return ADMIN_GAME_FORMS.map((gf, gi) => {
-    const o = adminLsJson(gf.key) || {};
+    const o = adminLsJson(gf.key) || (gf.init ? gf.init() : {});   // 記録がまだ無いときは、ゲームの最初の形で見せる
     const body = gf.groups.map((grp, ri) => {
       const pre = `adm_f_${gi}_${ri}_`;
       let quick = "";
       if(grp.quick === "chk") quick = adminQuickBtns([["全部クリアに",`adminSetChecks('${pre}',true)`],["全部はずす",`adminSetChecks('${pre}',false)`]]);
-      if(grp.quick === "max") quick = adminQuickBtns([["全部 満点で踏破に",`adminSetNumsMax('${pre}')`],["全部 まだに",`adminSetNums('${pre}',0)`]]);
+      if(grp.quick === "max") quick = adminQuickBtns([[(grp.quickLabels || [])[0] || "全部 満点で踏破に",`adminSetNumsMax('${pre}')`],[(grp.quickLabels || [])[1] || "全部 まだに",`adminSetNums('${pre}',0)`]]);
       if(grp.quick === "one") quick = adminQuickBtns([["全部 クリア（1回）に",`adminSetNumsAtLeast('${pre}',1)`],["全部 まだに",`adminSetNums('${pre}',0)`]]);
       if(grp.quick === "three") quick = adminQuickBtns([["全部 3回（仲間）に",`adminSetNumsAtLeast('${pre}',3)`],["全部 まだに",`adminSetNums('${pre}',0)`]]);
       const items = grp.fields.map(([path, label, type, max], fi) => {
@@ -20828,13 +21090,20 @@ function adminGameSecs(){
         if(type === "chk") return adminChip(id, !!v, label, false, grp.chain ? `data-chain="f${gi}_${ri}" data-ci="${fi}"` : "");
         if(type === "bool") return adminChip(id, v !== false, label);
         if(type === "autochk") return adminAutoChip(id, !!v, label);
+        if(type === "sel"){   // 4つめ＝[[値, 表示]...]。値が""の選択肢＝項目を消す（2026-12-01〜）
+          const cur = v == null ? "" : String(v);
+          const opts = (max || []).slice();
+          if(cur !== "" && !opts.some(op => String(op[0]) === cur)) opts.push([cur, cur + "（一覧にない値）"]);
+          return `<label class="adm-cell">${esc(label)} <select id="${id}">${opts.map(([ov, ol]) => `<option value="${esc(String(ov))}"${String(ov) === cur ? " selected" : ""}>${esc(ol)}</option>`).join("")}</select></label>`;
+        }
+        if(type === "txt") return `<label class="adm-cell">${esc(label)} <input type="text" id="${id}" value="${esc(v == null ? "" : String(v))}" style="width:12em"></label>`;
         const num = typeof v === "number" ? v : 0;
         if(type === "auto") return `<label class="adm-cell adm-auto">${esc(label)} <input type="number" id="${id}" value="${num}" style="width:5em" disabled><span class="adm-autotag">自動</span></label>`;
-        return `<label class="adm-cell">${esc(label)} <input type="number" min="0"${max ? ` max="${max}"` : ""} step="${type === "dec" ? "0.1" : "1"}" id="${id}" value="${num}" style="width:5.5em"></label>`;
+        return `<label class="adm-cell">${esc(label)} <input type="number" min="0"${typeof max === "number" ? ` max="${max}"` : ""} step="${type === "dec" ? "0.1" : "1"}" id="${id}" value="${num}" style="width:5.5em"></label>`;
       }).join("");
       const chips = grp.fields.every(f => f[2] === "chk" || f[2] === "bool" || f[2] === "autochk");
       return `<p class="adm-h">${esc(grp.h)}</p>${quick}${chips ? items : `<div class="adm-grid">${items}</div>`}`;
-    }).join("") + (gf.extra ? gf.extra() : "");   // extra＝集めたものを1つずつ選ぶ欄（ADMIN_COLLECTIONS）
+    }).join("") + (gf.extra ? gf.extra() : "") + adminAutoFieldsHtml(gf.key);   // extra＝集めたものを1つずつ選ぶ欄（ADMIN_COLLECTIONS）、最後に自動の欄
     return adminSec(gf.icon, gf.title, adminMgSummary(gf.key, adminLsGet(gf.key)), body);
   }).join("");
 }
@@ -20942,6 +21211,31 @@ const ADMIN_COLLECTIONS = [
      if(o.v !== 1) Object.assign(o, ADMIN_GIHOU_EMPTY());
      const b = {}; adminKeepUnknown(Object.keys(o.barrierGot || {}).filter(k => o.barrierGot[k]), known, sel).forEach(k => { b[k] = true; }); o.barrierGot = b;
    }},
+  {id:"ninv", key:"katsuyo_ninpou_v1", init:adminNinpouInit, h:"🎒 持っている装備（活用忍伝）",
+   note:"着ている装備は、外しても持ち物に残ります（着替えは上の「着ている装備」で）。",
+   groups:() => ADMIN_NINPOU_SLOTS.filter(([s]) => s !== "acc2").map(([s, n]) => ({label:s === "acc1" ? "装飾品" : n, items:adminNinpouSlotItems(s).map(it => ({id:it.id, label:it.name}))})),
+   get:o => o.inv ? Object.keys(o.inv).filter(k => o.inv[k]) : ADMIN_NINPOU_START_GEAR.slice(),
+   set:(o, sel, note, known) => {
+     const inv = {};
+     adminKeepUnknown(Object.keys(o.inv || {}).filter(k => o.inv[k]), known, sel).forEach(k => { inv[k] = 1; });
+     const orig = ((adminLsJson("katsuyo_ninpou_v1") || {}).inv) || {};   // お知らせは、もともと持っていた物を外そうとしたときだけ（いま着せた物は上で知らせ済み）
+     Object.values(o.equip || {}).forEach(id => { if(id && !inv[id]){ inv[id] = 1; if(orig[id]) note(`活用忍伝：「${adminNinpouName(id)}」は着ているので、持ち物に残しました`); } });
+     o.inv = inv;
+     o.got = o.got || {};
+     Object.keys(inv).forEach(k => { o.got[k] = 1; });
+   }},
+  {id:"ngot", key:"katsuyo_ninpou_v1", init:adminNinpouInit, h:"📖 装備の図鑑（手に入れたことがある。売っても残る）",
+   note:"持っている装備は、図鑑にも自動で入ります。",
+   groups:() => ADMIN_NINPOU_SLOTS.filter(([s]) => s !== "acc2").map(([s, n]) => ({label:s === "acc1" ? "装飾品" : n, items:adminNinpouSlotItems(s).map(it => ({id:it.id, label:it.name}))})),
+   get:o => o.got ? Object.keys(o.got).filter(k => o.got[k]) : (o.inv ? Object.keys(o.inv).filter(k => o.inv[k]) : ADMIN_NINPOU_START_GEAR.slice()),
+   set:(o, sel, note, known) => {
+     const got = {};
+     adminKeepUnknown(Object.keys(o.got || {}).filter(k => o.got[k]), known, sel).forEach(k => { got[k] = 1; });
+     const add = Object.keys(o.inv || {}).filter(k => o.inv[k] && !got[k]);
+     add.forEach(k => { got[k] = 1; });
+     if(add.length) note(`活用忍伝：持っている装備（${add.map(adminNinpouName).join("・")}）は図鑑にも残しました`);
+     o.got = got;
+   }},
 ];
 function adminColHtml(cid){
   const C = ADMIN_COLLECTIONS.find(c => c.id === cid);
@@ -21040,8 +21334,14 @@ function adminApplyGameForms(writes, jsonEdited, notes){
       if(!el || path.charAt(0) === "@" || type === "auto" || type === "autochk" || !adminElChanged(el)) return;
       if(type === "chk"){ adminPathSet(o, path, el.checked ? true : undefined); return; }
       if(type === "bool"){ adminPathSet(o, path, el.checked); return; }
+      if(type === "sel"){   // 数字だけの値は数として保存（地方の番号など）。もともと文字の項目は文字のまま
+        const sv = el.value;
+        adminPathSet(o, path, sv === "" ? undefined : (/^-?\d+$/.test(sv) && typeof adminPathGet(o, path) !== "string" ? Number(sv) : sv));
+        return;
+      }
+      if(type === "txt"){ adminPathSet(o, path, el.value === "" ? undefined : el.value); return; }
       let n = type === "dec" ? Math.round(Math.max(0, Number(el.value) || 0) * 10) / 10 : Math.max(0, Math.floor(Number(el.value) || 0));
-      if(max) n = Math.min(max, n);
+      if(typeof max === "number") n = Math.min(max, n);
       adminPathSet(o, path, type === "opt" && n === 0 ? undefined : n);
     });
     if(gf.after) gf.after(o, chg, val, msg => notes.push(msg));
@@ -21157,13 +21457,16 @@ function adminSaveMinigames(){
     writes["kokugoBattleStats_v1"] = JSON.stringify(bs);
   }
   adminApplyGameForms(writes, jsonEdited, notes);   // 炎狼ラン・つなぎ橋・言霊並べ・竹林わたり・鯉
-  adminApplyCollections(writes, jsonEdited, notes); // 集めたもの（赤・スタンプ・エピソード・図鑑・呪文・結界）。上の入力の上に重ねる
+  adminApplyCollections(writes, jsonEdited, notes); // 集めたもの（赤・スタンプ・エピソード・図鑑・呪文・結界・活用忍伝の装備）。上の入力の上に重ねる
+  adminApplyAutoFields(writes, jsonEdited);         // 自動で並べた「そのほかの項目」（2026-12-01〜）
   // 変わったものだけ書く
   const changedKeys = Object.keys(writes).filter(k => (before[k] == null ? null : before[k]) !== writes[k]);
   if(!changedKeys.length){ alert("変わったところはありません。"); return; }
   const names = changedKeys.map(k => {
     const m = MG_SAVE_KEYS.find(x => x.key === k) || {};
-    return `・${m.label || k}\n　${adminMgSummary(k, before[k] == null ? null : before[k])} → ${adminMgSummary(k, writes[k])}`;
+    const s0 = adminMgSummary(k, before[k] == null ? null : before[k]), s1 = adminMgSummary(k, writes[k]);
+    const diff = adminJsonDiff(before[k], writes[k]);   // 要約が同じでも、何が変わったか分かるように（2026-12-01〜）
+    return `・${m.label || k}\n　${s0} → ${s1}` + (diff.length ? "\n　" + diff.join("\n　") : "");
   }).join("\n");
   const noteTxt = notes.length ? "\n\n🔁 自動で合わせたこと：\n・" + notes.join("\n・") : "";
   if(!confirm("次のように書きかえます。よろしいですか？\n\n" + names + noteTxt + "\n\n（「↩ 1つ前にもどす」で元にもどせます）")) return;
@@ -37876,7 +38179,8 @@ function mbSubmitJudge(timedOut){
   if(!timedOut && mbCompletedStrokes.length > 0){
     kwsCtx = mbCtx;
     const logicalStrokes = mbCompletedStrokes.map(s => mbStrokeToLogicalForChar(s, mbChallenge.charIndex, KWS_CHAR_CELL_PX));
-    const charResults = kwsEvaluateCharacters(kdata, logicalStrokes, kwsProfile);
+    // 4画以下の字だけ易しい基準で見る（kwsProfileSmall参照、2026-12-11〜）
+    const charResults = kwsEvaluateCharacters(kdata, logicalStrokes, kwsProfile, kwsProfileSmall);
     ok = charResults[mbChallenge.charIndex].passCore;
   }
   mbJudged = true;

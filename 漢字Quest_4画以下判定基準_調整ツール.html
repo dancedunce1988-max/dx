@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>4画以下 判定基準ツール</title>
+<style>
+  :root{ --bg:#f6f4ee; --card:#fff; --ink:#222; --sub:#666; --line:#ddd; --ok:#1f8a4c; --ng:#c0392b; --accent:#2f6fb5; }
+  *{ box-sizing:border-box; }
+  body{ margin:0; background:var(--bg); color:var(--ink); font-family:"Hiragino Kaku Gothic ProN","Yu Gothic UI","Meiryo",sans-serif; }
+  header{ padding:12px 16px; background:#2b3a4a; color:#fff; }
+  header h1{ margin:0; font-size:18px; }
+  header p{ margin:4px 0 0; font-size:13px; opacity:.85; }
+  main{ display:flex; flex-wrap:wrap; gap:14px; padding:14px 16px; align-items:flex-start; }
+  .card{ background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; }
+  .left{ flex:0 0 auto; }
+  .mid{ flex:1 1 300px; max-width:420px; }
+  .right{ flex:1 1 300px; max-width:460px; }
+  .q{ display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+  .q .ch{ font-size:40px; font-family:"YuKyokasho","Yu Mincho","Hiragino Mincho ProN",serif; line-height:1; }
+  .q .info{ font-size:13px; color:var(--sub); }
+  canvas{ width:320px; height:320px; background:#fffdf7; border:2px solid #8a7a5a; border-radius:6px; touch-action:none; display:block; }
+  .btns{ display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  button{ font:inherit; font-size:14px; padding:6px 12px; border-radius:6px; border:1px solid #aaa; background:#fafafa; cursor:pointer; }
+  button.primary{ background:var(--accent); color:#fff; border-color:var(--accent); font-weight:bold; }
+  label.chk{ font-size:13px; display:flex; align-items:center; gap:4px; margin-top:8px; }
+  .res{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .res .box{ border:2px solid var(--line); border-radius:8px; padding:8px; font-size:13px; }
+  .res .box h3{ margin:0 0 4px; font-size:13px; }
+  .res .verdict{ font-size:28px; font-weight:bold; text-align:center; }
+  .res .ok{ color:var(--ok); } .res .ng{ color:var(--ng); }
+  .res ul{ list-style:none; padding:0; margin:4px 0 0; }
+  .res li{ padding:1px 0; }
+  .res li.bad{ color:var(--ng); font-weight:bold; }
+  .slider{ margin:8px 0; }
+  .slider .top{ display:flex; justify-content:space-between; font-size:13px; }
+  .slider .top b{ color:var(--accent); }
+  .slider .base{ font-size:11px; color:var(--sub); }
+  .slider input{ width:100%; }
+  textarea{ width:100%; height:60px; font-family:Consolas,monospace; font-size:12px; }
+  .list{ display:flex; flex-wrap:wrap; gap:3px; max-height:180px; overflow:auto; margin-top:6px; }
+  .list button{ padding:2px 6px; font-size:16px; min-width:30px; }
+  .list button.cur{ background:var(--accent); color:#fff; }
+  .log{ font-size:13px; margin-top:8px; }
+  h2{ font-size:15px; margin:0 0 6px; }
+  .note{ font-size:12px; color:var(--sub); }
+  @media (max-width:560px){ canvas{ width:calc(100vw - 60px); height:calc(100vw - 60px); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>漢字Quest　4画以下の字の判定基準 調整ツール</h1>
+  <p>書いて「判定」→ 今までの基準と、4画以下用の基準の両方で○×を出します。右のつまみを動かすと、同じ字をその場で判定し直します。</p>
+</header>
+<main>
+  <section class="card left">
+    <div class="q"><span class="ch" id="qCh">一</span><span class="info" id="qInfo"></span></div>
+    <canvas id="cv" width="520" height="520"></canvas>
+    <div class="btns">
+      <button class="primary" id="bJudge">判定</button>
+      <button id="bUndo">一画戻す</button>
+      <button id="bClear">消す</button>
+      <button id="bNext">次の字（ランダム）</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="cGuide"> お手本をうすく表示する</label>
+    <label class="chk"><input type="checkbox" id="cReveal" checked> 判定したあとにお手本を重ねる</label>
+  </section>
+
+  <section class="card mid">
+    <h2>判定の結果</h2>
+    <div class="res">
+      <div class="box" id="rOld"><h3>今までの基準（5画以上と同じ）</h3><div class="verdict">－</div><ul></ul></div>
+      <div class="box" id="rNew"><h3>4画以下用の基準</h3><div class="verdict">－</div><ul></ul></div>
+    </div>
+    <div class="log" id="tally"></div>
+    <h2 style="margin-top:12px;">字をえらぶ（4画以下）</h2>
+    <div class="list" id="list"></div>
+  </section>
+
+  <section class="card right">
+    <h2>4画以下用の基準（つまみで調整）</h2>
+    <div id="sliders"></div>
+    <div class="btns">
+      <button id="bReset">今アプリに入っている値に戻す</button>
+      <button id="bOld">今までの基準と同じ値にする</button>
+    </div>
+    <h2 style="margin-top:12px;">決まった値</h2>
+    <p class="note">この値をClaudeに伝えれば、アプリに反映します。</p>
+    <textarea id="out" readonly></textarea>
+  </section>
+</main>
+
+<script src="kanji_write_elem_stroke_data.js"></script>
+<script src="kanji_write_chugaku_stroke_data.js"></script>
+<script src="kanji_write_stroke_data.js"></script>
+<script>
+// ===== アプリ（kokugo_app.html）と同じ値・同じ判定 =====
+const KWS_NS = 'http://www.w3.org/2000/svg';
+const KWS_VB = 109, CELL = 520, KWS_SCALE = CELL / KWS_VB, SAMPLE_COUNT = 30;
+const BASE = { tol: 20.5, hitMin: 0.78, assignMin: 0.56, covMin: 0.61, perStrokeMin: 0.42, lenMin: 0.60, lenMax: 3.30, strokeDiffMax: 0 };
+const APP_SMALL = Object.assign({}, BASE, { tol: 25, hitMin: 0.55, assignMin: 0.50, covMin: 0.30, perStrokeMin: 0.40, lenMin: 0.36 });
+let small = Object.assign({}, APP_SMALL);
+
+const SLIDERS = [
+  { k:'tol', name:'位置のずれをどこまで許すか', min:10, max:40, step:0.5, fmt:v=>v, desc:'大きいほど易しい' },
+  { k:'hitMin', name:'書いた線のうち、お手本の上にある割合', min:0.4, max:0.95, step:0.01, pct:true, desc:'小さいほど易しい' },
+  { k:'covMin', name:'お手本をなぞれている割合', min:0.3, max:0.9, step:0.01, pct:true, desc:'小さいほど易しい' },
+  { k:'assignMin', name:'1本の線をどの画とみなすかの下限', min:0.3, max:0.8, step:0.01, pct:true, desc:'小さいほど易しい' },
+  { k:'perStrokeMin', name:'1画ごとのなぞれ具合（参考表示用）', min:0.2, max:0.7, step:0.01, pct:true, desc:'○×には使っていない' },
+  { k:'lenMin', name:'線の長さの合計（お手本比の下限）', min:0.3, max:0.9, step:0.01, pct:true, desc:'小さいほど易しい' },
+  { k:'strokeDiffMax', name:'画数の多すぎ・少なすぎを何画まで許すか', min:0, max:2, step:1, fmt:v=>v+'画', desc:'0＝画数ちがいは×' },
+];
+const fmtV = (s, v) => s.pct ? Math.round(v*100)+'%' : (s.fmt ? s.fmt(v) : v);
+
+const svg = document.createElementNS(KWS_NS, 'svg');
+svg.setAttribute('width','0'); svg.setAttribute('height','0');
+svg.style.position = 'absolute'; svg.style.visibility = 'hidden';
+document.body.appendChild(svg);
+
+function scaleD(d){ return d.replace(/-?\d*\.?\d+(?:e[+-]?\d+)?/gi, m => (Math.round(parseFloat(m)*KWS_SCALE*1000)/1000).toString()); }
+function buildStrokes(ds){
+  return ds.map(d => {
+    const sd = scaleD(d);
+    const path2D = new Path2D(sd);
+    const el = document.createElementNS(KWS_NS, 'path'); el.setAttribute('d', sd); svg.appendChild(el);
+    const totalLength = el.getTotalLength();
+    const samples = [];
+    for(let i = 0; i < SAMPLE_COUNT; i++){ const p = el.getPointAtLength(totalLength*i/(SAMPLE_COUNT-1)); samples.push({x:p.x, y:p.y}); }
+    return { path2D, totalLength, samples };
+  });
+}
+const dist = (a,b) => Math.hypot(a.x-b.x, a.y-b.y);
+const pathLen = p => { let l=0; for(let i=1;i<p.length;i++) l+=dist(p[i-1],p[i]); return l; };
+
+const jctx = document.createElement('canvas').getContext('2d');
+function evaluate(targetStrokes, drawn, profile){
+  const totalTargetLen = targetStrokes.reduce((s,t)=>s+t.totalLength, 0);
+  const TOL = profile.tol * KWS_SCALE;
+  jctx.save(); jctx.lineWidth = TOL; jctx.lineCap = 'round'; jctx.lineJoin = 'round';
+  const all = drawn.flat();
+  const hitCount = all.length ? all.filter(p => targetStrokes.some(s => jctx.isPointInStroke(s.path2D, p.x, p.y))).length : 0;
+  const hitRatio = all.length ? hitCount/all.length : 0;
+  const assignment = drawn.map(pts => {
+    let bi=-1, br=0;
+    targetStrokes.forEach((t,ti) => { const r = pts.filter(p => jctx.isPointInStroke(t.path2D, p.x, p.y)).length / pts.length; if(r>br){br=r;bi=ti;} });
+    return br >= profile.assignMin ? bi : -1;
+  });
+  const cov = targetStrokes.map((t,ti) => {
+    const ap = []; assignment.forEach((a,di) => { if(a===ti) ap.push(...drawn[di]); });
+    if(!ap.length) return 0;
+    return t.samples.filter(sp => ap.some(p => dist(p,sp) <= TOL)).length / t.samples.length;
+  });
+  jctx.restore();
+  const coverage = cov.length ? cov.reduce((a,b)=>a+b,0)/cov.length : 0;
+  const lenRatio = totalTargetLen > 0 ? drawn.reduce((s,p)=>s+pathLen(p),0)/totalTargetLen : 0;
+  const strokeCountDiff = Math.abs(drawn.length - targetStrokes.length);
+  const checks = [
+    { label:`画数 ${drawn.length}／${targetStrokes.length}`, ok: strokeCountDiff <= profile.strokeDiffMax },
+    { label:`お手本の上 ${Math.round(hitRatio*100)}%（${Math.round(profile.hitMin*100)}%以上）`, ok: hitRatio >= profile.hitMin },
+    { label:`なぞれている ${Math.round(coverage*100)}%（${Math.round(profile.covMin*100)}%以上）`, ok: coverage >= profile.covMin },
+    { label:`線の長さ ${Math.round(lenRatio*100)}%（${Math.round(profile.lenMin*100)}〜${Math.round(profile.lenMax*100)}%）`, ok: lenRatio >= profile.lenMin && lenRatio <= profile.lenMax },
+  ];
+  return { pass: checks.every(c=>c.ok), checks };
+}
+
+// ===== 4画以下の字を集める（アプリの3つの字形データから、1字ずつ） =====
+const KANJI_RE = /[一-鿿々]/;
+const pool = new Map();
+[window.KANJI_WRITE_ELEM_STROKE_DATA, window.KANJI_WRITE_CHUGAKU_STROKE_DATA, window.KANJI_WRITE_STROKE_DATA].forEach(src => {
+  Object.values(src || {}).forEach(e => {
+    const chs = Array.from(e.kanji || '');
+    if(chs.length !== e.chars.length) return;
+    chs.forEach((ch, i) => { if(KANJI_RE.test(ch) && e.chars[i].length <= 4 && !pool.has(ch)) pool.set(ch, e.chars[i]); });
+  });
+});
+const chars = Array.from(pool.keys()).sort((a,b) => pool.get(a).length - pool.get(b).length || a.localeCompare(b, 'ja'));
+
+// ===== 画面 =====
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+let cur = null, target = null, strokes = [], drawing = null, judged = false, tally = { n:0, old:0, nw:0 };
+
+function pick(ch){
+  cur = ch; target = buildStrokes(pool.get(ch)); strokes = []; judged = false;
+  document.getElementById('qCh').textContent = ch;
+  document.getElementById('qInfo').textContent = `${target.length}画　（全${chars.length}字）`;
+  document.querySelectorAll('#list button').forEach(b => b.classList.toggle('cur', b.textContent === ch));
+  clearResults(); draw();
+}
+function clearResults(){
+  ['rOld','rNew'].forEach(id => { const b = document.getElementById(id); b.querySelector('.verdict').textContent='－'; b.querySelector('.verdict').className='verdict'; b.querySelector('ul').innerHTML=''; b.style.borderColor=''; });
+}
+function draw(){
+  ctx.clearRect(0,0,CELL,CELL);
+  ctx.save(); ctx.strokeStyle = '#e3d9c4'; ctx.lineWidth = 2; ctx.setLineDash([10,10]);
+  ctx.beginPath(); ctx.moveTo(CELL/2,0); ctx.lineTo(CELL/2,CELL); ctx.moveTo(0,CELL/2); ctx.lineTo(CELL,CELL/2); ctx.stroke(); ctx.restore();
+  if(document.getElementById('cGuide').checked || (judged && document.getElementById('cReveal').checked)){
+    ctx.save(); ctx.strokeStyle = judged ? 'rgba(220,60,60,.35)' : 'rgba(0,0,0,.12)';
+    ctx.lineWidth = 15; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    target.forEach(s => ctx.stroke(s.path2D)); ctx.restore();
+  }
+  ctx.save(); ctx.strokeStyle = '#222'; ctx.lineWidth = 13; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  [...strokes, ...(drawing ? [drawing] : [])].forEach(p => {
+    if(p.length < 2) return; ctx.beginPath(); ctx.moveTo(p[0].x,p[0].y); p.forEach(q => ctx.lineTo(q.x,q.y)); ctx.stroke();
+  });
+  ctx.restore();
+}
+function pt(e){ const r = cv.getBoundingClientRect(); return { x:(e.clientX-r.left)*CELL/r.width, y:(e.clientY-r.top)*CELL/r.height }; }
+cv.addEventListener('pointerdown', e => { if(judged){ strokes=[]; judged=false; clearResults(); } cv.setPointerCapture(e.pointerId); drawing=[pt(e)]; draw(); });
+cv.addEventListener('pointermove', e => { if(!drawing) return; drawing.push(pt(e)); draw(); });
+const end = () => { if(!drawing) return; if(drawing.length >= 2) strokes.push(drawing); drawing = null; draw(); };
+cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+
+function showResult(id, r){
+  const b = document.getElementById(id), v = b.querySelector('.verdict');
+  v.textContent = r.pass ? '○' : '×'; v.className = 'verdict ' + (r.pass ? 'ok' : 'ng');
+  b.style.borderColor = r.pass ? 'var(--ok)' : 'var(--ng)';
+  b.querySelector('ul').innerHTML = r.checks.map(c => `<li class="${c.ok?'':'bad'}">${c.ok?'✔':'✖'} ${c.label}</li>`).join('');
+}
+function judge(count){
+  if(!strokes.length) return;
+  const o = evaluate(target, strokes, BASE), n = evaluate(target, strokes, small);
+  showResult('rOld', o); showResult('rNew', n);
+  if(count){ tally.n++; if(o.pass) tally.old++; if(n.pass) tally.nw++; }
+  document.getElementById('tally').textContent = tally.n ? `これまで ${tally.n}回：今までの基準で○ ${tally.old}回／4画以下用で○ ${tally.nw}回` : '';
+  judged = true; draw();
+}
+document.getElementById('bJudge').onclick = () => { if(!judged) judge(true); };
+document.getElementById('bUndo').onclick = () => { if(judged){ judged=false; clearResults(); } strokes.pop(); draw(); };
+document.getElementById('bClear').onclick = () => { strokes=[]; judged=false; clearResults(); draw(); };
+document.getElementById('bNext').onclick = () => { let c; do { c = chars[Math.floor(Math.random()*chars.length)]; } while(c === cur && chars.length > 1); pick(c); };
+document.getElementById('cGuide').onchange = draw;
+document.getElementById('cReveal').onchange = draw;
+
+// 字の一覧
+const list = document.getElementById('list');
+chars.forEach(ch => { const b = document.createElement('button'); b.textContent = ch; b.title = pool.get(ch).length + '画'; b.onclick = () => pick(ch); list.appendChild(b); });
+
+// つまみ
+function renderSliders(){
+  document.getElementById('sliders').innerHTML = SLIDERS.map(s => `
+    <div class="slider">
+      <div class="top"><span>${s.name}</span><b id="v_${s.k}">${fmtV(s, small[s.k])}</b></div>
+      <input type="range" id="s_${s.k}" min="${s.min}" max="${s.max}" step="${s.step}" value="${small[s.k]}">
+      <div class="base">${s.desc}　／　今までの基準：${fmtV(s, BASE[s.k])}　アプリの今の値：${fmtV(s, APP_SMALL[s.k])}</div>
+    </div>`).join('');
+  SLIDERS.forEach(s => {
+    document.getElementById('s_'+s.k).oninput = e => {
+      small[s.k] = parseFloat(e.target.value);
+      document.getElementById('v_'+s.k).textContent = fmtV(s, small[s.k]);
+      updateOut(); if(judged) judge(false);
+    };
+  });
+  updateOut();
+}
+function updateOut(){
+  document.getElementById('out').value = '4画以下の判定基準：' + SLIDERS.map(s => `${s.k}: ${small[s.k]}`).join(', ');
+}
+document.getElementById('bReset').onclick = () => { small = Object.assign({}, APP_SMALL); renderSliders(); if(judged) judge(false); };
+document.getElementById('bOld').onclick = () => { small = Object.assign({}, BASE); renderSliders(); if(judged) judge(false); };
+
+renderSliders();
+pick(chars[0]);
+</script>
+</body>
+</html>

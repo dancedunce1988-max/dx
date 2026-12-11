@@ -31,8 +31,8 @@
        外 異国の術者     … 準備中（形容詞・形容動詞）
      問題はこのページの中で、動詞の一覧と活用の規則から自動で作る（何度遊んでも尽きない）。
      本体のセーブデータ(st)には直接触れず、このページ専用のlocalStorageキー(NP_LSKEY)を使う。
-     正誤は「動詞の活用」（doushi_katsuyo）ジャンルのレベルに反映する（つなぎ橋の練習の谷と同じ数え方：
-     正解2つ＝＋1、まちがい2つ＝−1、1回の差し引きがマイナスなら0）。
+     正解1問ごとに本体のジャンルレベル＋1（まちがえても下がらない）。動詞の問題は「動詞の活用」（doushi_katsuyo）、
+     形容詞・形容動詞の問題は「活用」（katsuyo）に反映する（2026-12-01〜、mgKindOf）。
      絵は NP_IMG にdata URLを入れれば差し替わる（入っていないときは絵文字で代用）。 -->
 <style>
   :root{
@@ -1077,40 +1077,58 @@ if(!SAVE.seen) SAVE.seen = {};       // 章id → 物語を一度見たか
    本体（kokugo_app.html）のジャンルレベルへの反映
    2026-11-23、教員の指示で数え方を変えた：「1問正解するごとに、ジャンルレベルが1つずつ上がる」（まちがえても下がらない）。
    ===================================================================== */
-const MG_CAT = "doushi_katsuyo", MG_GENRE = "動詞の活用";
+/* 2026-12-01、教員の指示：問題の品詞で上げるジャンルを分ける。動詞の問題→「動詞の活用」（doushi_katsuyo）、
+   形容詞・形容動詞の問題→「活用」（katsuyo）。それまでは外伝（形容詞・形容動詞）の正解もすべて「動詞の活用」に入っていた。
+   品詞は問題の中の言葉（q.v／q.x／q.base／団子の W.v）の t が "adj"・"adjv" かどうかで決める（mgKindOf）。 */
+const MG_KINDS = {v:{cat:"doushi_katsuyo", name:"動詞の活用"}, a:{cat:"katsuyo", name:"活用"}};
 const MG_PENDING_LVUP_LSKEY = "kokugo_minigame_pending_lvups_v1";
 const MG_PLAYED_LSKEY = "kokugo_mg_played_v1";
 let MGS = null;
 const mgNet = () => !MGS ? 0 : MGS.ok;
 const mgSigned = n => n > 0 ? "+" + n : n < 0 ? "−" + (-n) : "±0";
-function mgStart(){ mgFlush(); MGS = {ok:0, ng:0, sent:0}; }
+const mgIsAdjWord = o => !!o && (o.t === "adj" || o.t === "adjv");
+function mgKindOf(q){ return q && [q.v, q.x, q.base, q.W && q.W.v].some(mgIsAdjWord) ? "a" : "v"; }
+function mgStart(){ mgFlush(); MGS = {ok:0, ng:0, by:{v:0, a:0}}; }
 function mgNotePlayed(){
   try{ const d = new Date(); localStorage.setItem(MG_PLAYED_LSKEY, d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0")); }catch(e){}
 }
-function mgWritePending(n){
+function mgWritePending(cat, n){
   if(!n) return;
   let o = {};
   try{ o = JSON.parse(localStorage.getItem(MG_PENDING_LVUP_LSKEY)) || {}; }catch(e){ o = {}; }
   if(!o || typeof o !== "object") o = {};
-  o[MG_CAT] = (Number(o[MG_CAT]) || 0) + n;
+  o[cat] = (Number(o[cat]) || 0) + n;
   try{ localStorage.setItem(MG_PENDING_LVUP_LSKEY, JSON.stringify(o)); }catch(e){}
 }
-function mgSyncUp(){ if(!MGS) return; const n = mgNet(); if(n > MGS.sent){ mgWritePending(n - MGS.sent); MGS.sent = n; } }
+// 書き置きは正解のたびにその場で済ませる（途中でやめても、ページを閉じても、そこまでの分は本体に届く）
 function mgFlush(){
   if(!MGS) return null;
-  const r = {ok:MGS.ok, ng:MGS.ng, net:mgNet()};
-  const sent = MGS.sent; MGS = null;
-  mgWritePending(r.net - sent);
+  const r = {ok:MGS.ok, ng:MGS.ng, net:mgNet(), by:Object.assign({}, MGS.by)};
+  MGS = null;
   return r;
 }
-function mgCorrect(){ if(!MGS) return; const b = mgNet(); MGS.ok++; const a = mgNet(); if(a !== b) showLvupToast(a - b); mgNotePlayed(); mgSyncUp(); }
-function mgWrong(){ if(!MGS) return; const b = mgNet(); MGS.ng++; const a = mgNet(); if(a !== b) showLvupToast(a - b); mgNotePlayed(); }
+// 結果画面の「〇〇」レベルの表示（上がったジャンルだけ。どちらも0なら、その回の章のジャンルを±0で）
+function mgLvText(r){
+  const by = (r && r.by) || {v:0, a:0};
+  const ks = ["v", "a"].filter(k => by[k] > 0);
+  if(!ks.length) ks.push(CUR && /^gai/.test(CUR.id) ? "a" : "v");
+  return ks.map(k => `「${MG_KINDS[k].name}」レベル ${mgSigned(by[k] || 0)}`).join("　");
+}
+function mgCorrect(q){
+  if(!MGS) return;
+  const k = mgKindOf(q);
+  MGS.ok++; MGS.by[k]++;
+  mgWritePending(MG_KINDS[k].cat, 1);
+  showLvupToast(k);
+  mgNotePlayed();
+}
+function mgWrong(){ if(!MGS) return; MGS.ng++; mgNotePlayed(); }
 window.addEventListener("pagehide", mgFlush);
-function showLvupToast(d){
+function showLvupToast(k){
   let el = $("lvupToast");
   if(!el){ el = document.createElement("div"); el.id = "lvupToast"; el.className = "lvup-toast"; document.body.appendChild(el); }
-  el.innerHTML = `📘 ${MG_GENRE} Lv<b>+1</b>（今回 ${mgSigned(mgNet())}）`;   // 毎問出るので、画面の下に小さく
-  el.classList.toggle("down", d < 0);
+  el.innerHTML = `📘 ${MG_KINDS[k].name} Lv<b>+1</b>（今回 ${mgSigned(MGS ? MGS.by[k] : 0)}）`;   // 毎問出るので、画面の下に小さく
+  el.classList.remove("down");
   el.classList.remove("show"); void el.offsetWidth; el.classList.add("show");
 }
 
@@ -2746,7 +2764,7 @@ function finishDojo(p, win, r){
   $("resultBody").innerHTML = `${body}
     ${rewards.length ? `<div class="rewards"><b>手に入れた</b>${rewards.map(x => `<span>${x}</span>`).join("")}</div>` : ""}
     ${xpResultHtml(XP_AWARD, XP_NOTE)}
-    <div class="stat">正解 ${p.ok}　まちがい ${p.ng}　先に答えられた ${p.cpuWins || 0}回<br>「${MG_GENRE}」レベル ${mgSigned(r.net)}</div>
+    <div class="stat">正解 ${p.ok}　まちがい ${p.ng}　先に答えられた ${p.cpuWins || 0}回<br>${mgLvText(r)}</div>
     <div class="btn-row" id="resultBtns">${win && d.id === "kage" && !(SAVE.keyItems || {}).kage ? `<button class="btn" onclick="kageEvent()">つづきへ ▶</button>`
       : `<button class="btn" onclick="showDojo()">道場へもどる</button><button class="btn sub" onclick="showVillage()">村へ</button>`}</div>`;
   show("sResult");
@@ -3001,7 +3019,7 @@ function finishTrain(p){ trainNext(p); }
      例：「書く」を仮定形で → 白「書」＋ピンク「け」＋緑「ば」
    1回の営業は8人のお客。お客には待てる時間がある（だんだん短くなる）。早く正しく出すほど、お代と心づけが増える。
    ・お品書き（段）は物語の進み具合で増える：五段 → いろいろな動詞 → 形容詞 → 形容動詞
-   ・正解1つで「動詞の活用」ジャンル＋1（ほかの戦いと同じ）。かせいだ両は持ち物へ。3皿ごとに団子1本のおまけ。
+   ・正解1つで「動詞の活用」（形容詞・形容動詞は「活用」）ジャンル＋1（ほかの戦いと同じ）。かせいだ両は持ち物へ。3皿ごとに団子1本のおまけ。
    ===================================================================== */
 const DANGO_LEVELS = [
   {id:"godan", name:"五段の団子",       icon:"🍡", need:"ichi", needName:"一の章", desc:"五段活用の動詞（書く・読む…）", kind:"verb", time:30},
@@ -3116,7 +3134,7 @@ async function serveDango(timeout){
     DG.streak++; DG.ok++;
     const pay = Math.round((12 + Math.ceil(left)) * (1 + Math.min(DG.streak - 1, 5) * .1));
     DG.coins += pay;
-    mgCorrect(); SAVE.totalOk = (SAVE.totalOk || 0) + 1; saveSave(SAVE);   // 途中でやめても正解数が残るよう、その場で保存（2026-11-26）
+    mgCorrect(DG.order.W); SAVE.totalOk = (SAVE.totalOk || 0) + 1; saveSave(SAVE);   // 途中でやめても正解数が残るよう、その場で保存（2026-11-26）
     sfx.ok(); $("dgFace").textContent = "😋";
     flash(`まいどあり！ ＋${pay}両`, "#ffe08a");
     fb.className = "feedback ok show"; fb.innerHTML = `⭕ ${sample}。${o.name}（${o.W.hint[o.name]}）の団子、完成！`;
@@ -3159,7 +3177,7 @@ function finishDango(){
     <div class="stars">${"★".repeat(stars)}${"☆".repeat(3 - stars)}</div>
     <p>おはな「${stars === 3 ? "すごい！ 全部のお客さんが大よろこびよ！" : stars >= 2 ? "ありがとう、とっても助かったわ！" : "おつかれさま。また手伝ってね。"}」</p>
     <div class="rewards"><b>お代</b><span>💰 ${g.coins}両</span>${bonus ? `<span>🍡 団子×${bonus}（おまけ）</span>` : ""}</div>
-    <div class="stat">出した団子 ${g.ok} / ${DANGO_N}　まちがい ${g.ng}<br>「${MG_GENRE}」レベル ${mgSigned(r.net)}</div>
+    <div class="stat">出した団子 ${g.ok} / ${DANGO_N}　まちがい ${g.ng}<br>${mgLvText(r)}</div>
     <div class="btn-row" id="resultBtns"><button class="btn" onclick="startDango('${g.lv.id}')">もう一度お店に立つ</button><button class="btn sub" onclick="showChaya()">茶屋へもどる</button></div>`;
   show("sResult");
 }
@@ -3212,7 +3230,7 @@ async function legendAnswer(p, q, btn, right){
   const L = p.legend, d = p.cfg.lg, fb = $("qFb");
   L.done++;
   if(right){
-    L.ok++; p.ok++; p.xpGot += p.cfg.xp; sfx.ok(); mgCorrect(); SAVE.totalOk = (SAVE.totalOk || 0) + 1; saveSave(SAVE);   // その場で保存（2026-11-26）
+    L.ok++; p.ok++; p.xpGot += p.cfg.xp; sfx.ok(); mgCorrect(q); SAVE.totalOk = (SAVE.totalOk || 0) + 1; saveSave(SAVE);   // その場で保存（2026-11-26）
     fxSlash(true); dmgPop(`⭕ ${L.ok}問目`, "#ffe08a", "foe");
     fb.className = "feedback ok show"; fb.innerHTML = "⭕ " + explain(q);
   }else{
@@ -3262,7 +3280,7 @@ function finishLegend(p, win, r){
     <p>${line}</p>
     ${rewards.length ? `<div class="rewards"><b>手に入れた</b>${rewards.map(x => `<span>${x}</span>`).join("")}</div>` : ""}
     ${xpResultHtml(XP_AWARD, XP_NOTE)}
-    <div class="stat">${L.done}問中 ${L.ok}問正解（勝ちは ${legendRule(d)}）<br>「${MG_GENRE}」レベル ${mgSigned(r.net)}</div>
+    <div class="stat">${L.done}問中 ${L.ok}問正解（勝ちは ${legendRule(d)}）<br>${mgLvText(r)}</div>
     ${p.wrongList.length ? `<div class="scroll" style="margin-top:12px;text-align:left"><h2 style="font-size:18px">ふりかえり</h2>${p.wrongList.map(q => `<p>・${explain(q)}</p>`).join("")}</div>` : ""}
     <div class="btn-row" id="resultBtns">${win && d.id === "lg_okina" && !SAVE.okinaEvent ? `<button class="btn" onclick="okinaEvent()">つづきへ ▶</button>`
       : win && d.id === "lg_ouna" && !(SAVE.endings || {})[3] ? `<button class="btn" onclick="ounaEnding()">つづきへ ▶</button>`
@@ -3350,7 +3368,7 @@ function finishLegendChal(p, win, r){
     <p>${line}</p>
     <div class="rewards"><b>連続正解</b><span style="font-size:22px">🔥 ${L.ok}問</span>${newBest ? `<span class="hiho-get">🏆 ベストスコア更新！（前回 ${prev}問）</span>` : `<span>🏆 ベストスコア ${rec.best || 0}問</span>`}</div>
     ${xpResultHtml(XP_AWARD, XP_NOTE)}
-    <div class="stat">${legendRuleOf(d, true)}<br>「${MG_GENRE}」レベル ${mgSigned(r.net)}</div>
+    <div class="stat">${legendRuleOf(d, true)}<br>${mgLvText(r)}</div>
     ${p.wrongList.length ? `<div class="scroll" style="margin-top:12px;text-align:left"><h2 style="font-size:18px">ふりかえり</h2>${p.wrongList.map(q => `<p>・${explain(q)}</p>`).join("")}</div>` : ""}
     <div class="btn-row" id="resultBtns">${win && !(SAVE.endings || {})[3] ? `<button class="btn" onclick="ounaEnding()">つづきへ ▶</button>` : `<button class="btn" onclick="startLegend('${d.id}')">もう一度</button><button class="btn sub" onclick="showHermitMenu()">隠居の家へもどる</button>`}</div>`;
   show("sResult");
@@ -4629,7 +4647,7 @@ async function answer(btn){
     SAVE.totalOk = (SAVE.totalOk || 0) + 1; saveSave(SAVE);   // エンディングの記録用
     STREAK++;
     p.gauge = Math.min(jutsuMax(p.nin), p.gauge + 1);
-    sfx.ok(); mgCorrect();
+    sfx.ok(); mgCorrect(q);
     const crit = !isPrac(p.cfg.mode) && Math.random() * 100 < p.crit;   // 修行・練習では会心は出さない（攻撃力の話をしないため）
     const fGuard = p.foe.guard > 0; if(fGuard) p.foe.guard--;   // 魔境の敵の分身
     const dodged = fGuard || hasAb(p.foe, "dodge") && Math.random() < .18;   // 能力【かわす】
@@ -4753,7 +4771,7 @@ function sandResult(){
     <h2>🥋 稽古、おつかれさま！</h2>
     <div class="rewards"><b>当てた数</b><span style="font-size:26px;font-weight:900">${p.ok}回</span>${best && p.ok > 0 ? `<span>🏆 ベスト記録！</span>` : `<span>ベスト ${prev}回</span>`}</div>
     ${xpResultHtml(XP, "正解の数だけ")}
-    <div class="stat">正解 ${p.ok}　まちがい ${p.ng}　最大 ${p.maxCombo}連続<br>「${MG_GENRE}」レベル ${mgSigned(r.net)}</div>
+    <div class="stat">正解 ${p.ok}　まちがい ${p.ng}　最大 ${p.maxCombo}連続<br>${mgLvText(r)}</div>
     ${p.wrongList.length ? `<div class="scroll" style="margin-top:12px;text-align:left"><h2 style="font-size:18px">ふりかえり</h2>${p.wrongList.slice(0, 6).map(q => `<p>・${explain(q)}</p>`).join("")}</div>` : ""}
     <div class="btn-row" id="resultBtns"><button class="btn" onclick="startSandbag()">もう一度</button><button class="btn sub" onclick="showVillage()">里へ</button></div>`;
   show("sResult");
@@ -4839,7 +4857,7 @@ function finish(win){
   $("resultBody").innerHTML = `${body}
     ${rewards.length ? `<div class="rewards"><b>報酬</b>${rewards.map(x => `<span>${x}</span>`).join("")}</div>` : ""}
     ${lvLine}
-    <div class="stat">正解 ${p.ok}　まちがい ${p.ng}　最大 ${p.maxCombo}連続<br>「${MG_GENRE}」レベル ${mgSigned(r.net)}</div>
+    <div class="stat">正解 ${p.ok}　まちがい ${p.ng}　最大 ${p.maxCombo}連続<br>${mgLvText(r)}</div>
     ${wrongs}
     <div class="btn-row" id="resultBtns">
       ${win && cfg.mode === "story" ? `<button class="btn" onclick="playStory(CHAPTERS[chIndex('${ch.id}')].outro, () => afterStoryFor('${ch.id}', ${firstClear}))">つづきへ</button>` : ""}
@@ -4902,7 +4920,7 @@ function finishWild(p, win, r){
   $("resultBody").innerHTML = `${body}
     <div class="rewards"><b>${win === true ? "手に入れた" : "結果"}</b>${rewards.map(x => `<span>${x}</span>`).join("")}</div>
     ${xpResultHtml(XP_AWARD, XP_NOTE)}${lvUp > 0 ? `<div class="lvup">🏠自宅で、増えた忍術ポイントを振り分けよう</div>` : ""}
-    <div class="stat">正解 ${p.ok}　まちがい ${p.ng}　最大 ${p.maxCombo}連続<br>「${MG_GENRE}」レベル ${mgSigned(r.net)}</div>
+    <div class="stat">正解 ${p.ok}　まちがい ${p.ng}　最大 ${p.maxCombo}連続<br>${mgLvText(r)}</div>
     ${p.wrongList.length ? `<div class="scroll" style="margin-top:12px;text-align:left"><h2 style="font-size:18px">ふりかえり</h2>${p.wrongList.slice(0, 6).map(q => `<p>・${explain(q)}</p>`).join("")}</div>` : ""}
     <div class="btn-row" id="resultBtns">
       ${win === true && foe.nushi && !ounaHere() ? `<button class="btn" onclick="nushiEvent()">つづきへ ▶</button>`
