@@ -316,6 +316,12 @@ body.zk #sent{line-height:1.3}
 #brakeCue.brk{background:#1d2a3acc;color:#fff}
 @keyframes cueBlink{50%{opacity:.55}}
 body.talking #brakeCue,body.prefOn #brakeCue{visibility:hidden}
+/* 停車駅に近づくあいだ、画面の右はしに小さく「連打で速く止まる」案内（2026-12-13 教員の指示） */
+#brakeTip{position:absolute;left:50%;top:56%;z-index:5;pointer-events:none;white-space:nowrap;text-align:center;font-weight:900;font-size:clamp(17px,2.6vw,24px);line-height:1.3;color:#e00000;background:#fffffff0;border:3px solid #e00000;border-radius:12px;padding:3px 14px;box-shadow:0 4px 12px #0006;transform:translate(-50%,calc(-100% - 2.6em));display:none}
+#brakeTip.show{display:block;animation:tipBlink .8s step-end infinite}
+@keyframes tipBlink{0%,100%{color:#e00000;background:#fffffff0;border-color:#e00000}50%{color:#fff;background:#e00000;border-color:#fff}}
+body.talking #brakeTip,body.prefOn #brakeTip{visibility:hidden}
+@media(max-width:560px){#brakeTip{font-size:15px;padding:3px 10px}}
 #sbNum{display:inline-block;min-width:3.2ch;text-align:right;font-variant-numeric:tabular-nums}
 #stopBanner.small{top:58px;transform:translate(-50%,-50%) scale(.55)}
 #stopBanner[hidden]{display:none}
@@ -525,6 +531,7 @@ body.talking #qbox,body.talking #lanes,body.talking #guide,body.talking #stopBan
   <div id="stopBanner" hidden></div>
   <div id="prefBanner" hidden></div>
   <div id="brakeCue" hidden></div>
+  <div id="brakeTip">ブレーキを連打すると速く止まるよ！</div>
   <div id="guide" hidden><img id="guideImg" alt="" style="display:none"><div class="gb"><div class="gt">🚉 駅の案内</div><div class="gn" id="guideName"></div><div id="guideBody"></div></div><button id="guideX" aria-label="閉じる">×</button></div>
   <div id="talk" hidden><img id="talkImg" alt="" style="display:none"><div class="tb"><div id="talkBody"></div><button id="talkOk">OK</button></div></div>
   <div id="lesson" hidden><div class="card" id="lessonCard"></div></div>
@@ -2086,6 +2093,7 @@ function brakeCueUpdate(){
  const el=$('brakeCue'),st=S&&S.station;let txt='';
  if(st&&st.state==='approach'&&st.stop&&S.mode==='run'){const d=st.s-S.s;if(d>-15){const m=Math.round(d);txt='停止線まで '+(m<0?'−'+(-m):m)+'m';}} // 通りすぎたらマイナスで（2026-12-12 教員の指示）
  if(el._t!==txt){el._t=txt;el.textContent=txt;el.className=txt?(/−/.test(txt)?'brk over':'brk'):'';el.hidden=!txt;}
+ const tip=$('brakeTip'),tipOn=!!txt&&!/−/.test(txt);if(tip._on!==tipOn){tip._on=tipOn;tip.classList.toggle('show',tipOn);}
 }
 function brakeAFor(v0){
  const vn=Math.max(1,vBase()),vf=vn*1.6;
