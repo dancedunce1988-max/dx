@@ -18,7 +18,7 @@
 <script src="mg_save_guard.js?v=13.94" data-keys="katsuyo_ninpou_v1"></script><!-- ほかの画面で記録が変わったら読み込み直し、古い記録で上書きしない -->
 <script src="jp_wrap.js?v=13.97"></script>
 <script src="mg_evolve.js?v=14.49"></script>
-<script src="ninja_sprites_data.js?v=14.51"></script><!-- 主人公の絵（素材/画像/忍者画像.png を切り抜いたもの。得意属性ごとの色・姿） -->
+<script src="ninja_sprites_data.js?v=14.51"></script><script src="ninpou_gear_data.js?v=14.64"></script><!-- 主人公の絵（素材/画像/忍者画像.png を切り抜いたもの。得意属性ごとの色・姿） -->
 <script src="daily_minigame.js?v=13.68"></script><!-- 今日のミニゲーム・スロット（?daily=1／?slot=1で開いたときだけ、道場のサンドバッグ打ちをいきなり始める） --><!-- ミニゲームの途中で、ことのはの進化をお知らせ（時間制限のないときだけ） --><!-- スマホ幅のとき、日本語を文節の切れ目で折り返す -->
 <!-- 知識ドリルDXのミニゲーム「活用忍伝 ―変化ノ極意―」（2026-11-23〜、試作）。
      用言の活用を、忍者の「変化の術」の物語の中で、章ごとに一段ずつ身につける。
@@ -1786,81 +1786,8 @@ const SLOTS = [
   {id:"legs", name:"脚"}, {id:"feet", name:"靴"}, {id:"weapon", name:"武器"}, {id:"acc1", name:"装飾品①"}, {id:"acc2", name:"装飾品②"},
 ];
 const slotKind = s => s.startsWith("acc") ? "acc" : s;
-const TIER = [
-  {name:"見習い", color:"#9aa3ad", lv:1,  price:40},
-  {name:"下忍",   color:"#5fb36b", lv:4,  price:150},
-  {name:"中忍",   color:"#4c86d9", lv:9,  price:600},
-  {name:"上忍",   color:"#9a5bd1", lv:16, price:0},
-  {name:"伝説",   color:"#e0a91b", lv:25, price:0},
-];
-// 装備のステータス（主）。振り分けのポイント（Lvごとに＋3）より大きくなりすぎないようにした（バランス調整、2026-11-23）
-const TIER_VAL = [1, 3, 5, 8, 12];
-// [部位, 主なステータス, 副ステータス, [5段階の名前], [5段階の絵文字]]
-const EQ_DEF = [
-  ["head",   "nin", "res", ["鉢巻","頭巾","鉢金","鎖頭巾","龍の兜"],             ["🎀","🧣","⛑️","⛓️","🐉"]],
-  ["face",   "def", "res", ["布面","半頬","面頬","鬼面","影の面"],               ["😷","🎭","👺","👹","🌑"]],
-  ["neck",   "res", "hp",  ["首巻","数珠","勾玉の首飾り","鈴の首飾り","天狗の数珠"], ["🧶","📿","🧿","🔔","💠"]],
-  ["body",   "hp",  "def", ["野良着","忍装束","鎖帷子","黒影装束","天衣"],         ["👕","🥋","⛓️","🖤","✨"]],
-  ["arm",    "def", "hp",  ["腕巻","籠手","鉄籠手","鎖籠手","鬼神の籠手"],         ["🎗️","🤛","🔩","⛓️","💪"]],
-  ["hand",   "atk", "nin", ["手甲","革手甲","手甲鉤","鋼の手甲鉤","雷神の手甲"],     ["🧤","🥊","🦅","🔱","⚡"]],
-  ["waist",  "hp",  "res", ["帯","忍び帯","道具帯","鎖帯","龍の帯"],             ["🎗️","🎌","🧰","⛓️","🐲"]],
-  ["pants",  "def", "hp",  ["股引","忍袴","鎖袴","影袴","天狗袴"],              ["👖","👘","⛓️","🌘","🌀"]],
-  ["legs",   "hp",  "def", ["脚絆","布の脛当て","脛当て","鉄の脛当て","風神の脛当て"], ["🦵","🧦","🛡️","🔩","🌪️"]],
-  ["feet",   "nin", "res", ["草鞋","足袋","忍び足袋","水蜘蛛","韋駄天の足袋"],     ["👡","🧦","👟","🕸️","💨"]],
-  ["weapon", "atk", "nin", ["苦無","手裏剣","忍び刀","鎖鎌","影打ちの刀"],       ["🔪","🌀","🗡️","⛓️","⚔️"]],
-];
-const EQUIP = {};
-EQ_DEF.forEach(([slot, main, sub, names, icons]) => names.forEach((name, t) => {
-  const st = {[main]:TIER_VAL[t]};
-  if(t >= 1) st[sub] = Math.ceil(TIER_VAL[t] / 3);
-  EQUIP[`${slot}${t}`] = {id:`${slot}${t}`, slot, tier:t, name, icon:icons[t], st, eff:{}, req:{lv:TIER[t].lv},
-    src: t <= 1 ? ["shop"] : t <= 3 ? ["shop", "quest"] : ["quest"]};
-}));
-// 装飾品（2か所に着けられる。同じものを2つは着けられない）
-[
-  ["acc_omamori", 0, "お守り",     "🧧", {res:1},          {guard:1}, ["shop"]],
-  ["acc_suzu",    1, "鈴",         "🔔", {nin:3},          {time:3},  ["shop"]],
-  ["acc_magatama",2, "勾玉",       "💚", {nin:3, atk:2},   {crit:5},  ["quest", "story"]],
-  ["acc_makimono",2, "巻物入れ",   "🎒", {res:4},          {hint:2},  ["quest"]],
-  ["acc_neko",    3, "招き猫",     "🐈", {nin:4, hp:4},    {ryo:30},  ["meet", "special"]],
-  ["acc_hoju",    4, "龍の宝珠",   "🔮", {hp:6, atk:6},    {guard:1, crit:10}, ["dojo"]],
-].forEach(([id, t, name, icon, st, eff, src]) => EQUIP[id] = {id, slot:"acc", tier:t, name, icon, st, eff, req:{lv:TIER[t].lv}, src});
-/* 秘宝（2026-11-23、教員の指示：特別な忍者は、あまり出ないアイテムを落とすなど特別感を）
-   名のある忍・金色の野良忍者からしか手に入らない。店では買えない。売ると、同じ段階の装備の倍の値段。 */
-[
-  // [id, 部位, 段階, 名前, 絵, ステータス, 効果]
-  ["rare_hachimaki", "head",   1, "旋風の鉢巻",   "🌪️", {nin:5, res:3},          {time:3}],
-  ["rare_hagoromo",  "body",   2, "月光の羽衣",   "🌙", {hp:9, res:6},           {guard:1}],
-  ["rare_kasumi",    "face",   2, "霞の面",       "🌫️", {def:7, res:7},          {hint:2}],
-  ["rare_kote",      "arm",    3, "岩砕きの籠手", "👊", {def:11, atk:6},         {crit:10}],
-  ["rare_katana",    "weapon", 4, "黒風の忍び刀", "🌑", {atk:16, nin:8},         {crit:15}],
-  ["rare_kinsuzu",   "acc",    2, "金の鈴",       "🛎️", {nin:4},                {ryo:50, time:2}],
-  ["rare_tengu",     "acc",    3, "天狗の羽うちわ", "🍃", {nin:8, res:4},        {crit:8}],
-  ["rare_kakuremino","acc",    3, "隠れ蓑の札",   "🍂", {def:4, res:4},          {guard:1}],
-  ["rare_rashin",    "acc",    4, "海賊の羅針盤", "🧭", {atk:8, nin:8},          {ryo:40, crit:8}],
-  ["rare_nanban",    "head",   4, "南蛮の帽子",   "👒", {nin:12, res:8},         {hint:2, time:3}],
-].forEach(([id, slot, t, name, icon, st, eff]) => EQUIP[id] = {id, slot, tier:t, name, icon, st, eff, req:{lv:TIER[t].lv}, src:["special"], rare:true});
-const GOLD_RARES = ["rare_kinsuzu", "rare_tengu", "rare_kakuremino", "acc_neko"];   // 金色の野良忍者が落とす秘宝
-// 特別な効果・条件・手に入れ方
-// 道場の初勝利でだけもらえる品
-[
-  ["dojo_tenugui", "head",  1, "道場の手ぬぐい", "🧻", {nin:3, def:2},  {time:2}],
-  ["dojo_gi",      "body",  2, "道場着",         "🥋", {hp:7, def:4},   {guard:1}],
-  ["dojo_kote",    "arm",   2, "師範代の籠手",   "🤜", {def:7, atk:3},  {crit:5}],
-  ["legend_ougi",  "acc",   4, "初代の扇",       "🎐", {atk:12, nin:12, res:8}, {crit:20, time:3}],
-].forEach(([id, slot, t, name, icon, st, eff]) => EQUIP[id] = {id, slot, tier:t, name, icon, st, eff, req:{lv:TIER[t].lv}, src:["dojo"]});
-// 魔境の主を初めて倒したときの秘宝
-EQUIP.makyo_hoju = {id:"makyo_hoju", slot:"acc", tier:4, name:"魔境の宝珠", icon:"🔮", st:{atk:12, nin:12, def:8, res:8}, eff:{crit:10, guard:1}, req:{lv:TIER[4].lv}, src:["makyo"], rare:true};
-Object.assign(EQUIP.waist2.eff, {hint:1});
-Object.assign(EQUIP.feet3.eff, {time:3});
-Object.assign(EQUIP.face4.eff, {guard:1});
-Object.assign(EQUIP.hand4.eff, {crit:10});
-Object.assign(EQUIP.weapon2.eff, {crit:3});
-EQUIP.weapon3.req.stat = {atk:15}; EQUIP.weapon4.req.stat = {atk:25};
-EQUIP.body3.req.stat = {hp:15};    EQUIP.body4.req.stat = {hp:25};
-EQUIP.arm4.req.stat = {def:20};    EQUIP.head4.req.stat = {nin:20};
-EQUIP.face4.src = ["dojo"]; EQUIP.neck4.src = ["meet"]; EQUIP.waist4.src = ["dojo"]; EQUIP.feet3.src = ["shop", "quest", "meet"];   // 店にも並ぶ（どの部位も、上忍までは店で買えるように）
-["head0","arm0","neck0","legs0","waist0"].forEach(id => EQUIP[id].src = ["shop", "story"]);
+/* 装備の一覧（TIER〜EQUIP・GOLD_RARES）は ninpou_gear_data.js（本体の「🎒 装備」の忍具と共用、2026-12-13〜） */
+const TIER = NINPOU_TIER, TIER_VAL = NINPOU_TIER_VAL, EQ_DEF = NINPOU_EQ_DEF, EQUIP = NINPOU_EQUIP, GOLD_RARES = NINPOU_GOLD_RARES;
 const SRC_NAME = {special:"名のある忍・金色の野良忍者（秘宝）", shop:"店", quest:"任務の報酬", story:"本任務", dojo:"道場（初勝利のごほうび）", makyo:"魔境の主（初めて倒したとき）", meet:"出会い（準備中）", start:"はじめから"};
 const EFF_NAME = {guard:n => `相手の攻撃${n}回分のダメージを無効（装備ぜんぶで1回まで）`, hint:n => `煙玉＋${n}`, time:n => `制限時間＋${n}秒`, crit:n => `会心率＋${n}%`, ryo:n => `報酬の両＋${n}%`};
 const START_GEAR = ["body0", "feet0", "weapon0"];
