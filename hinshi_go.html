@@ -474,6 +474,8 @@ body.talking #qbox,body.talking #lanes,body.talking #guide,body.talking #stopBan
 #rgnCeleb.gold h2{color:#fff8d0;text-shadow:0 4px 0 #6b4b00,0 0 30px #ffd54f}
 #rgnCeleb.gold .rgOmi i.g{animation-name:rgPop,rgGlow;animation-duration:.45s,1.6s;animation-iteration-count:1,infinite;animation-direction:normal,alternate}
 @keyframes rgGlow{to{box-shadow:0 0 18px #fff59d}}
+#rgnCeleb .iwLearn{background:#0003;border-radius:14px;padding:8px 10px;display:flex;flex-direction:column;gap:5px;font-size:16px}
+#rgnCeleb .iwLearn span{font-weight:bold;animation:rgFade .5s both}
 #rgnCeleb .rgCf{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:1}
 #rgnCeleb .rgCf i{position:absolute;top:-30px;font-style:normal;animation:rgFall linear infinite}
 @keyframes rgFall{to{transform:translateY(115vh) rotate(540deg)}}
@@ -923,7 +925,24 @@ function startTask(gap){
  addFork(at,{kind:'theme',labels,subs,correct:order.indexOf(t.a)});
  showQuestion();
 }
-// 1問おわったら：この区間にまだ問題があれば続けて出し、なければ次の駅へ
+/* まちがえたとき（2026-12-13 教員の指示）：そのまま駅には進めない。同じテーマの「似た問題」をすぐに出し、
+   正解したときだけ前に進む（taskDone は正解のときだけ呼ぶ。S.legLeft は減らさない）。
+   似た問題＝同じテーマの、答えが同じ（なければ別の）ほかの文。テーマに1問しかなければ同じ問題を選択肢の順を変えて。 */
+function iwSimilar(t){
+ const th=t.th,ans=t.o[t.a];
+ const all=th.items.map((it,k)=>({it,k})).filter(x=>x.k!==t.k&&x.it[0]!==t.s);
+ const same=all.filter(x=>(x.it[4]||th.o)[x.it[1]]===ans);
+ const pool=same.length?same:all;
+ if(!pool.length)return Object.assign({},t,{retry:true});
+ const {it,k}=pool[Math.floor(Math.random()*pool.length)];
+ return {th,k,n:t.n,s:it[0],a:it[1],why:it[2],pos:it[3],o:it[4]||th.o,base:it[5]||'',retry:true};
+}
+function iwRetryTask(t){
+ S.plan.splice(S.pi,0,iwSimilar(t));
+ startTask(Math.max(150,gapWord()-20));
+}
+const IW_RETRY_MSG='💡 似た問題をもう1問。正解するまで、次の駅には進めないぞ。';
+// 1問おわったら（正解したとき）：この区間にまだ問題があれば続けて出し、なければ次の駅へ
 function taskDone(){
  S.legLeft--;
  if(S.legLeft>0&&S.plan[S.pi])startTask(Math.max(150,gapWord()-20));else{S.legLeft=0;nextLeg();}
@@ -1430,7 +1449,7 @@ function passFork(f){
 }
 /* まちがえても、ライフが残っているうちは脱線しない（2026-12-12 教員の指示「1回で脱線はつらい」
    「ライフが全部尽きたときにはじめて脱線。それまでは軽く指摘されればよい。一瞬画面が赤くなるなど」）。
-   まちがい＝画面が一瞬赤くなり、ライフ−1・少し減速。正しい答えと理由を下の欄に出し、問題はあとでもう一度。
+   まちがい＝画面が一瞬赤くなり、ライフ−1・少し減速。正しい答えと理由を下の欄に出し、岩手編は似た問題をすぐに出す（正解するまで駅に進まない、2026-12-13〜）。
    最後のライフでまちがえたときだけ、今までどおりの脱線の演出→結果へ。 */
 function lowLife(){return !!S&&S.lives===1&&S.mode==='run';}
 function doSlip(){
@@ -1442,9 +1461,9 @@ function doSlip(){
  updateHud();
  if(S.game==='zenkoku'){tokenDone(false);floatText('正しくは「'+c.label+'」','#ffeb3b');return;}
  if(S.cur&&S.cur.task&&c.kind==='theme'){
-  const t=S.cur.task;S.plan.push(Object.assign({},t,{retry:true}));S.words++;taskDone();
+  const t=S.cur.task;S.words++;iwRetryTask(t);
   $('sent').innerHTML=sentHTML({s:t.s});
-  $('step').innerHTML='<span class="tag" style="background:#c62828">ちがった！</span><b>「'+esc(c.chosen)+'」ではなく「'+esc(c.label)+'」。'+t.why+'</b><small style="display:block">💡 この問題は、あとでもう一度出るぞ。</small>';
+  $('step').innerHTML='<span class="tag" style="background:#c62828">ちがった！</span><b>「'+esc(c.chosen)+'」ではなく「'+esc(c.label)+'」。'+t.why+'</b><small style="display:block">'+IW_RETRY_MSG+'</small>';
   S.whyHold=4.2;document.body.classList.add('whyOn');holdAhead();
   return;
  }
@@ -1464,7 +1483,7 @@ function openPanel(){
   const t=S.cur.task;
   $('panelCard').innerHTML='<h3>💥 脱線！</h3><div class="q">'+sentHTML(it)+'</div>'+
    '<div class="ans">「'+esc(c.chosen)+'」ではなく<b>「'+esc(c.label)+'」</b>の線だった。<br>'+t.why+'</div>'+
-   '<div style="font-size:14px">💡 この問題は、あとでもう一度出るぞ。</div>'+
+   '<div style="font-size:14px">'+IW_RETRY_MSG+'</div>'+
    '<button class="btn" id="panelBtn">'+(S.lives>0?'復旧して発車（スペース）':'結果を見る')+'</button>';
   $('panel').hidden=false;$('panelBtn').onclick=closePanel;return;
  }
@@ -1480,7 +1499,7 @@ function closePanel(){
  if(S.lives<=0){finish();return;}
  S.mode='run';S.roll=0;S.v=0;
  if(S.game==='zenkoku'){tokenDone(false);return;}
- if(S.cur&&S.cur.task){const t=S.cur.task;S.plan.push(Object.assign({},t,{retry:true}));S.words++;taskDone();return;}
+ if(S.cur&&S.cur.task){const t=S.cur.task;S.words++;iwRetryTask(t);return;}
  S.words++;nextLeg();
 }
 function reachSave(){if(!S||S.game!=='iwate')return;const rc=loadReach();if((rc[ROUTE.id]||0)<S.idx){rc[ROUTE.id]=S.idx;svSet('reach',rc);}}
@@ -1506,7 +1525,7 @@ function stationUpdate(dt){
   if(st.t<=0){
    if(st.z&&S.rgnQ&&S.rgnQ.length){const q=S.rgnQ.shift();if(q==='ALL')showEndRoll();else if(q==='GALL')showEndRoll(false,true);else if(q.indexOf('g:')===0)showRegionCeleb(q.slice(2),false,true);else showRegionCeleb(q);return;}
    if(st.z){if(!S.choosing)openDir(st);return;}
-   if(st.final){S.cleared=true;renderRoute();finish();return;}
+   if(st.final){S.cleared=true;renderRoute();if(S.game==='iwate'&&!S.goalShown){S.goalShown=true;showIwGoal(finish);return;}finish();return;}
    S.station=null;renderRoute();sfx.whistle();startWord(st.first?150:140);
   }
  }
@@ -1527,6 +1546,34 @@ function hgClearBonus(rid){
  try{localStorage.setItem(MG_PENDING_CLEAR_LSKEY,JSON.stringify(o));}catch(e){return 0;}
  cb[rid]=1;svSet('cbon',cb);
  return HG_CLEAR_BONUS_XP;
+}
+/* 岩手編：終点に着いたときのお祝い（2026-12-13 教員の指示「おめでとう！無事〜に着いた！」のような達成感を、4コースそれぞれに）。
+   地方制覇のお祝い（#rgnCeleb）の見た目を使う。「結果を見る」で finish（結果の画面）へ。 */
+const IW_GOAL={
+ shizukuishi:{e:'🐄',sub:'小岩井をぬけて、田沢湖線の旅を走りきった！'},
+ miyako:{e:'🌊',sub:'区界の峠をこえて、海の町・宮古までやってきた！'},
+ ninohe:{e:'⛰️',sub:'奥中山高原をこえて、北の町・二戸までやってきた！'},
+ ichinoseki:{e:'🏯',sub:'花巻・北上・平泉をぬけて、一ノ関までやってきた！'},
+};
+function showIwGoal(next,preview){
+ const g=IW_GOAL[ROUTE.id]||{e:'🎉',sub:''},R=S||{oks:20,startIdx:0};
+ if(S)S.celebOn=true;try{sfx.runStop&&sfx.runStop();}catch(e){}
+ const clr=loadClr(),allNow=ROUTES.every(r=>r.id===ROUTE.id||clr[r.id]);
+ const i=ROUTES.findIndex(r=>r.id===ROUTE.id),nx=ROUTES[i+1];
+ let box=$('rgnCeleb');if(!box){box=document.createElement('div');box.id='rgnCeleb';document.body.appendChild(box);}
+ box.style.setProperty('--rc',ROUTE.color);box.classList.remove('gold');
+ const learn=(ROUTE.learn||'').split('・').filter(Boolean);
+ box.innerHTML=rgConfetti(44)+'<div class="rgWrap"><div class="rgBig">'+g.e+'</div>'+
+  '<h2>おめでとう！<br>無事 '+ROUTE.dest+'に着いた！</h2>'+
+  '<div class="rgSub">'+g.sub+'</div>'+
+  '<div class="rgBody"><div class="rgMap">'+iwateMapHTML(ROUTE.id,ROUTE.stations.length-1,260)+'</div><div class="rgSide">'+
+   '<div class="rgPf"><span>🚃 '+ROUTE.line+'</span><span>'+ROUTE.stations[R.startIdx||0]+' → '+ROUTE.dest+'</span><span>⭕ 正解 '+R.oks+'問</span></div>'+
+   '<div class="iwLearn"><b>この旅で身につけたこと</b>'+learn.map((x,k)=>'<span style="animation-delay:'+(1.2+k*0.25).toFixed(2)+'s">✔ '+x+'</span>').join('')+'</div></div></div>'+
+  '<div class="rgReward">'+(allNow?'🏆 岩手編の4つの行き先を、ぜんぶ走りきった！<br><small>品詞の見分け方は、もうばっちり。</small>':nx?'🚃 次の行き先「'+nx.dest+'行き」が待っているぞ！':'')+'</div>'+
+  '<button class="rgGo">'+(preview?'とじる':'結果を見る ▶')+'</button></div>';
+ if(!(allNow||nx))box.querySelector('.rgReward').remove();
+ box.hidden=false;box.scrollTop=0;rgFanfare();
+ box.querySelector('.rgGo').onclick=()=>{try{sfx.click();}catch(e){}box.hidden=true;box.innerHTML='';if(S)S.celebOn=false;next();};
 }
 function finish(){
  hideGuideNow();
@@ -1867,9 +1914,10 @@ function showEndRoll(preview,gold){
  box.querySelector('.erSkip').onclick=()=>{roll.style.animation='none';roll.style.top='0';roll.style.transform='none';roll.innerHTML='<div class="erEnd" style="margin-top:28vh">'+(gold?'👑 全国金制覇':'🎌 全国制覇')+'、おめでとう！</div><div class="erFin" style="margin-bottom:0">完</div>';done();};
  rgFanfare();setTimeout(erMusicStart,1600);
 }
-// 確認用：?preview=region:tohoku（地方制覇の画面）／?preview=ending（エンドロール）
+// 確認用：?preview=region:tohoku（地方制覇の画面）／?preview=ending（エンドロール）／?preview=goal:miyako（岩手編の終点のお祝い）
 function rgPreview(){const m=location.search.match(/[?&]preview=([^&]+)/);if(!m)return;const v=decodeURIComponent(m[1]);
- if(v==='ending')showEndRoll(true);else if(v==='ending-gold')showEndRoll(true,true);else if(v.indexOf('region-gold:')===0)showRegionCeleb(v.slice(12),true,true);else if(v.indexOf('region:')===0)showRegionCeleb(v.slice(7),true);}
+ if(v==='ending')showEndRoll(true);else if(v==='ending-gold')showEndRoll(true,true);else if(v.indexOf('region-gold:')===0)showRegionCeleb(v.slice(12),true,true);else if(v.indexOf('region:')===0)showRegionCeleb(v.slice(7),true);
+ else if(v.indexOf('goal:')===0){const r=ROUTES.find(x=>x.id===v.slice(5));if(r){ROUTE=r;showIwGoal(()=>{},true);}}}
 // 一度行った駅（お土産・再スタート地点・続きの駅も、行ったことがある駅として数える）
 function zkBeen(){const z=zkLoad(),b=Object.assign({},z.been||{},z.hubs||{});for(const n in loadOmi())b[n]=1;if(z.last&&SK[z.last])b[z.last]=1;return b;}
 const OMI_KEY='hinshi_train_omiyage_v1';
