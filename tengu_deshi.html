@@ -1323,6 +1323,7 @@ function letterLinesAt(i){ if(items[i].k!=='letter') return null; let s=i; while
 
 let typing=null, finishTyping=null;
 function typeText(html){
+  html=heroize(html);
   const el=$('text'); el.innerHTML=''; const tmp=document.createElement('div'); tmp.innerHTML=html; const spans=[];
   (function walk(node,parent){ node.childNodes.forEach(c=>{
     if(c.nodeType===3){ for(const ch of c.textContent){ const s=document.createElement('span'); s.className='c'; s.textContent=ch; parent.appendChild(s); spans.push(s);} }
@@ -1605,10 +1606,12 @@ function openMenu(view){
       (TRIAL?'<button class="row" data-v="chap">📖 章を選ぶ（試遊版）</button>':'')+
       '<button class="row" data-v="gifts">🎁 颯からの贈り物</button>'+
       '<button class="row" data-v="games">⛰️ 天狗の修行を選ぶ</button>'+
+      '<button class="row" id="heroChg" type="button">✏️ 主人公の名前を変える（いまは「'+esc(heroName())+'」）</button>'+
       '<button class="row" data-v="title">🏯 タイトルにもどる</button>'+
       '<h2 style="margin-top:14px">表示</h2><label><input type="checkbox" id="optYaku"'+(SV.opt.yaku?' checked':'')+'> 天狗のセリフにいつも訳をつける（2周目モード）</label>'+
       '<div class="note">読み進めた場所は自動で保存されます（タイトルの「つづきから」）。好きな場面を残したいときは「セーブする」で3つの枠に保存できます。</div>'+
       '<button class="close" type="button">閉じる</button>';
+    P.querySelector('#heroChg').onclick=()=>{ const wasT=$('title').classList.contains('show'); askHeroName(()=>{ if(wasT) showTitle(); else render(false); }, ()=>{ if(wasT) showTitle(); else openMenu('top'); $('menu').classList.add('show'); }); };
     P.querySelector('#optYaku').onchange=e=>{ SV.opt.yaku=e.target.checked; persist(); render(false); };
   } else if(view==='save'||view==='load'){
     P.innerHTML='<h2>'+(view==='save'?'💾 どの枠にセーブしますか':'📂 どの枠から読みこみますか')+'</h2>'+
@@ -1973,10 +1976,49 @@ function hideTitle(){ $('title').classList.remove('show'); document.body.classLi
 let tNewSure=false;
 $('tNew').onclick=()=>{
   if(SV.auto && !tNewSure){ tNewSure=true; $('tNew').textContent='本当に？（愛情度・贈り物も最初から）'; return; }
-  SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; persist(); pos=0; hideTitle(); render(false); };
+  askHeroName(()=>{ SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; persist(); pos=0; hideTitle(); render(false); }, showTitle); };
 $('tCont').onclick=()=>{ if(!SV.auto) return; restoreSnap(SV.auto); hideTitle(); render(false); };
 $('tLoad').onclick=()=>{ openMenu('load'); };
 $('tGames').onclick=()=>{ openMenu('games'); };
+
+/* ===================== 主人公の名前（2026-12-18） =====================
+   物語のはじめ（タイトルの「はじめから」）に自分で決める。決めなければ「ソラ」。
+   台本やデータの「ソラ」はそのまま書いておき、画面に出すときに名前へ置きかえる
+   （物語の文は typeText で、ほかの画面の文字は MutationObserver で） */
+const HERO_DEF='ソラ', HERO_MAX=8;
+function heroName(){ const n=(SV.name||'').trim(); return n||HERO_DEF; }
+function heroize(str){ const n=heroName(); return n===HERO_DEF?str:String(str).split(HERO_DEF).join(esc(n)); }
+(function(){
+  const done=new WeakMap(); /* 置きかえ済みの文字（名前に「ソラ」がふくまれても、くり返さない） */
+  function fix(node){
+    if(node.nodeType===3){ const v=node.nodeValue; if(!v||v.indexOf(HERO_DEF)<0||done.get(node)===v) return;
+      const p=node.parentNode; if(p&&(p.closest&&p.closest('input,textarea,script,style,.heroAsk'))) return;
+      const n=heroName(); if(n===HERO_DEF) return; const nv=v.split(HERO_DEF).join(n); done.set(node,nv); node.nodeValue=nv; return; }
+    if(node.nodeType===1){ if(node.matches&&node.matches('script,style,.heroAsk')) return; node.childNodes.forEach(fix); }
+  }
+  const mo=new MutationObserver(ms=>{ if(heroName()===HERO_DEF) return; ms.forEach(m=>{ if(m.type==='characterData') fix(m.target); else m.addedNodes.forEach(fix); }); });
+  mo.observe(document.body,{childList:true,subtree:true,characterData:true});
+  window.heroFixAll=()=>fix(document.body);
+})();
+/* 名前を決める画面。after＝決めたあとにすること、back＝やめたとき */
+function askHeroName(after,back){
+  const P=$('menuPanel'); hideTitle();
+  P.innerHTML='<div class="heroAsk"><h2>主人公の名前</h2>'+
+    '<div class="note" style="margin-bottom:10px">物語の主人公の名前を決めよう。（'+HERO_MAX+'文字まで。そのままなら「'+HERO_DEF+'」）</div>'+
+    '<input id="heroIn" type="text" maxlength="'+HERO_MAX+'" autocomplete="off" style="width:100%;box-sizing:border-box;font-size:22px;padding:8px;text-align:center;border-radius:6px;border:1px solid #c9a46a;background:#fff8e8;color:#1b1712">'+
+    '<div class="gMsg" id="heroMsg" style="min-height:1.4em;margin:6px 0;color:#ffb0b0"></div>'+
+    '<button class="row" id="heroOk" type="button">この名前で始める</button>'+
+    '<button class="row" id="heroDef" type="button">「'+HERO_DEF+'」にする</button>'+
+    '<button class="close" id="heroBack" type="button">もどる</button></div>';
+  const inp=$('heroIn'); inp.value=heroName();
+  $('menu').classList.add('show'); setTimeout(()=>{ inp.focus(); inp.select(); },50);
+  const set=v=>{ SV.name=v===HERO_DEF?'':v; persist(); $('menu').classList.remove('show'); heroFixAll(); after(); };
+  $('heroOk').onclick=()=>{ const v=inp.value.replace(/[\s<>&"'　]/g,'').slice(0,HERO_MAX);
+    if(!v){ $('heroMsg').textContent='名前を入れてね。'; return; } set(v); };
+  $('heroDef').onclick=()=>set(HERO_DEF);
+  $('heroBack').onclick=()=>{ $('menu').classList.remove('show'); back&&back(); };
+  inp.onkeydown=e=>{ if(e.key==='Enter'&&!e.isComposing){ e.preventDefault(); $('heroOk').click(); } e.stopPropagation(); };
+}
 
 /* ===================== ミニゲーム ===================== */
 let gameActive=false, G=null;
