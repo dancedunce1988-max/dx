@@ -739,6 +739,17 @@ body.gaming .topbtn{display:none}
 .fuda.real{outline:3px solid #7fe29a;animation:shake .4s}
 /* 口車・問答 */
 .qbox{width:min(640px,94vw);text-align:center}
+.nkPage{position:relative;margin:6px auto 12px;padding:16px 18px 14px;text-align:left;background:repeating-linear-gradient(#fbf6e6 0 31px,#d9cfb4 31px 32px);color:#2a1a0a;border-radius:4px 10px 10px 4px;border-left:10px solid #7a4a1a;box-shadow:0 6px 16px rgba(0,0,0,.5);font-family:"Hiragino Mincho ProN","Yu Mincho",serif;line-height:32px}
+.nkPage .nkDate{font-size:13px;color:#7a5a3a;line-height:1.4;margin-bottom:4px}
+.nkPage .nkWho{font-weight:bold;color:#7a1a1a}
+.nkPage .nkLine{font-size:19px}
+.nkBlank{display:inline-block;min-width:4.2em;text-align:center;border-bottom:2px dashed #7a4a1a;color:#b08a5a;font-weight:bold;transition:all .3s}
+.nkBlank.fill{border-bottom-style:solid;color:#1a5a2a;background:rgba(255,230,120,.6);animation:nkInk .5s ease-out}
+.nkBlank.miss{color:#a01a1a;background:rgba(255,160,150,.45)}
+@keyframes nkInk{0%{transform:scale(1.5);filter:blur(3px);opacity:0}100%{transform:none;filter:none;opacity:1}}
+.nkHint{font-size:15px;margin:2px 0 8px;color:#ffe9b0}
+.nkCombo{display:inline-block;margin-left:6px;padding:0 8px;border-radius:10px;background:#c9a46a;color:#2a1a0a;font-size:13px;font-weight:bold}
+
 .qbox .say{display:flex;align-items:center;gap:12px;background:#1d1a26;border:1px solid #6a5a8a;border-radius:10px;padding:12px;text-align:left;font-size:18px;line-height:1.7}
 .qbox .say img{width:86px;flex:none}
 .qbox .sent{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:21px;margin:10px 0 14px;line-height:1.8}
@@ -997,7 +1008,7 @@ body.gaming .topbtn{display:none}
 <script src="tengu_yomu_data.js?v=14.73"></script>
 <script src="tengu_toro_data.js?v=14.73"></script>
 <script src="tengu_more_q.js?v=14.73"></script>
-<script src="tengu_story_script.js?v=14.75"></script>
+<script src="tengu_story_script.js?v=14.78"></script>
 <script>
 /* ===================== 背景 ===================== */
 const BG = {
@@ -1534,12 +1545,12 @@ document.querySelectorAll('.overlay').forEach(o=>o.addEventListener('click',e=>{
 function slotLabel(s,n){ return s?('枠'+(n+1)+'：'+esc(s.ch)+'<small>'+esc(s.time)+'</small>'):('枠'+(n+1)+'：（空き）'); }
 /* --- 遊びの間（ミニゲーム一覧）：カードを並べ、種類・学年で選べる --- */
 let hallTab='play', hallGr=0;
-const TYPE_NAME={toro:'灯籠訳し',run:'山越え',match:'言の葉あわせ',bakefuda:'化け札あらため',quiz:'連続問答',kuchi:'口車',bunpo:'文法道場',yomu:'読解道場'};
+const TYPE_NAME={toro:'灯籠訳し',run:'山越え',match:'言の葉あわせ',bakefuda:'化け札あらため',quiz:'連続問答',kuchi:'口車',nikki:'ソラの日記',bunpo:'文法道場',yomu:'読解道場'};
 /* 遊びの間：種類ごとの段（ならび順・アイコン・遊び方ひとこと） */
-const TYPE_ORDER={play:['run','match','bakefuda','toro'], drill:['quiz','kuchi','bunpo','yomu']};
-const TYPE_ICON={run:'⛰️',match:'🃏',bakefuda:'🦊',toro:'🏮',quiz:'🪓',kuchi:'👺',bunpo:'📜',yomu:'📖'};
+const TYPE_ORDER={play:['run','match','bakefuda','toro'], drill:['quiz','kuchi','nikki','bunpo','yomu']};
+const TYPE_ICON={run:'⛰️',match:'🃏',bakefuda:'🦊',toro:'🏮',quiz:'🪓',kuchi:'👺',nikki:'📔',bunpo:'📜',yomu:'📖'};
 const TYPE_DESC={run:'正しい意味の道を選んで進む',match:'古語と意味の札を組にする',bakefuda:'うその意味の札を見破る',toro:'古文をまとまりごとに訳す',
-  quiz:'4択で意味を答えつづける',kuchi:'言葉の意味が本当か、ちがうかを見破る',bunpo:'文の形から意味を読みとる',yomu:'短い古文を丸ごと読んで訳を選ぶ'};
+  quiz:'4択で意味を答えつづける',kuchi:'言葉の意味が本当か、ちがうかを見破る',nikki:'場面のセリフを思い出し、意味から古語を選ぶ',bunpo:'文の形から意味を読みとる',yomu:'短い古文を丸ごと読んで訳を選ぶ'};
 const BUNPO_LABEL={kana:'歴史的仮名遣い',iwaku:'いはく',keri:'けり',zu:'ず',mu:'む',ji:'じ',kakari:'係り結び',ba:'ば',nu:'ぬ'};
 /* 出題範囲を一行で（何が・どの学年から・何問） */
 function hallRange(x,i){
@@ -1547,6 +1558,7 @@ function hallRange(x,i){
   if(g.type==='bunpo') return gt+'の文法：'+(g.tags||[]).map(t=>BUNPO_LABEL[t]||t).join('・')+n;
   if(g.type==='yomu') return g.set==='letter'?'中1〜中3のまとめ：颯の手紙':gt+'の古文の短文'+n;
   if(g.type==='toro') return gt+'の古文';
+  if(g.type==='nikki') return 'すぐ前の場面で出会った古語';
   if(g.lv) return gt+'の古語だけ'+n;
   return gt+'の古語をまぜて'+n;
 }
@@ -2052,6 +2064,7 @@ function gameGrades(it,i){
   if(it.g.type==='bunpo') gs=(it.g.tags||[]).map(t=>BUNPO_GRADE[t]||1);
   else if(it.g.type==='toro') gs=it.g.lv?[it.g.lv]:[2,3];
   else if(it.g.type==='yomu') gs=it.g.set?[1,2,3]:[it.g.lv||1];
+  else if(it.g.type==='nikki'){ const w=nikkiWords(it,i); gs=w.recent.map(h=>DICT[h]&&DICT[h].lv); }
   else if(it.g.lv) gs=[it.g.lv];
   else gs=learnedUpTo(i).map(h=>DICT[h].lv).filter(v=>!it.g.upto||v<=it.g.upto);
   gs=gs.filter(Boolean); return gs.length?[Math.min(...gs),Math.max(...gs)]:[1,1];
@@ -2061,6 +2074,7 @@ function rangeText(it,i){
   const g=gradeText(it,i);
   if(it.g.type==='bunpo') return g+'で習う文法';
   if(it.g.type==='toro') return g+'の古文を訳す';
+  if(it.g.type==='nikki') return 'すぐ前の場面で出会った古語';
   if(it.g.type==='yomu') return it.g.set?'中1〜中3で習ったことの総まとめ':g+'の古文を読む';
   return g+'の古語'+(it.g.lv?'':'（ここまでに習った言葉）');
 }
@@ -2075,7 +2089,7 @@ function startGame(it, at, free){
   B.innerHTML='<div class="gIntro"><img src="'+spr(it.g.type==='run'&&(!it.g.sora||it.g.tengu)?'ub06_attack':'ub06_pose1')+'" style="width:120px">'+
     (()=>{ const k=KIND[gameKind(it)]; return '<div class="gTags"><span class="gk '+gameKind(it)+'">'+k.icon+' '+k.name+'<small>'+k.sub+'</small></span><span class="gg">範囲：'+esc(rangeText(it,G.at))+'</span></div>'; })()+
     '<p>'+esc(it.desc)+'</p><button class="gBtn" id="gGo">はじめる</button></div>';
-  $('gGo').onclick=()=>({quiz:gQuiz, bakefuda:gFuda, kuchi:gKuchi, match:gMatch, run:gRun, bunpo:gBunpo, yomu:gBunpo, toro:gToro}[it.g.type]||endGame)(it);
+  $('gGo').onclick=()=>({nikki:gNikki, quiz:gQuiz, bakefuda:gFuda, kuchi:gKuchi, match:gMatch, run:gRun, bunpo:gBunpo, yomu:gBunpo, toro:gToro}[it.g.type]||endGame)(it);
 }
 $('gSkip').onclick=()=>endGame(true);
 function endGame(skipped){
@@ -2101,6 +2115,69 @@ function gResult(ok, line, retryFn){
     (ok? '<button class="gBtn" id="gNext">'+(G.free?'一覧へもどる':'物語を進める')+'</button><button class="gBtn sub" id="gRetry">もう一度</button>'
        : '<button class="gBtn" id="gRetry">もう一度（やさしく）</button>'+(canGo?'<button class="gBtn sub" id="gNext">'+(G.free?'一覧へもどる':'このまま進む')+'</button>':''))+'</div>';
   if($('gNext')) $('gNext').onclick=()=>endGame(false); $('gRetry').onclick=()=>retryFn(G.it);
+}
+
+/* --- ソラの日記（2026-12-18、教員の指摘「新出の語句が続いて置いてけぼりになる」）---
+   向きを逆にした問題：意味から、古語を選ぶ。その場面で聞いたばかりのセリフや文を日記に書き写していて、
+   ところどころ思い出せない――という形で、直前の場面に出た語を、その場面の文ごと思い出させる */
+function nikkiWords(it,at){
+  /* 範囲：前の修行（ゲーム）か章のはじめから、この日記まで。文の中に出てきた語だけ（空らんにできるもの） */
+  let prev=-1; for(let i=at-1;i>=0;i--){ const x=items[i]; if(['game','gift','card'].includes(x.k)){ prev=i; break; } }
+  const ok=h=>nikkiSrc(h)>=0;
+  const recent=Object.keys(learnAt).filter(h=>learnAt[h]>prev&&learnAt[h]<at&&ok(h)).sort((a,b)=>learnAt[a]-learnAt[b]);
+  const older=Object.keys(learnAt).filter(h=>learnAt[h]<=prev&&ok(h)).sort((a,b)=>learnAt[b]-learnAt[a]);
+  return {recent, older};
+}
+/* その語が出てくる最初の文（セリフ・地の文・心の声） */
+const NIKKI_SRC={};
+function nikkiSrc(h){ if(h in NIKKI_SRC) return NIKKI_SRC[h]; const i=items.findIndex(x=>x.t&&['say','nar','mono'].includes(x.k)&&(x.words||[]).some(w=>w.h===h)); return NIKKI_SRC[h]=i; }
+function gNikki(it){
+  const N=it.g.n||5, B=$('gBody'); const {recent,older}=nikkiWords(it,G.at);
+  /* 直前の場面の語をすべて（多ければ N 語）。足りなければ少し前に覚えた語で補う */
+  /* なるべく別々の文から（同じ文がつづかないように） */
+  let qs; if(recent.length>N){ const seen=new Set(), first=[], rest=[]; shuffle(recent).forEach(h=>{ const k=nikkiSrc(h); (seen.has(k)?rest:first).push(h); seen.add(k); });
+    qs=first.concat(rest).slice(0,N).sort((a,b)=>learnAt[a]-learnAt[b]); } else qs=recent.slice();
+  for(const h of older){ if(qs.length>=N) break; if(!qs.includes(h)) qs.unshift(h); }
+  qs=qs.filter(h=>DICT[h]);
+  const near=recent.concat(older.slice(0,12));
+  G.score=0; G.q=0; let combo=0, best=0; const total=qs.length, again=new Set();
+  function lineOf(h){
+    const src=items[nikkiSrc(h)]; let done=false, disp=h;
+    const body=esc(src.t).replace(/\*\*(.+?)\*\*/g,(_,t)=>{ if(t.endsWith('+')) t=t.slice(0,-1); const p=t.split('|'); const hh=p[1]||p[0];
+      if(!done&&hh===h){ done=true; disp=p[0]; return '\u0001'; } return p[0]; });
+    const who=src.k==='say'?src.who:'';
+    return {who, body, disp, mono:src.k==='mono'};
+  }
+  function ask(){
+    if(G.q>=qs.length){
+      const recap='<div class="nkPage" style="max-height:34vh;overflow:auto;font-size:15px;line-height:28px"><div class="nkDate">📔 書き上がった日記</div>'+
+        [...new Set(qs.slice(0,total).map(nikkiSrc))].sort((x,y)=>x-y).map(k=>{ const src=items[k], hs=qs.filter(h=>nikkiSrc(h)===k);
+          const t=esc(src.t).replace(/\*\*(.+?)\*\*/g,(_,w)=>{ if(w.endsWith('+')) w=w.slice(0,-1); const p=w.split('|'); return hs.includes(p[1]||p[0])?'<b style="background:rgba(255,230,120,.7)">'+p[0]+'</b>':p[0]; });
+          return '<div>'+(src.k==='say'?'<span class="nkWho">'+esc(src.who)+'</span>「'+t+'」':t)+'</div>'; }).join('')+'</div>';
+      return gResult(G.score>=Math.ceil(total*(G.assist?.5:.6)), total+'語のうち '+G.score+'語を思い出した！'+(best>=3?'（最高 '+best+' 連続）':'')+recap, gNikki);
+    }
+    const h=qs[G.q]; G.q++; const L=lineOf(h), retry=G.q>total;
+    const others=shuffle(near.filter(x=>x!==h&&DICT[x]&&DICT[x].m!==DICT[h].m)); let wrong=others.slice(0,3);
+    if(wrong.length<3) wrong=wrong.concat(shuffle(Object.keys(DICT).filter(x=>x!==h&&!wrong.includes(x)&&DICT[x].lv===DICT[h].lv)).slice(0,3-wrong.length));
+    const ch=shuffle([h].concat(wrong));
+    gHead(it.title, (retry?'おさらい':G.q+' / '+total)+'　思い出した '+G.score+(combo>=2?'<span class="nkCombo">✒️ '+combo+' 連続</span>':''));
+    const line=L.body.replace('\u0001','<span class="nkBlank" id="nkB">？</span>');
+    B.innerHTML='<div class="qbox"><div class="nkPage"><div class="nkDate">📔 今日、聞いた言葉'+(retry?'（おさらい）':'（'+G.q+'）')+'</div><div class="nkLine">'+(L.who?'<span class="nkWho">'+esc(L.who)+'</span>「'+line+'」':line)+'</div></div>'+
+      '<div class="nkHint">空らんには「<b>'+esc(DICT[h].m)+'</b>」という意味の言葉が入る。……何だったっけ？</div>'+
+      '<div class="choices">'+ch.map(x=>'<button data-h="'+esc(x)+'">'+esc(x)+'</button>').join('')+'</div><div class="gMsg" id="nkMsg"></div></div>';
+    numberize(B.querySelectorAll('.choices button'));
+    B.querySelectorAll('.choices button').forEach(b=>b.onclick=()=>{
+      const ok=b.dataset.h===h; B.querySelectorAll('.choices button').forEach(bb=>{ bb.disabled=true; if(bb.dataset.h===h) bb.classList.add('right'); });
+      if(!ok) b.classList.add('wrong'); gameAns(ok);
+      const bl=$('nkB'); bl.textContent=L.disp; bl.classList.add(ok?'fill':'miss');
+      if(ok){ if(!retry) G.score++; combo++; best=Math.max(best,combo); } else { combo=0; if(!again.has(h)){ again.add(h); qs.push(h); } }
+      gHead(it.title, (retry?'おさらい':G.q+' / '+total)+'　思い出した '+G.score+(combo>=2?'<span class="nkCombo">✒️ '+combo+' 連続</span>':''));
+      $('nkMsg').innerHTML=ok?'<span class="ok">○ そうそう、「'+esc(L.disp)+'」！</span>'+(combo>=3?'　筆がのってきた！':'')
+                             :'<span class="ng">× 「'+esc(L.disp)+'」だった。</span>　（あとで、もう一度出るよ）';
+      later(ask, ok?1300:2200);
+    });
+  }
+  ask();
 }
 
 /* --- 連続問答（4択） --- */
@@ -2507,7 +2584,7 @@ function gameKey(e){
   if(d){
     e.preventDefault();
     if(G.type==='run'){ if(d<=3){ G.lane=d-1; const a=$('runActor'); if(a) a.style.left=(G.lane*33.33)+'%'; } return; }
-    const sel={quiz:'.choices button',kuchi:'.choices button',bunpo:'.choices button',yomu:'.choices button',bakefuda:'.fd',match:'.mc',toro:'.tz'}[G.type];
+    const sel={quiz:'.choices button',kuchi:'.choices button',nikki:'.choices button',bunpo:'.choices button',yomu:'.choices button',bakefuda:'.fd',match:'.mc',toro:'.tz'}[G.type];
     const el=sel&&$('gBody').querySelectorAll(sel)[d-1];
     if(el && !el.disabled) el.click();
     return;
