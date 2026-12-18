@@ -137,6 +137,12 @@ body.gaming #grBadge,body.titling #grBadge{display:none}
 .giftCard small{display:block;font-size:13px;line-height:1.5;margin-top:2px}
 .affMeter{display:inline-flex;align-items:center;gap:8px;font-size:15px}
 .affMeter i{display:inline-block;width:140px;height:10px;border-radius:5px;background:#333;overflow:hidden}.affMeter i b{display:block;height:100%;background:linear-gradient(90deg,#ff9ab0,#ff4a7a)}
+.petit{margin:0 auto 10px;padding:14px 10px 12px;max-width:460px;border-top:2px solid #c9a46a;border-bottom:2px solid #c9a46a;background:radial-gradient(ellipse at center,rgba(255,226,150,.18),transparent 70%);animation:petitIn 1.6s ease-out both}
+.petit .pt{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:30px;letter-spacing:.2em;color:#ffe9b0;text-shadow:0 0 14px rgba(255,210,120,.8)}
+.petit .ps{font-size:15px;color:#f3e6c8;margin-top:6px;line-height:1.7}
+.petit .pn{display:flex;justify-content:center;gap:18px;margin-top:10px;font-size:13px;color:#e8dcc0}
+.petit .pn b{display:block;font-size:24px;color:#ffe36b}
+@keyframes petitIn{0%{opacity:0;transform:scale(.85);filter:blur(4px)}60%{opacity:1;filter:blur(0)}100%{transform:scale(1)}}
 .tierName{display:inline-block;margin:6px 0;padding:2px 12px;border-radius:12px;font-weight:bold}
 .tierName.t4{background:linear-gradient(90deg,#ff9ab0,#ffe36b,#ff9ab0);color:#4a0a20;box-shadow:0 0 12px rgba(255,150,180,.6)}.tierName.t3{background:#ffe36b;color:#4a2a00}.tierName.t2{background:#c9a46a;color:#1b1712}.tierName.t1{background:#556;color:#fff}
 .giftList .gl{display:flex;gap:10px;align-items:center;padding:8px;border-bottom:1px solid #3a3226}
@@ -991,7 +997,7 @@ body.gaming .topbtn{display:none}
 <script src="tengu_yomu_data.js?v=14.73"></script>
 <script src="tengu_toro_data.js?v=14.73"></script>
 <script src="tengu_more_q.js?v=14.73"></script>
-<script src="tengu_story_script.js?v=14.73"></script>
+<script src="tengu_story_script.js?v=14.75"></script>
 <script>
 /* ===================== 背景 ===================== */
 const BG = {
@@ -1244,6 +1250,17 @@ function retryChapter(ch){
   persist(); pos=steps.indexOf(from); render(false);
 }
 
+/* プチエンディング：中1・中2・中3の範囲を終えたときの「〜の巻　完」 */
+const PETIT={1:{t:'中1の巻　完',s:'山賊の言葉ひとつわからなかったソラが、<br>師匠の言葉を、半分は聞き取れるようになった。'},
+  2:{t:'中2の巻　完',s:'清少納言、兼好法師、平家の物語。<br>何百年も前の人の心が、言葉から伝わってきた。'},
+  3:{t:'中3の巻　完',s:'うわさの奥の、本当の心にたどりついた。<br>――言葉を知る者は、化かされぬ。'}};
+function petitHtml(g){
+  const P=PETIT[g]; if(!P) return '';
+  const i=steps[Math.max(0,Math.min(pos,steps.length-1))], known=learnedUpTo(i);
+  const inR=known.filter(h=>rangeOfCh(items[learnAt[h]].ch)===g).length;
+  return '<div class="petit"><div class="pt">〜 '+P.t+' 〜</div><div class="ps">'+P.s+'</div>'+
+    '<div class="pn"><span>この巻で覚えた言の葉<b>'+inR+'</b></span>'+(g>1?'<span>言の葉帳の言葉（合計）<b>'+known.length+'</b></span>':'')+'</div></div>';
+}
 /* 学年の区切りの画面：愛情度の段階・正答率・贈り物。やり直しもここから */
 function showGradeEnd(it){
   if(SV.aff[it.g]) SV.aff[it.g].f=1; /* 範囲の終わり＝ここで仕上がり */
@@ -1255,7 +1272,7 @@ function showGradeEnd(it){
   const hint = t===4 ? (g===4?'真の結末と、最高の贈り物！　愛情度100じゃ。':'愛情度100！　最高の贈り物を手に入れた！')
              : t===3 ? (g===4?'真の結末にたどり着いた！　……一つもまちがえずに進むと、さらに特別な贈り物が……？':'颯とのきずなが深まった！　一つもまちがえずに進むと、さらに特別な贈り物が……？')
              : t===2 ? 'もっと正解をふやすと、颯の態度が変わるかも……？' : '正答率を上げると、ちがう場面が見られるかもしれない。';
-  $('gBody').innerHTML='<div class="gIntro"><img src="'+spr(pose)+'" style="width:120px">'+
+  $('gBody').innerHTML='<div class="gIntro">'+petitHtml(g)+'<img src="'+spr(pose)+'" style="width:120px">'+
     (g===4?'<p style="font-size:20px;color:#ffe9b0">結末「'+END_NAME[t]+'」</p>':'<p style="font-size:20px;color:#ffe9b0">'+RANGE_NAME[g]+'を終えた！</p>')+
     '<div class="affMeter">❤ 颯の愛情度 <i><b style="width:'+v+'%"></b></i> <b>'+v+'</b></div><br><span class="tierName t'+t+'">'+TIER_NAME[t]+'</span>'+
     (n?'<p style="font-size:14px;opacity:.85;margin:4px 0">'+(g===4?'第七章から終章':'この範囲')+'の正答率　'+Math.round(a.ok/n*100)+'%（○'+a.ok+'　×'+a.ng+'）</p>':'')+
@@ -1349,7 +1366,7 @@ function render(forward){
   autosave();
 }
 let askPending=false;
-const ASK_OK=[['……ふん。まぐれよ。','……合うておる。次じゃ。','ほう。少しは覚えたか。'],['うむ。よう覚えておった。','よし。','……悪くない。'],['さすが、わが弟子よ。','見事じゃ。','ふふ。もう、わしが教えることもないのう。']];
+const ASK_OK=[['……そうじゃ。','……合うておる。次じゃ。','ほう。少しは覚えたか。'],['うむ。よう覚えておった。','よし。','……悪くない。'],['さすが、わが弟子よ。','見事じゃ。','ふふ。もう、わしが教えることもないのう。']];
 const ASK_NG=[['たわけ！','たわけ者め！','ちがふ！　耳をかっぽじって聞け！'],['まだまだよ。','ちがふ。','……惜しいのう。'],['惜しい。……されど、よう考えた。','ふふ、まだ迷うか。','よいよい。今、覚えればよい。']];
 function askChoices(h){
   const real=DICT[h].m, opts=[real];
