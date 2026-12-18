@@ -1094,7 +1094,8 @@ const AFF_FIRST=0, /* はじめの愛情度（2026-12-18、教員の指示で30�
 const RANGE_CH={1:0,2:3,3:5,4:7}; /* 範囲のはじまりの章 */
 const RANGE_NAME={1:'中1の範囲',2:'中2の範囲',3:'中3の範囲',4:'しめくくり'};
 function rangeOfCh(ch){ return ch<=2?1:ch<=4?2:ch<=6?3:4; }
-function affStartOf(g){ for(let k=g-1;k>=1;k--) if(SV.aff[k]) return affVal(k); return AFF_FIRST; }
+/* 範囲ごとに 0 から（2026-12-18、教員の指示）：前の範囲が愛情度MAXでも、次の範囲は0から始め、その範囲だけの正答で判定する */
+function affStartOf(g){ return AFF_FIRST; }
 let RANGE_SPAN=null; /* [範囲のはじめの場面, 範囲の終わり(@gift)の場面] */
 function rangeSpan(g){
   if(!RANGE_SPAN){ RANGE_SPAN={}; for(let k=1;k<=4;k++){ const s0=items.findIndex(x=>rangeOfCh(x.ch)===k); let e=items.findIndex(x=>x.k==='gift'&&x.g===k); if(e<0) e=items.length-1; RANGE_SPAN[k]=[Math.max(0,s0),e]; } }
@@ -1109,8 +1110,9 @@ function affVal(g,final){
   const a=SV.aff[g]; if(!a) return affStartOf(g);
   if(a.f==null) a.f = g<curRange()?1:rangeProg(g); /* 古いセーブ */
   else if(a.f<1) a.f=rangeProg(g);
-  const n=a.ok+a.ng, acc=n?100*a.ok/n:a.start, f=final?1:a.f;
-  return a.start+(acc-a.start)*f;
+  const st=AFF_FIRST; /* 古いセーブの start（前の範囲から引きついだ値）は使わない */
+  const n=a.ok+a.ng, acc=n?100*a.ok/n:st, f=final?1:a.f;
+  return st+(acc-st)*f;
 }
 function affTierOf(v){ return v>=AFF_T4-1e-9?4:v>=AFF_T3?3:v>=AFF_T2?2:1; }
 function affTier(g,final){ return affTierOf(affVal(g,final)); }
@@ -1207,7 +1209,7 @@ const GIFTS={
 };
 /* 範囲をやり直す：その範囲（とそれより後）の愛情度・贈り物・問いかけの記録を消して、範囲のはじめの章へ */
 function retryRange(g){
-  for(let k=g;k<=4;k++){ if(SV.aff[k]) SV.aff[k]={start:k===g?SV.aff[k].start:affStartOf(k), ok:0, ng:0, f:0}; delete SV.gifts[k]; }
+  for(let k=g;k<=4;k++){ if(SV.aff[k]) SV.aff[k]={start:AFF_FIRST, ok:0, ng:0, f:0}; delete SV.gifts[k]; }
   for(let k=g+1;k<=4;k++) delete SV.aff[k];
   Object.keys(SV.chs).forEach(c=>{ if(+c>=RANGE_CH[g]) delete SV.chs[c]; });
   const from=chapters[RANGE_CH[g]].idx; Object.keys(SV.ans).forEach(i=>{ if(+i>=from) delete SV.ans[i]; });
