@@ -318,7 +318,7 @@ body.zk #sent{line-height:1.3}
 body.talking #brakeCue,body.prefOn #brakeCue{visibility:hidden}
 /* 停車駅に近づくあいだ、画面の右はしに小さく「連打で速く止まる」案内（2026-12-13 教員の指示） */
 #brakeTip{position:absolute;left:50%;top:56%;z-index:5;pointer-events:none;white-space:nowrap;text-align:center;font-weight:900;font-size:clamp(17px,2.6vw,24px);line-height:1.3;color:#e00000;background:#fffffff0;border:3px solid #e00000;border-radius:12px;padding:3px 14px;box-shadow:0 4px 12px #0006;transform:translate(-50%,calc(-100% - 2.6em));display:none}
-#brakeTip.show{display:block;animation:tipBlink .8s step-end infinite}
+#brakeTip.show{display:none} /* 2026-12-15 教員の指示で出さない（ブレーキの下の #brakeNote に） */
 @keyframes tipBlink{0%,100%{color:#e00000;background:#fffffff0;border-color:#e00000}50%{color:#fff;background:#e00000;border-color:#fff}}
 body.talking #brakeTip,body.prefOn #brakeTip{visibility:hidden}
 @media(max-width:560px){#brakeTip{font-size:15px;padding:3px 10px}}
@@ -428,6 +428,8 @@ body.talking #qbox,body.talking #lanes,body.talking #guide,body.talking #stopBan
 #ctrl2{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
 #ctrl2 button{border:none;border-radius:12px;font-weight:bold;font-family:inherit;cursor:pointer;color:#fff;box-shadow:0 3px 0 #0008;font-size:17px;padding:9px}
 #brakeBtn{background:#c62828}#accBtn{background:#1565c0}
+/* 停車のときの点滅する案内（#brakeTip）は邪魔なのでやめ、ブレーキの下にいつも小さく書いておく（2026-12-15 教員の指示） */
+#brakeNote{grid-column:1;text-align:center;font-size:12px;line-height:1.2;color:#ffcdd2;margin-top:-2px;pointer-events:none}
 #brakeBtn.mash,#accBtn.mash{box-shadow:0 0 0 3px #ffeb3b,0 0 18px 4px #ffca28}
 #ctrl2 button.on{filter:brightness(1.35);transform:translateY(2px)}
 .modal{position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:70;padding:12px}
@@ -550,6 +552,7 @@ body.talking #qbox,body.talking #lanes,body.talking #guide,body.talking #stopBan
  <div id="ctrl2">
   <button id="brakeBtn">▼ ブレーキ</button>
   <button id="accBtn">▲ 加速</button>
+  <div id="brakeNote">ブレーキは連打すると、より早く止まれる</div>
  </div>
 </div>
 
@@ -642,6 +645,7 @@ body.talking #qbox,body.talking #lanes,body.talking #guide,body.talking #stopBan
   <div class="mapwrap" id="rsMap"></div>
   <div class="review" id="rsReview"></div>
   <button class="btn go" id="rsNext" hidden></button>
+  <button class="btn go" id="rsRetry" hidden></button>
   <button class="btn" id="rsAgain">もう一度</button>
   <button class="btn gray" id="rsMenu">ホームへ</button>
  </div>
@@ -848,9 +852,9 @@ function makeOpts(item,n){
 function nLanes(){const d=S.words-AMIDA_WORDS;return d<5?2:d<11?3:4;}
 function gapWord(){return Math.max(170,250-S.words*3);}
 
-function newGame(rid,startIdx){
+function newGame(rid,startIdx,retry){
  ROUTE=ROUTES.find(r=>r.id===rid)||ROUTES[0];pool=[];
- const si=iwFreeStart(ROUTE.id)?Math.max(0,Math.min(ROUTE.stations.length-2,startIdx|0)):0; // クリアするまでは盛岡から
+ const si=(retry||iwFreeStart(ROUTE.id))?Math.max(0,Math.min(ROUTE.stations.length-2,startIdx|0)):0; // クリアするまでは盛岡から
  course={key:ROUTE.id,name:ROUTE.theme,start:ROUTE.start,pool:ITEMS.concat(GEN.single).filter(i=>!ROUTE.poses||ROUTE.poses.includes(i.pos))};
  document.body.classList.remove('zk');['homePage','zukan'].forEach(id=>$(id).hidden=true);$('dirPanel').hidden=true;
  $('pauseMenu').hidden=true;$('pauseBtn').textContent='⏸';
@@ -1509,6 +1513,8 @@ function closePanel(){
  if(S.cur&&S.cur.task){const t=S.cur.task;S.words++;iwRetryTask(t);return;}
  S.words++;nextLeg();
 }
+// いま運転を見合わせた所から、うしろにある一番近い停車駅（始発の盛岡は 0）
+function iwRetryIdx(){let i=Math.min(S.idx,ROUTE.stations.length-2);while(i>0&&!ROUTE.stops.includes(ROUTE.stations[i]))i--;return i;}
 function reachSave(){if(!S||S.game!=='iwate')return;const rc=loadReach();if((rc[ROUTE.id]||0)<S.idx){rc[ROUTE.id]=S.idx;svSet('reach',rc);}}
 function stationUpdate(dt){
  const st=S.station;if(!st)return;
@@ -1604,10 +1610,16 @@ function finish(){
   if(S.cleared&&nx){b.textContent='🚃 次の行き先を選ぶ（つぎは '+nx.dest+'行き）';b.hidden=false;
    b.onclick=()=>{$('result').hidden=true;showStart();showIwRoutes();const rb=document.querySelector('#routeBtns [data-r="'+nx.id+'"]');if(rb){rb.classList.add('nextGlow');rb.scrollIntoView({block:'center'});}};}
   else b.hidden=true;}
+ /* ゲームオーバーのとき、近くの停車駅（すでに着いた・通った駅のうち、いちばん近い停車駅）から再スタート（2026-12-15 教員の指示）。
+    盛岡（始発）しかないときは「もう一度」と同じなので出さない。 */
+ {const b=$('rsRetry'),ri=S.cleared?0:iwRetryIdx();
+  if(ri>0){const n=ROUTE.stations[ri],rid=ROUTE.id;b.innerHTML='🚉 '+n+'から再スタート<small style="display:block;font-size:12px;font-weight:normal">近くの停車駅から、続きを走る</small>';b.hidden=false;
+   b.onclick=()=>{$('result').hidden=true;newGame(rid,ri,true);};}
+  else b.hidden=true;}
  hgResultExtras();
  $('result').hidden=false;
 }
-$('rsAgain').onclick=()=>{if(S&&S.game==='zenkoku'){$('result').hidden=true;showZStart();}else newGame(ROUTE.id);};
+$('rsAgain').onclick=()=>{$('rsRetry').hidden=true;if(S&&S.game==='zenkoku'){$('result').hidden=true;showZStart();}else newGame(ROUTE.id);};
 $('rsMenu').onclick=()=>{$('result').hidden=true;showHome();};
 // 岩手編：行ったことのある駅（その路線で着いたところまで。クリアした路線は終点の手前まで全部）から出発できる
 function iwPickMapHTML(r,max,pxH){
@@ -2123,7 +2135,7 @@ function hgResultExtras(){
  if(window.mgEvolveSafePointSoon)mgEvolveSafePointSoon(1500);
 }
 function finishZ(){
- $('rsNext').hidden=true;
+ $('rsNext').hidden=true;$('rsRetry').hidden=true;
  hideGuideNow();
  running=false;
  $('rsMap').innerHTML=neMapHTML({path:S.path,here:S.zh,h:300});

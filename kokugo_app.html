@@ -4943,7 +4943,7 @@
 <body>
 <div id="app">
   <header>
-    <h1>知識ドリル<span>DX</span><span class="ver-tag">ver14.68</span></h1>
+    <h1>知識ドリル<span>DX</span><span class="ver-tag">ver14.73</span></h1>
     <div class="header-actions">
       <button class="home-btn" onclick="showHelp()">📖 せつめい</button>
       <button class="home-btn" onclick="showHome()">ホームへ</button>
@@ -4969,13 +4969,12 @@
 <script src="enemy_sprites_shiny_data.js"></script>
 <script src="ura_boss_sprites_data.js"></script>
 <script src="koji_boss_sprites_data.js"></script>
-<script src="kanji_quest_title_data.js"></script>
+<!-- kanji_quest_title_data.js（漢字Questのタイトル・プロローグの絵 3MB）と mb_bgm_data.js（戦闘BGM 7.5MB）は、起動を軽くするため漢字Questに入ったときに読む（dxLoadScript、2026-12-17〜） -->
 <script src="mb_action_button_images.js"></script>
 <!-- menu_title_images.jsは画像を差し替えることがあるので、?v=を変えてブラウザのキャッシュ（GitHub Pagesは10分）に古い画像が残らないようにする（2026-10-03）。画像を変えたら?v=もそのときのバージョンにする。 -->
-<script src="menu_title_images.js?v=14.64"></script>
+<script src="menu_title_images.js?v=14.72"></script>
 <script src="hinshi_go_omiyage_data.js?v=14.64"></script>
 <script src="daruma_data.js?v=14.64"></script><script src="ninpou_gear_data.js?v=14.64"></script><!-- 装備の忍具（活用忍伝の装備の一覧） --><!-- 装備のだるま（だるま落としのカタログと絵） --><!-- お土産の装備（品詞でGO！のお土産の一覧） -->
-<script src="mb_bgm_data.js"></script>
 <script src="dokkai_dungeon_data.js"></script>
 <script src="daily_minigame.js?v=13.68"></script>
 <script>
@@ -5098,10 +5097,6 @@ function titleOf(lv){
   let t = TITLES[0];
   for(const x of TITLES){ if(lv >= x.lv) t = x; }
   return t;
-}
-function nextTitle(lv){
-  for(const x of TITLES){ if(x.lv > lv) return x; }
-  return null;
 }
 
 /* ================= データ読み込みチェック ================= */
@@ -8109,9 +8104,16 @@ function kotonohaUnseenRebirthLines(st){
    まだ一度もなったことがない系統は、これまでどおり選択肢に出さずサプライズのランダム抽選のみに
    残す＝初めての出会いの驚きは維持しつつ、既に出会った系統への「育て直したい」ニーズには
    いつでも応えられるようにする）。 */
+/* 2026-12-14〜、教員の指示：「一度なったドラゴンは、もう一度条件を満たさなくても、選択すれば
+   もう一度転生できる」。以前は「今の条件で候補に入っている系統」∩「経験済み」だったため、
+   古代龍・未来龍（伝説級からの転生が条件）や始原龍（全領域バランス型のみ）などは、一度なっていても
+   条件を満たし直さないと選べなかった。今は経験済みなら（今の系統と無垢龍を除き）いつでも選べる。
+   並び順は図鑑と同じ（KOTONOHA_IMAGE_LINE_LABELの定義順）。 */
 function kotonohaSeenEligibleRebirthLines(st){
   const seen = st.kotonohaRebirthLinesSeen || [];
-  return kotonohaEligibleRebirthLines(st).filter(l => seen.includes(l));
+  const currentLine = st.kotonohaRebirth ? st.kotonohaRebirth.line : null;
+  return Object.keys(KOTONOHA_IMAGE_LINE_LABEL).filter(l =>
+    l !== "muku" && l !== currentLine && seen.includes(l) && kotonohaImagesReady(l));
 }
 /* 転生する瞬間に系統（卵）をランダムに1つ選ぶ（kotonohaCanChooseRebirthLineがfalseのとき、
    すなわち「まだなったことがない系統」が残っているときに使う）。全領域バランス型の条件を
@@ -8437,9 +8439,8 @@ function kotonohaMaybeInterruptForEvolve(onDone){
 function kotonohaDoRebirth(st, chosenLine){
   let line = null;
   if(chosenLine){
-    const eligible = kotonohaEligibleRebirthLines(st);
-    const seen = st.kotonohaRebirthLinesSeen || [];
-    if(eligible.includes(chosenLine) && seen.includes(chosenLine)) line = chosenLine;
+    // 一度なったことがある系統なら、今の条件を満たしていなくても選べる（2026-12-14〜）
+    if(kotonohaSeenEligibleRebirthLines(st).includes(chosenLine)) line = chosenLine;
   }
   if(!line) line = kotonohaPickRebirthLine(st);
   if(!line) return false;
@@ -8831,11 +8832,6 @@ function kotonohaActiveLineMove(st){
 }
 /* 必殺技ゲージの必要正解数。系統別必殺技を選んだときだけ天翔の短縮が効き、言霊一閃側は
    常にFINISHER_GAUGE_MAX（既存仕様）。bossAnnounceFinisherName等、発動後の文脈でのみ使う。 */
-function finisherGaugeRequired(st){
-  const lm = kotonohaActiveLineMove(st);
-  if(lm && lm.def.gaugeMax) return lm.def.gaugeMax(lm.t);
-  return FINISHER_GAUGE_MAX;
-}
 function kotonohaCardHtml(st){
   const f = kotonohaForm(st);
   const key = kotonohaFormKey(f);
@@ -9376,7 +9372,7 @@ function showKotonohaRebirthConfirm(){
   const seenLines = kotonohaSeenEligibleRebirthLines(st);
   const ruleLines = [];
   if(currentLineLabel) ruleLines.push(`🚫 今の系統「${esc(currentLineLabel)}」には転生しません。`);
-  if(seenLines.length > 0) ruleLines.push(`✅ これまでになったことがある系統は、下の一覧から選んで転生できます。`);
+  if(seenLines.length > 0) ruleLines.push(`✅ これまでになったことがある系統は、条件を満たしていなくても、下の一覧から選んで転生できます。`);
   ruleLines.push(`🌟 光か闇の龍になったことがあり、伝説級まで育てたことがある第一世代の龍（天翔・焔獄・蒼海・翠森）か始原龍に、今の龍が伝説級の状態でもう一度転生すると、「第二形態」として生まれます。`);
   // 次に解放できるものだけ書く（教員の指示 2026-11-08）：第二世代の第二形態は光か闇になったことがあるとき、
   // 第三形態はどれかの龍の第二形態になったことがあるときだけ。
@@ -10242,16 +10238,6 @@ function toggleNotLearnedCat(key){
   st.notLearnedCats[key] = !st.notLearnedCats[key];
   saveStats(st);
   showNotLearnedSettings();
-}
-function notLearnedBtnHtml(st){
-  const n = notLearnedExcludedKeys(st).length;
-  const sub = n > 0 ? `現在${n}分野を除外中` : "設定なし（すべての分野が対象）";
-  return `
-    <div class="card menu-card" onclick="showNotLearnedSettings()">
-      <div class="menu-icon">🚧</div>
-      <div><h2>出題設定する</h2><p>授業でまだ習っていない分野を、バランスよく鍛える・ボス戦の対象から外せます</p></div>
-      <div class="right"><span class="shogo-badge">${esc(sub)}</span></div>
-    </div>`;
 }
 function showNotLearnedSettings(){
   const st = loadStats();
@@ -13396,21 +13382,6 @@ function kwsWireKanjiSelectList(){
    showKanjiWritePicker()（既存の3つの入口をそのまま並べただけの選択画面）へ進む。
    ②「覚えたい漢字」：自分で選んだ漢字だけを練習する専用プール（kwsMode==='custom'）。
    ジャンルレベル・経験値はどちらも実装しない（教員の指示）。 */
-function kanjiWriteMenuCardsHtml(st){
-  const kwsExamT = titleOf(st.lv.kws_exam);
-  const kwsElemT = titleOf(st.lv.kws_elem);
-  const kwsChugakuT = titleOf(st.lv.kws_chugaku);
-  return `
-  <div class="card menu-card kws-card" onclick="showKanjiWritePicker()">
-    <div class="menu-icon">✍️</div>
-    <div><h2>漢字を書く</h2><p>小学校で習う漢字・中学校で習う漢字・高校入試頻出漢字200・覚えたい漢字から選んで練習</p></div>
-    <div class="right">
-      <span class="shogo-badge ${kwsExamT.hidden?"top":""}">✍️ Lv.${st.lv.kws_exam}</span>
-      <span class="shogo-badge ${kwsElemT.hidden?"top":""}">✏️ Lv.${st.lv.kws_elem}</span>
-      <span class="shogo-badge ${kwsChugakuT.hidden?"top":""}">📝 Lv.${st.lv.kws_chugaku}</span>
-    </div>
-  </div>`;
-}
 function showKanjiWritePicker(){
   const st = loadStats();
   const kwsExamT = titleOf(st.lv.kws_exam);
@@ -13446,33 +13417,6 @@ function showKanjiWritePicker(){
    教員の指示で、古文の言葉・歴史的仮名遣いを「古文」に、返り点をつける・読む順タップ・
    漢文の返り点（四択クイズ）を「漢文」に、それぞれ集約した。季語(kigo)は元々1つしか
    無いので、通常カードのまま（showHome側のg.keys.forEachで従来どおり描画）。 */
-function kotenMenuCardsHtml(st){
-  const kobunT = titleOf(st.lv.kobun);
-  const kanazukaiT = titleOf(st.lv.kanazukai);
-  const kobunJoshikiT = titleOf(st.lv.kobun_joshiki);
-  const ktT = titleOf(st.lv.kanbun_kt);
-  const yjT = titleOf(st.lv.kanbun_yj);
-  const kanbunT = titleOf(st.lv.kanbun);
-  return `
-  <div class="card menu-card" onclick="showKobunPicker()">
-    <div class="menu-icon">🎋</div>
-    <div><h2>古文</h2><p>古文の言葉・歴史的仮名遣い・古文常識から選んで練習</p></div>
-    <div class="right">
-      <span class="shogo-badge ${kobunT.hidden?"top":""}">${kobunT.icon} Lv.${st.lv.kobun}</span>
-      <span class="shogo-badge ${kanazukaiT.hidden?"top":""}">${kanazukaiT.icon} Lv.${st.lv.kanazukai}</span>
-      <span class="shogo-badge ${kobunJoshikiT.hidden?"top":""}">${kobunJoshikiT.icon} Lv.${st.lv.kobun_joshiki}</span>
-    </div>
-  </div>
-  <div class="card menu-card" onclick="showKanbunPicker()">
-    <div class="menu-icon">🎋</div>
-    <div><h2>漢文</h2><p>返り点をつける・読む順タップ・漢文の返り点から選んで練習</p></div>
-    <div class="right">
-      <span class="shogo-badge ${ktT.hidden?"top":""}">${ktT.icon} Lv.${st.lv.kanbun_kt}</span>
-      <span class="shogo-badge ${yjT.hidden?"top":""}">${yjT.icon} Lv.${st.lv.kanbun_yj}</span>
-      <span class="shogo-badge ${kanbunT.hidden?"top":""}">${kanbunT.icon} Lv.${st.lv.kanbun}</span>
-    </div>
-  </div>`;
-}
 function showKobunPicker(){
   const st = loadStats();
   const kobun = CATS['kobun'], kanazukai = CATS['kanazukai'];
@@ -13655,12 +13599,6 @@ function startKanjiWriteCustom(){
 // exam・elem・chugaku全てのストローク・例文データを読み込み、3つのプールを1つのkwsDataに
 // まとめる。kwsEnsureDataはmode引数のとおりkwsMode・kwsResultLog等も書き換えてしまうため、
 // 呼び出し後にstartTodayKanji側で改めてkwsMode='today'等を上書きする。
-function kwsTodayEnsureData(){
-  kwsEnsureData('exam');
-  kwsEnsureData('elem');
-  kwsEnsureData('chugaku');
-  kwsData = Object.assign({}, kwsDataCache.elem, kwsDataCache.exam, kwsDataCache.chugaku);
-}
 // 問題番号（0始まり、st.todayKanji.correctCountそのもの）から出題プールを決める
 // （教員の指示、2026-09-03の10問構成）。
 function kwsTodayPoolFor(slot){
@@ -15093,7 +15031,7 @@ function mgApplyPendingClearBonus(st){
 }
 /* だるま落とし〜文の成分〜（ミニゲーム試作/だるま落とし/daruma_kokkaku.html、2026-11-03〜試作）は「文の成分・文節相互の関係」
    （bunsetsu_kankei）。塔を1本完成させるたびに＋1、まちがいでは下げない（教員の指示）。 */
-const MG_LVUP_CATS = ["kanji_shiwake", "keigo", "setsuzokushi", "hyougen", "kanbun_yj", "kanbun_kt", "shikibetsu", "bunsetsu_kankei", "koji", "doushi_katsuyo", "katsuyo", "hinshi"];   // hinshi：品詞でGO！（正解1問ごとに＋1、2026-11-26〜）
+const MG_LVUP_CATS = ["kanji_shiwake", "keigo", "setsuzokushi", "hyougen", "kanbun_yj", "kanbun_kt", "shikibetsu", "bunsetsu_kankei", "koji", "doushi_katsuyo", "katsuyo", "hinshi", "kobun", "kanazukai"];   // hinshi：品詞でGO！（正解1問ごとに＋1、2026-11-26〜）／kobun・kanazukai：天狗の弟子「天狗の修行」（正解1問ごとに＋1、仮名遣い道場だけkanazukai、2026-12-18〜）
 //   // doushi_katsuyo：変化の里（2026-11-23〜、試作）／katsuyo：活用忍伝の形容詞・形容動詞の問題（2026-12-01〜、動詞の問題はdoushi_katsuyo）／koji：故事成語すごろく（正解1問ごとに＋1、2026-11-15〜）
 function mgApplyPendingLevelUps(st){
   let raw;
@@ -15523,10 +15461,6 @@ function ddShowLevelSelect(){
   */
   html += `<div class="btn-row"><button class="btn secondary" onclick="showHome()">ホームへ</button></div>`;
   screen.innerHTML = html;
-}
-function ddSelectLevel(key){
-  ddSelectedLevel = key;
-  ddShowList();
 }
 function ddShowList(){
   if(!ddSelectedLevel){ ddShowLevelSelect(); return; }
@@ -16006,11 +15940,6 @@ function pickBattleQuestionMulti(cats, lastQ){
    百人一首クイズの全問題プール（hyaPool()、未解禁のグループも含む＝20分野のボス戦がCATSの
    全件から出題するのと同じ扱い）からそのまま出題する。ボス戦はrecord()/hyaRecord()いずれも
    呼ばない設計なので、ここで選んだ問題を解いても百人一首の学習記録・解禁進捗には影響しない。 */
-function pickBattleQuestionHyakunin(lastQ){
-  let pool = hyaPool();
-  if(pool.length > 1 && lastQ) pool = pool.filter(it => it.q !== lastQ);
-  return pool[Math.floor(Math.random() * pool.length)];
-}
 function showBattleSetup(){
   if(!battleSetup) battleSetup = {nameA:"プレイヤーA", nameB:"プレイヤーB", picked:new Set()};
   const bs = loadBattleStats();
@@ -20531,7 +20460,7 @@ const MG_SAVE_KEYS = [
   {key:"panda_chikurin_v1",         label:"大熊猫の竹林わたり"},
   {key:"koji_sugoroku_v1",          label:"濃い！鯉！来い！"},
   {key:"katsuyo_ninpou_v1",         label:"活用忍伝 ―変化ノ極意―"},
-  {key:"hinshi_go_v1",              label:"品詞でGO！（試作中）"},   // 2026-11-26〜、hinshi_go.html。カード・お土産・クリア・全国編の続きの場所などを1つのキーにまとめている
+  {key:"hinshi_go_v1",              label:"品詞でGO！"},   // 2026-11-26〜、hinshi_go.html。カード・お土産・クリア・全国編の続きの場所などを1つのキーにまとめている
   {key:"kokugoBattleStats_v1",      label:"⚔️ 二人対戦の記録"},
   {key:"nobiru_records_v1",         label:"伸びる読解（前回との比較の記録）"},   // nobiru/records.js。本体の記録(st)の外にあるので一緒に引きつぐ   // ミニゲームではないが、本体の記録(st)の外にあるので一緒に引きつぐ（2026-11-19、教員の指示）
   // 設定・旧版の記録・今日のミニゲーム（sub）
@@ -21393,6 +21322,30 @@ function adminNinpouLv(xp){ let lv = 1; xp = Math.max(0, xp || 0); while(xp >= a
 function adminNinpouXpFor(lv){ let x = 0; for(let i = 1; i < Math.min(99, Math.max(1, lv)); i++) x += adminNinpouXpNext(i); return x; }
 const adminNinpouSlotItems = slot => ADMIN_NINPOU_EQUIP.filter(it => it.slot === (slot.startsWith("acc") ? "acc" : slot));
 const adminNinpouName = id => (ADMIN_NINPOU_EQUIP.find(e => e.id === id) || {name:id}).name;
+// 品詞でGO！の写し（hinshi_go.html の ROUTES・CARD・Z_HUB・ZK_NEED。向こうを変えたらここも直す）
+const ADMIN_HG_ROUTES = [
+  ["shizukuishi","① 雫石行き",["盛岡","前潟","大釜","小岩井","雫石"]],
+  ["miyako","② 宮古行き",["盛岡","上盛岡","山岸","上米内","区界","松草","川内","箱石","陸中川井","腹帯","茂市","蟇目","花原市","千徳","宮古"]],
+  ["ninohe","③ 二戸行き",["盛岡","青山","厨川","巣子","滝沢","渋民","好摩","岩手川口","いわて沼宮内","御堂","奥中山高原","小繫","小鳥谷","一戸","二戸"]],
+  ["ichinoseki","④ 一ノ関行き",["盛岡","仙北町","岩手飯岡","矢幅","古館","紫波中央","日詰","石鳥谷","花巻空港","花巻","村崎野","北上","六原","金ケ崎","水沢","陸中折居","前沢","平泉","山ノ目","一ノ関"]],
+];
+const ADMIN_HG_POS = ["名詞","動詞","形容詞","形容動詞","副詞","連体詞","接続詞","感動詞","助動詞","助詞"];
+const ADMIN_HG_HUBS = ["東京","大宮","仙台","新横浜","静岡","浜松","名古屋","京都","新大阪","新潟","新神戸","岡山","広島","小倉","博多","熊本","札幌"];
+const ADMIN_HG_ZK_NEED = 2;
+// お土産の一覧（hinshi_go_omiyage_data.js）を都道府県ごとに
+function adminHgOmiGroups(){
+  if(typeof HG_OMIYAGE === "undefined" || typeof HG_PREF === "undefined") throw new Error("no data");
+  const order = typeof HG_PREF_ORDER !== "undefined" ? HG_PREF_ORDER : [];
+  const by = {};
+  HG_OMIYAGE.forEach(x => { const pf = HG_PREF[x.n] || "その他"; (by[pf] = by[pf] || []).push({id:x.n, label:x.e + " " + x.n}); });
+  return order.filter(pf => by[pf]).concat(Object.keys(by).filter(pf => !order.includes(pf))).map(pf => ({label:pf, items:by[pf]}));
+}
+// お土産を持たせたら、その駅・都道府県にも行ったことにする（全国編の「行ったことのある駅」「都道府県の数」）
+function adminHgMarkBeen(o, n){
+  o.zk = o.zk || {}; o.zk.been = o.zk.been || {}; o.zk.been[n] = 1;
+  const pf = typeof HG_PREF !== "undefined" ? HG_PREF[n] : null;
+  if(pf){ o.pref = o.pref || {}; o.pref[pf] = 1; }
+}
 const ADMIN_GAME_FORMS = [
   {key:"enro_run_v1", icon:"🐺", title:"炎狼ラン", groups:[
     {h:"記録", fields:[
@@ -21600,6 +21553,26 @@ const ADMIN_GAME_FORMS = [
      Object.keys(o.inv).forEach(id => { if(o.inv[id]) o.got[id] = 1; });
      if((o.ryo || 0) > 0 && o.ryo !== 100) o.ryoEarned = true;
    }},
+  /* 品詞でGO！（hinshi_go_v1、2026-12-15 教員の指示「管理者画面で復帰ができるように」）。
+     記録が消えた生徒も、行き先のクリア・着いた駅・カード・お土産などを1つずつ戻せるようにする。お土産は下の「1つずつ選ぶ」欄（hgomi・hgomig）。 */
+  {key:"hinshi_go_v1", icon:"🚃", title:"品詞でGO！", autoSkip:["omi"], groups:[
+    {h:`岩手編：クリアした行き先（${ADMIN_HG_ZK_NEED}つクリアで全国編が開く）`, quick:"chk", fields:ADMIN_HG_ROUTES.map(([id, n]) => ["clr." + id, n, "chk"])},
+    {h:"岩手編：着いたいちばん先の駅（クリアした行き先は終点になります）", fields:ADMIN_HG_ROUTES.map(([id, n, sts]) => ["reach." + id, n, "sel", sts.map((x, i) => [String(i), i ? x : x + "（まだ）"])])},
+    {h:"岩手編：はじめてのクリアボーナスを受け取った（ストック経験値の「1回だけ」は本体の記録で守るので、ここを外しても二重にはもらえません）", quick:"chk", fields:ADMIN_HG_ROUTES.map(([id, n]) => ["cbon." + id, n, "chk"])},
+    {h:"最高得点", fields:ADMIN_HG_ROUTES.map(([id, n]) => ["best." + id, n, "num"]).concat([["best.zenkoku","全国編","num"]])},
+    {h:"品詞カード（手に入れた品詞）", quick:"chk", fields:ADMIN_HG_POS.map(x => ["cards." + x, x, "chk"])},
+    {h:"全国編：いつでも再スタートできる都市（一度着いた首都・政令指定都市）", quick:"chk", fields:ADMIN_HG_HUBS.map(x => ["zk.hubs." + x, x, "chk"])},
+    {h:"そのほか", fields:[["fl.zkRev","全国編の「新しい線路が開いた！」を見た","chk"]]},
+  ], extra:() => adminColHtml("hgomi") + adminColHtml("hgomig"),
+     after:(o, chg, val, note) => {
+       const T = "品詞でGO！：";
+       o.clr = o.clr || {}; o.reach = o.reach || {};
+       ADMIN_HG_ROUTES.forEach(([id, n, sts]) => {
+         if(o.clr[id] && (o.reach[id] || 0) < sts.length - 1){ o.reach[id] = sts.length - 1; note(T + n + "はクリアなので、着いた駅を終点にしました"); }
+       });
+       const hubs = (o.zk && o.zk.hubs) || {};
+       Object.keys(hubs).forEach(n => { if(hubs[n]){ o.zk.been = o.zk.been || {}; o.zk.been[n] = 1; } });   // 再スタートできる都市＝行ったことのある駅
+     }},
 ];
 /* --- 管理者画面：記録の中身を自動で欄にする（2026-12-01〜、教員の指示「これから作るミニゲームも、すべて管理者画面で細かく調整できるように」） ---
    MG_SAVE_KEYS に載っているゲームなら、専用の欄が無くても、記録（JSON）の中の「数・オン/オフ・文字」を1つずつ入力欄にして出す。
@@ -21877,6 +21850,28 @@ const ADMIN_COLLECTIONS = [
      add.forEach(k => { got[k] = 1; });
      if(add.length) note(`活用忍伝：持っている装備（${add.map(adminNinpouName).join("・")}）は図鑑にも残しました`);
      o.got = got;
+   }},
+  {id:"hgomi", key:"hinshi_go_v1", h:"🎁 品詞でGO！ 全国編のお土産（持っている）",
+   note:"駅に止まるともらえる。持たせた駅・都道府県は「行ったことがある」にもなります。",
+   groups:adminHgOmiGroups,
+   get:o => Object.keys(o.omi || {}).filter(k => o.omi[k]),
+   set:(o, sel, note, known) => {
+     const old = o.omi || {}, omi = {};
+     adminKeepUnknown(Object.keys(old).filter(k => old[k]), known, sel).forEach(k => { omi[k] = old[k] || 1; if(!old[k]) adminHgMarkBeen(o, k); });
+     o.omi = omi;
+   }},
+  {id:"hgomig", key:"hinshi_go_v1", h:"🥇 品詞でGO！ 金のお土産（前の駅から全問正解＋ぴったり停車）",
+   note:"金にした駅は、持っているお土産にも入ります。外すと、ふつうのお土産にもどります。",
+   groups:adminHgOmiGroups,
+   get:o => Object.keys(o.omi || {}).filter(k => o.omi[k] === 2),
+   set:(o, sel, note, known) => {
+     const omi = o.omi || {}, want = new Set(sel), add = [];
+     known.forEach(k => {
+       if(want.has(k)){ if(!omi[k]){ add.push(k); adminHgMarkBeen(o, k); } omi[k] = 2; }
+       else if(omi[k] === 2) omi[k] = 1;
+     });
+     if(add.length) note(`品詞でGO！：金にした駅（${add.slice(0, 5).join("・")}${add.length > 5 ? "ほか" : ""}）は、持っているお土産にも入れました`);
+     o.omi = omi;
    }},
 ];
 function adminColHtml(cid){
@@ -24536,6 +24531,18 @@ function mgGoWithPass(id, url){
   location.href = url;
 }
 function openKitsuneBakashiai(){ mgGoWithPass("kitsune", "kitsune_bakashiai.html"); }
+/* 天狗の弟子 ―言の葉の山―（tengu_deshi.html、2026-12-18〜試作、教員の指示）。入口は隠す：
+   見出しの「知識ドリルDX」を続けて10回タップしたときだけ開く（前のタップから1.5秒あいたら数え直し）。
+   天狗の修行で正解すると「古文の言葉」（kobun）・仮名遣い道場は「歴史的仮名遣い」（kanazukai）が＋1（MG_LVUP_CATS）。 */
+(function(){
+  const h = document.querySelector("header h1"); if(!h) return;
+  h.style.touchAction = "manipulation"; h.style.userSelect = "none"; h.style.webkitUserSelect = "none";
+  let n = 0, t = 0;
+  h.addEventListener("click", () => {
+    const now = Date.now(); n = (now - t < 1500) ? n + 1 : 1; t = now;
+    if(n >= 10){ n = 0; mgGoWithPass("tengu", "tengu_deshi.html?t=" + now); }
+  });
+})();
 /* 炎狼ラン（2026-09-29〜、試作・準備中）。炎狼(me01)が3本の道（上＝丁寧語／中＝謙譲語／下＝尊敬語）を
    走り、迫ってくる関所に出た言葉の敬語の種類に合う道でくぐり抜けるランゲーム。九尾の化かし合いと同じく
    別ページ（enro_run.html）で、戻るときは kokugo_app.html?from=minigame でミニゲーム一覧に戻る。
@@ -30255,7 +30262,6 @@ function bgParseSeg(seg){
   }
   return {chars, gapType};
 }
-function bgParseBunsetsu(seg){ return seg.split("/").map(b=>b.split("|")); }
 
 /* =========================================================================
    まちがいの解説
@@ -34411,21 +34417,6 @@ function ktIsSolved(st, idx){
 /* 今といた問題(idx)を正解ぶんとしてst.ktSolvedに記録し、それが属するグループの全問が
    解けていれば次のグループを解禁する。呼び出し側（ktJudge）でloadStats→この関数→saveStatsの
    順に呼ぶ。戻り値は「今回新しくグループが解禁されたか」。 */
-function ktMarkSolvedAndCheckUnlock(st, idx){
-  if(!Array.isArray(st.ktSolved)) st.ktSolved = [];
-  const white = KT_PROBLEMS[idx].white;
-  if(!st.ktSolved.includes(white)) st.ktSolved.push(white);
-  const groups = ktGroups();
-  const gIdx = ktUnlockedGroupCount(st) - 1;
-  if(gIdx >= groups.length - 1) return false; // 既に全解禁
-  const cur = groups[gIdx];
-  if(!cur.indices.includes(idx)) return false; // 今といたのは、今アンロック中のグループの外の問題
-  const allSolved = cur.indices.every(i => ktIsSolved(st, i));
-  if(!allSolved) return false;
-  if(!st.groupUnlock) st.groupUnlock = {};
-  st.groupUnlock.kanbun_kt = ktUnlockedGroupCount(st) + 1;
-  return true;
-}
 
 function ktUnlockedIndices(st){
   const groups = ktGroups();
@@ -34643,31 +34634,6 @@ function yjShowGuide(){
 }
 
 /* 「返り点をつける」問題一覧（8問グループごとの解禁状況を表示）。 */
-function ktShowMenu(){
-  const st = loadStats();
-  const groups = ktGroups();
-  const unlockedN = ktUnlockedGroupCount(st);
-  const pct = ktUnlockedQuestionPct(st);
-  let html = `
-    <h3 class="section">🖌️ 返り点をつける</h3>
-    <p class="note">漢文の白文に、返り点をドラッグ（またはタップ）で置く特訓です。<br>8問のまとまりを解き終えるごとに、次のまとまりが解禁されます。正解すると「漢文」のレベルが上がります。</p>
-    ${unlockFooterHtml("漢文（返り点をつける）", pct)}
-  `;
-  groups.forEach((g,gi)=>{
-    const locked = (gi+1) > unlockedN;
-    const solvedCount = g.indices.filter(i=>ktIsSolved(st,i)).length;
-    const firstIdx = g.indices[0];
-    const lastLabel = KT_PROBLEMS[g.indices[0]].lv.replace(/^れんしゅう\d+　|^そうごう\d+　/,"");
-    html += `
-    <div class="card menu-card${locked?" locked":""}" ${locked?"":`onclick="ktStart(${firstIdx})"`}>
-      <div class="menu-icon">${locked?"🔒":(solvedCount===g.indices.length?"✅":"🖌️")}</div>
-      <div><h2>まとまり${g.level}（${g.indices.length}問）</h2><p>${locked?"前のまとまりを解き終えると解禁されます":esc(lastLabel)+" など"}</p></div>
-      <div class="right"><span class="count">${solvedCount}/${g.indices.length}問クリア</span></div>
-    </div>`;
-  });
-  html += `<div class="btn-row"><button class="btn secondary" onclick="showHome()">ホームへ</button></div>`;
-  screen.innerHTML = html;
-}
 
 function ktStart(){
   const st = loadStats();
@@ -38020,9 +37986,31 @@ function mbBgmEnabled(){
   const st = loadStats();
   return st.mbBgmOn !== false;
 }
+/* 重いデータのjsを、使う画面に入ったときにだけ読みこむ（2026-12-17〜、起動を軽くするため）。
+   置き場所は kokugo_data.js と同じフォルダ（zip版の data/ にも自動で合う） */
+const dxLazyLoads = {};
+function dxLoadScript(file){
+  if(dxLazyLoads[file]) return dxLazyLoads[file];
+  const ref = document.querySelector('script[src*="kokugo_data.js"]');
+  const base = ref ? ref.getAttribute('src').replace(/kokugo_data\.js.*$/, '') : '';
+  return dxLazyLoads[file] = new Promise((resolve, reject) => {
+    const el = document.createElement('script');
+    el.src = base + file;
+    el.onload = () => resolve();
+    el.onerror = () => { delete dxLazyLoads[file]; el.remove(); reject(new Error(file)); };
+    document.head.appendChild(el);
+  });
+}
 function mbPlayBgmForEnemy(enemyId){
   mbStopBgm();
   if(!mbBgmEnabled()) return;
+  if(!window.MB_BGM){
+    // BGMのデータがまだ届いていなければ、届いた時点でまだその敵と戦っていれば鳴らす
+    dxLoadScript('mb_bgm_data.js').then(() => {
+      if(!mbBgmAudio && mbBattle && mbBattle.enemyDef && mbBattle.enemyDef.id === enemyId) mbPlayBgmForEnemy(enemyId);
+    }).catch(() => {});
+    return;
+  }
   const src = window.MB_BGM && window.MB_BGM[enemyId];
   if(!src) return;
   mbBgmAudio = new Audio(src);
@@ -38147,6 +38135,12 @@ function mbStartGauntlet(){
   mbClearTimer();
   mbStopIdleAnim();
   mbStopBgm();
+  // タイトル・プロローグの絵とBGMは、ここで初めて読みこむ（起動時には読まない）
+  if(!window.KANJI_QUEST_TITLE_IMG) dxLoadScript('kanji_quest_title_data.js').then(() => {
+    const im = document.querySelector('.mb-title-image'); if(im){ im.src = window.KANJI_QUEST_TITLE_IMG || ''; im.style.visibility = ''; }
+    const sc = document.querySelector('.mb-scenario-img'); if(sc) sc.src = window.MB_PROLOGUE_IMG || '';
+  }).catch(() => {});
+  if(!window.MB_BGM && mbBgmEnabled()) dxLoadScript('mb_bgm_data.js').catch(() => {});
   mbRun = null; mbBattle = null; mbChallenge = null; mbPendingAction = null;
   mbPendingSpecialQuest = false;
   const overlay = document.getElementById('mbAtkOverlay');
@@ -38154,7 +38148,7 @@ function mbStartGauntlet(){
   screen.innerHTML = `
     <div class="boss-battle-screen mb-title-screen" style="position:relative;">
       <button class="btn secondary kb-quit-corner" onclick="showHome()">やめる</button>
-      <img class="mb-title-image" src="${window.KANJI_QUEST_TITLE_IMG || ''}" alt="漢字Quest">
+      <img class="mb-title-image" src="${window.KANJI_QUEST_TITLE_IMG || ''}" alt="漢字Quest"${window.KANJI_QUEST_TITLE_IMG ? '' : ' style="visibility:hidden"'}>
       <div class="mb-title-cta-row">
         <button class="btn mb-adventure-btn" onclick="mbShowModeSelect()">冒険に出る</button>
         <button class="btn mb-bgm-toggle-btn${mbBgmEnabled() ? '' : ' mb-bgm-off'}" id="mbBgmToggleBtn" onclick="mbToggleBgmSetting()" title="${mbBgmEnabled() ? 'BGM：ON（押すとOFFにします）' : 'BGM：OFF（押すとONにします）'}">${mbBgmEnabled() ? '🔊' : '🔇'}</button>
