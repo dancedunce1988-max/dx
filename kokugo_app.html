@@ -4943,7 +4943,7 @@
 <body>
 <div id="app">
   <header>
-    <h1>知識ドリル<span>DX</span><span class="ver-tag">ver14.73</span></h1>
+    <h1>知識ドリル<span>DX</span><span class="ver-tag">ver14.74</span></h1>
     <div class="header-actions">
       <button class="home-btn" onclick="showHelp()">📖 せつめい</button>
       <button class="home-btn" onclick="showHome()">ホームへ</button>
@@ -4952,6 +4952,25 @@
   <div id="screen"></div>
 </div>
 
+<script>
+/* 新しい版の自動読みこみ（2026-12-18、教員の指摘「スマホで開いたものが14.68から新しくならない」）。
+   GitHub Pages はページをブラウザに保存させる（Cache-Control: max-age=600）。スマホのブラウザはそれより長く
+   古い版を使い続けることがあるため、Web で開いたときは公開中のページの版番号を（保存を使わずに）確かめ、
+   今の版とちがえば、版番号つきの別のURLで読みこみ直す（別のURLなので保存された古い版は使われない）。
+   同じ版への読みこみ直しは1回だけ（sessionStorage）＝何度もくり返さない。zip版（file:）では何もしない。 */
+(function(){
+  if(location.protocol !== "https:" && location.protocol !== "http:") return;
+  const tag = document.querySelector(".ver-tag"); if(!tag) return;
+  const cur = tag.textContent.replace(/[^0-9.]/g, ""); if(!cur || !window.fetch) return;
+  fetch(location.pathname + "?vc=" + Date.now(), {cache: "no-store"}).then(r => r.ok ? r.text() : "").then(html => {
+    const m = /class="ver-tag">ver([0-9.]+)</.exec(html); if(!m || m[1] === cur) return;
+    const KEY = "dx_ver_reload_v1";
+    try{ if(sessionStorage.getItem(KEY) === m[1]) return; sessionStorage.setItem(KEY, m[1]); }catch(e){ return; }
+    const q = new URLSearchParams(location.search); q.set("v", m[1]);
+    location.replace(location.pathname + "?" + q.toString() + location.hash);
+  }).catch(() => {});
+})();
+</script>
 <script src="kokugo_data.js"></script>
 <!-- 管理者画面で、ミニゲームの「集めたもの」を1つずつ選ぶための一覧（2026-11-20〜）。中身は各ゲームと共通のデータ -->
 <script src="koji_sugoroku_data.js"></script>
