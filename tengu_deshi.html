@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>天狗の弟子 ―言の葉の山―（試作）</title>
+<title>常世山の天狗（試作）</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%;background:#000;overflow:hidden;font-family:"Hiragino Mincho ProN","Yu Mincho","YuMincho","MS PMincho",serif;color:#fff;-webkit-user-select:none;user-select:none}
@@ -884,6 +884,14 @@ body.gaming .topbtn{display:none}
 #askBox button.right{background:linear-gradient(#2f6a3e,#1b4026);border-color:#8fe8a6}
 #askBox button.wrong{background:linear-gradient(#7a2a22,#4a1612);border-color:#ff9a8a}
 #askBox button:disabled{cursor:default}
+#askBox button.memo{border-color:#e8c060;box-shadow:0 0 10px rgba(232,192,96,.45)}
+.endScroll{margin:10px auto 6px;max-width:440px;padding:10px 12px;border:1px solid #6a5434;border-radius:10px;background:rgba(40,28,14,.65);text-align:left;font-size:14px}
+.endScroll .esT{color:#ffe9b0;margin-bottom:6px;text-align:center}
+.endRow{display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-top:1px dashed rgba(201,164,106,.35)}
+.endRow span{color:#f0d8a8;text-align:right}
+.endRow.un b,.endRow.un span{opacity:.55}
+.endScroll .esS{margin-top:6px;color:#e8c060;font-size:13px}
+.endScroll .esN{margin-top:8px;padding:6px 8px;border-radius:8px;background:rgba(232,192,96,.15);color:#ffe9b0;text-align:center}
 #askTag{display:none;font-family:sans-serif;font-size:12px;color:#c9a46a;letter-spacing:.1em;margin-bottom:4px}
 #askTag.show{display:block}
 #askTag.retry{color:#ffb070;font-size:13px;font-weight:bold;animation:askRetry .5s}
@@ -982,8 +990,8 @@ body.gaming .topbtn{display:none}
 
 <div id="title">
   <img id="titleImg" alt="">
-  <div class="tt">天狗の弟子</div>
-  <div class="st">― 言の葉の山 ―</div>
+  <div class="tt">常世山の天狗</div>
+  <div class="st">とこよやまのてんぐ</div>
   <button type="button" id="tNew">はじめから</button>
   <button type="button" id="tCont">つづきから</button>
   <button type="button" id="tLoad">セーブから読みこむ</button>
@@ -1008,7 +1016,7 @@ body.gaming .topbtn{display:none}
 <script src="tengu_yomu_data.js?v=14.73"></script>
 <script src="tengu_toro_data.js?v=14.73"></script>
 <script src="tengu_more_q.js?v=14.73"></script>
-<script src="tengu_story_script.js?v=14.79"></script>
+<script src="tengu_story_script.js?v=14.80"></script>
 <script>
 /* ===================== 背景 ===================== */
 const BG = {
@@ -1051,7 +1059,16 @@ SCRIPT.split('\n').forEach(raw=>{
   const ch=chapters.length-1;
   if(line.startsWith('@')){
     const sp=line.search(/[ ｜]/); const cmd=sp<0?line.slice(1):line.slice(1,sp); const arg=sp<0?'':(line[sp]==='｜'?line.slice(sp):line.slice(sp+1).trim());
-    if(cmd==='if'){ const m=/^(g[123]|all)=([123])$/.exec(arg.trim()); if(!m) throw new Error('@if の書き方：'+line); curCond={g:m[1]==='all'?4:+m[1][1], t:+m[2]}; return; }
+    if(cmd==='if'){ const c={}; arg.trim().split(/\s+/).forEach(tk=>{ let m;
+        if((m=/^(g[123]|all)=([123])$/.exec(tk))){ c.g=m[1]==='all'?4:+m[1][1]; c.t=+m[2]; }
+        else if((m=/^route=([a-z,]+)$/.exec(tk))) c.route=m[1].split(',');
+        else if(tk==='loop') c.loop=true;
+        else throw new Error('@if の書き方：'+line); });
+      curCond=c; return; }
+    /* 物語の分かれ道（2026-12-20）：@choice｜問い｜選択肢→道｜選択肢→道 need=道,道 */
+    if(cmd==='choice'){ const parts=arg.split('｜').slice(1); const q=parts.shift()||'';
+      const opts=parts.map(x=>{ const m=/^(.*?)→([a-z]+)(?:\s+need=([a-z,]+))?$/.exec(x.trim()); if(!m) throw new Error('@choice の書き方：'+line); return {t:m[1], route:m[2], need:m[3]?m[3].split(','):null}; });
+      items.push({k:'choice', q, opts, ch}); return; }
     if(cmd==='fi'){ curCond=null; return; }
     if(cmd==='gift'){ items.push({k:'gift', g:+arg.trim(), ch}); return; }
     if(cmd==='end'){ items.push({k:'end', ch}); return; }
@@ -1085,14 +1102,14 @@ const SAVE_KEY='tengu_deshi_story_v1';
 const TRIAL=true;
 let SV={auto:null, slots:[null,null,null], opt:{yaku:false}, maxPos:0, best:{}, ans:{}, played:{}, fail:{}, read:{}, aff:{}, gifts:{}, fc:{}, myDecks:[]};
 try{ const s=JSON.parse(localStorage.getItem(SAVE_KEY)||'null'); if(s) SV=Object.assign(SV,s); }catch(e){}
-if(!SV.played) SV.played={}; if(!SV.fc) SV.fc={}; if(!SV.myDecks) SV.myDecks=[]; if(!SV.fail) SV.fail={}; if(!SV.read) SV.read={}; if(!SV.aff) SV.aff={}; if(!SV.gifts) SV.gifts={}; if(!SV.chs) SV.chs={};
+if(!SV.played) SV.played={}; if(!SV.fc) SV.fc={}; if(!SV.myDecks) SV.myDecks=[]; if(!SV.fail) SV.fail={}; if(!SV.read) SV.read={}; if(!SV.aff) SV.aff={}; if(!SV.gifts) SV.gifts={}; if(!SV.chs) SV.chs={}; if(!SV.ends) SV.ends={}; if(SV.route==null) SV.route='';
 function persist(){ try{ localStorage.setItem(SAVE_KEY, JSON.stringify(SV)); }catch(e){} }
 let pos=0;
 function chapterOf(p){ const i=steps[p]; return chapters[items[i].ch]?chapters[items[i].ch].title:''; }
-function snap(){ return {pos, aff:JSON.parse(JSON.stringify(SV.aff)), gifts:Object.assign({},SV.gifts), chs:JSON.parse(JSON.stringify(SV.chs)), time:new Date().toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}), ch:chapterOf(pos)}; }
+function snap(){ return {pos, aff:JSON.parse(JSON.stringify(SV.aff)), gifts:Object.assign({},SV.gifts), chs:JSON.parse(JSON.stringify(SV.chs)), route:SV.route||'', time:new Date().toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}), ch:chapterOf(pos)}; }
 function autosave(){ SV.auto=snap(); if(pos>SV.maxPos) SV.maxPos=pos; persist(); }
 /* セーブ枠・つづきから：その時点の愛情度と贈り物も一緒にもどす */
-function restoreSnap(sn){ pos=Math.min(sn.pos,steps.length-1); if(sn.aff){ SV.aff=JSON.parse(JSON.stringify(sn.aff)); SV.gifts=Object.assign({},sn.gifts||{}); SV.chs=JSON.parse(JSON.stringify(sn.chs||{})); persist(); } }
+function restoreSnap(sn){ pos=Math.min(sn.pos,steps.length-1); if(sn.aff){ SV.aff=JSON.parse(JSON.stringify(sn.aff)); SV.gifts=Object.assign({},sn.gifts||{}); SV.chs=JSON.parse(JSON.stringify(sn.chs||{})); SV.route=sn.route||''; persist(); } }
 
 /* ===================== 愛情度 =====================
    範囲：1＝序章〜第二章（中1）、2＝第三章〜第四章（中2）、3＝第五章〜第六章（中3）、4＝第七章〜終章（しめくくり）
@@ -1114,7 +1131,7 @@ function rangeSpan(g){
 }
 /* 範囲の問題数のめやす：問いかけ・一文読み＝1、ゲーム＝出題数（なければ5） */
 let RANGE_N=null;
-function rangeN(g){ if(!RANGE_N){ RANGE_N={}; for(let k=1;k<=4;k++){ const [s0,e]=rangeSpan(k); let n=0; for(let i=s0;i<e;i++){ const it=items[i]; if(it.k==='ask'||it.k==='yomu') n++; else if(it.k==='game'&&!(it.g.type==='yomu'&&it.g.set)) n+=(+it.g.n||5); } RANGE_N[k]=Math.max(1,n); } } return RANGE_N[g]; }
+function rangeN(g){ if(!RANGE_N){ RANGE_N={}; for(let k=1;k<=4;k++){ const [s0,e]=rangeSpan(k); let n=0; for(let i=s0;i<e;i++){ const it=items[i]; if(it.cond&&it.cond.route&&!it.cond.route.includes('wakare')) continue; if(it.k==='ask'||it.k==='yomu') n++; else if(it.k==='game'&&!(it.g.type==='yomu'&&it.g.set)) n+=(+it.g.n||5); } RANGE_N[k]=Math.max(1,n); } } return RANGE_N[g]; }
 function rangeProg(g){ const a=SV.aff[g]; return a?Math.min(1,(a.ok+a.ng)/rangeN(g)):0; }
 /* final=true のときは、範囲の終わりまで進んだとき（f=1）の値＝場面の分かれ道・贈り物の判定に使う */
 function affVal(g,final){
@@ -1197,9 +1214,23 @@ function openAff(){
 }
 $('affBox').addEventListener('click',e=>{ e.stopPropagation(); if(!gameActive) openAff(); });
 /* 場面の分かれ道は「範囲の終わりまで進んだときの値」で決める（段階4＝100も、場面は3と同じ） */
-function condOk(it){ return !it.cond || Math.min(3,affTier(it.cond.g,true))===it.cond.t; }
+function condOk(it){ const c=it.cond; if(!c) return true;
+  if(c.route && !c.route.includes(SV.route)) return false;
+  if(c.loop && !Object.keys(SV.ends).length) return false;
+  if(c.g && Math.min(3,affTier(c.g,true))!==c.t) return false;
+  return true; }
 const TIER_NAME={4:'かけがえのない絆',3:'深いきずな',2:'心がかよいはじめた',1:'まだ遠い'};
 const END_NAME={4:'その天狗、今も山にあり',3:'その天狗、今も山にあり',2:'言の葉の残るかぎり',1:'風の音だけが'};
+/* 三つの結末（2026-12-20）。第七章の @choice で道が決まり、それぞれ愛情度で結末が分かれる。
+   別れ・うたがいの結末を見ると「記憶の栞」が残り、両方そろうと本当の結末への選択肢が出る */
+const ROUTES=['wakare','utagai','makoto'];
+const ROUTE_NAME={wakare:'別れの結末',utagai:'うたがいの結末',makoto:'本当の結末'};
+const ROUTE_END={wakare:END_NAME,
+  utagai:{4:'よに恨まじ',3:'よに恨まじ',2:'苔むす天狗',1:'閉ざされた頂'},
+  makoto:{4:'常世の風とともに',3:'常世の風とともに',2:'ふたつの羽',1:'遠い鈴の音'}};
+const SHIORI={wakare:{n:'千代丸のことば',d:'「わがすゑは、今も、ちちうへのそばに」'},
+  utagai:{n:'玄道の巻物の続き',d:'「千代丸、都にて、わが祖の養ひ子となりぬ」'}};
+function routeOf(){ return ROUTES.includes(SV.route)?SV.route:'wakare'; }
 const GIFTS={
   1:{4:{i:'📜',n:'颯の手製の言の葉帳',d:'颯が夜なべして書いた、ソラのための言葉の帳。「いと」「をかし」……一つ一つに、小さな絵がそえてある。'},
      3:{i:'🐦',n:'木彫りの小鳥',d:'颯がたき火の番をしながら、だまって彫っていたもの。羽の彫りあとが、ていねい。'},
@@ -1218,10 +1249,21 @@ const GIFTS={
      2:{i:'🪶',n:'一枚の黒い羽',d:'祠の前に落ちてきた、大きな黒い羽。風の中に、声が聞こえた気がした。'},
      1:{i:'📿',n:'はじけた数珠',d:'半分になった数珠。いつか、師匠の声が聞こえる日まで。'}}
 };
+const END_GIFTS={wakare:GIFTS[4],
+  utagai:{4:{i:'🪶',n:'ぬくもりの戻る羽',d:'石のように冷たかった羽。にぎっていると、少しずつ、あたたかくなる。「よに恨まじ」'},
+          3:{i:'🪶',n:'冷たい黒羽',d:'石のように冷たい羽。……それでも、捨てられない。'},
+          2:{i:'🍂',n:'祠の落ち葉',d:'石の像の足もとに積もっていた落ち葉。風が、杉をゆらしただけだった。'},
+          1:{i:'📄',n:'破れた護符',d:'自分の手で貼った護符の、半分。'}},
+  makoto:{4:{i:'🎐',n:'二人の羽と鈴',d:'大きな黒い羽と小さな白い羽を、鈴の緒で結んだもの。風が吹くと、ちりんと鳴る。'},
+          3:{i:'🪶',n:'黒い羽と白い羽',d:'師匠と千代丸の羽。風に乗って、ならんで落ちてきた。'},
+          2:{i:'🔔',n:'鈴の音',d:'どこかで鳴った、ちりん、という音。たしかに聞こえた。'},
+          1:{i:'📜',n:'山伏玄道記',d:'玄道が、本当のことをぜんぶ書き残した記録。'}}};
+function giftOf(g,t){ return g===4 ? END_GIFTS[SV.gift4r||'wakare'][t] : GIFTS[g][t]; }
 /* 範囲をやり直す：その範囲（とそれより後）の愛情度・贈り物・問いかけの記録を消して、範囲のはじめの章へ */
 function retryRange(g){
   for(let k=g;k<=4;k++){ if(SV.aff[k]) SV.aff[k]={start:AFF_FIRST, ok:0, ng:0, f:0}; delete SV.gifts[k]; }
   for(let k=g+1;k<=4;k++) delete SV.aff[k];
+  SV.route=''; /* 分かれ道は第七章なので、どの範囲からやり直しても選び直す */
   Object.keys(SV.chs).forEach(c=>{ if(+c>=RANGE_CH[g]) delete SV.chs[c]; });
   const from=chapters[RANGE_CH[g]].idx; Object.keys(SV.ans).forEach(i=>{ if(+i>=from) delete SV.ans[i]; });
   persist(); pos=steps.indexOf(from); render(false);
@@ -1277,27 +1319,64 @@ function petitHtml(g){
 /* 学年の区切りの画面：愛情度の段階・正答率・贈り物。やり直しもここから */
 function showGradeEnd(it){
   if(SV.aff[it.g]) SV.aff[it.g].f=1; /* 範囲の終わり＝ここで仕上がり */
-  const g=it.g, t=affTier(g), v=Math.round(affVal(g)), a=SV.aff[g]||{ok:0,ng:0}, n=a.ok+a.ng, gift=GIFTS[g][t];
+  const g=it.g, t=affTier(g), v=Math.round(affVal(g)), a=SV.aff[g]||{ok:0,ng:0}, n=a.ok+a.ng, r=routeOf();
+  let newShiori=null;
+  if(g===4){ SV.gift4r=r; if(!SV.ends[r]&&SHIORI[r]) newShiori=SHIORI[r]; SV.ends[r]=Math.max(SV.ends[r]||0,t); }
+  const gift=giftOf(g,t);
   SV.gifts[g]=t; persist();
   gameActive=true; G={type:'grade', it, at:steps[pos], free:false}; document.body.classList.add('gaming'); $('game').classList.add('show'); $('gSkip').style.display='none';
   gHead(g===4?'物語のしめくくり':RANGE_NAME[g]+'　おわり','');
   const pose={4:'ub06_pose2',3:'ub06_pose2',2:'ub06_pose1',1:'ub06_defense'}[t];
-  const hint = t===4 ? (g===4?'真の結末と、最高の贈り物！　愛情度100じゃ。':'愛情度100！　最高の贈り物を手に入れた！')
-             : t===3 ? (g===4?'真の結末にたどり着いた！　……一つもまちがえずに進むと、さらに特別な贈り物が……？':'颯とのきずなが深まった！　一つもまちがえずに進むと、さらに特別な贈り物が……？')
+  const hint = t===4 ? (g===4?'この道で、いちばんよい結末と、最高の贈り物！　愛情度100じゃ。':'愛情度100！　最高の贈り物を手に入れた！')
+             : t===3 ? (g===4?'この道の、よい結末にたどり着いた！　……一つもまちがえずに進むと、さらに特別な贈り物が……？':'颯とのきずなが深まった！　一つもまちがえずに進むと、さらに特別な贈り物が……？')
              : t===2 ? 'もっと正解をふやすと、颯の態度が変わるかも……？' : '正答率を上げると、ちがう場面が見られるかもしれない。';
   $('gBody').innerHTML='<div class="gIntro">'+petitHtml(g)+'<img src="'+spr(pose)+'" style="width:120px">'+
-    (g===4?'<p style="font-size:20px;color:#ffe9b0">結末「'+END_NAME[t]+'」</p>':'<p style="font-size:20px;color:#ffe9b0">'+RANGE_NAME[g]+'を終えた！</p>')+
+    (g===4?'<p style="font-size:14px;color:#c9a46a;margin:0">'+ROUTE_NAME[r]+'</p><p style="font-size:20px;color:#ffe9b0;margin-top:2px">「'+ROUTE_END[r][t]+'」</p>':'<p style="font-size:20px;color:#ffe9b0">'+RANGE_NAME[g]+'を終えた！</p>')+
     '<div class="affMeter">❤ 颯の愛情度 <i><b style="width:'+v+'%"></b></i> <b>'+v+'</b></div><br><span class="tierName t'+t+'">'+TIER_NAME[t]+'</span>'+
     (n?'<p style="font-size:14px;opacity:.85;margin:4px 0">'+(g===4?'第七章から終章':'この範囲')+'の正答率　'+Math.round(a.ok/n*100)+'%（○'+a.ok+'　×'+a.ng+'）</p>':'')+
     '<div class="giftCard"><span class="gi">'+gift.i+'</span><div><small>颯からの贈り物</small><b>'+esc(gift.n)+'</b><small>'+esc(gift.d)+'</small></div></div>'+
-    '<p style="font-size:14px;opacity:.85">'+hint+'</p>'+
-    '<button class="gBtn" id="gNext">'+(g===4?'物語をとじる':'物語を進める')+'</button><button class="gBtn sub" id="gRetry">'+(g===4?'第七章から':RANGE_NAME[g]+'を')+'やり直す</button></div>';
+    '<p style="font-size:14px;opacity:.85">'+hint+'</p>'+(g===4?endsHtml(newShiori):'')+
+    '<button class="gBtn" id="gNext">'+(g===4?'次へ':'物語を進める')+'</button><button class="gBtn sub" id="gRetry">'+(g===4?'第七章から':RANGE_NAME[g]+'を')+'やり直す</button></div>';
   const close=()=>{ gameActive=false; G=null; document.body.classList.remove('gaming'); $('game').classList.remove('show'); $('gBody').innerHTML=''; };
   $('gNext').onclick=()=>{ close(); next(); };
   let sure=false;
   $('gRetry').onclick=()=>{ if(!sure){ sure=true; $('gRetry').textContent='本当にやり直す？（愛情度と贈り物が、'+(g===4?'第七章':RANGE_NAME[g])+'のはじめにもどる）'; return; } close(); retryRange(g); };
 }
 
+/* 結末の絵巻：三つの道と、見た結末のうち一番よい段階。まだの道は題名を伏せる */
+function endsHtml(newShiori){
+  const row=r=>{ const t=SV.ends[r]; return '<div class="endRow'+(t?'':' un')+'"><b>'+(t?ROUTE_NAME[r]:'？？？')+'</b><span>'+(t?'「'+esc(ROUTE_END[r][t])+'」':(r==='makoto'?'二つの記憶が、ひとつにつながるとき……':'まだ見ていない'))+'</span></div>'; };
+  const sh=Object.keys(SHIORI).filter(r=>SV.ends[r]);
+  return '<div class="endScroll"><div class="esT">🖼️ 結末の絵巻　'+ROUTES.filter(r=>SV.ends[r]).length+' / 3</div>'+ROUTES.map(row).join('')+
+    (sh.length?'<div class="esS">🔖 記憶の栞　'+sh.map(r=>'<span title="'+esc(SHIORI[r].d)+'">'+esc(SHIORI[r].n)+'</span>').join('・')+'</div>':'')+
+    (newShiori?'<div class="esN">🔖 記憶の栞「'+esc(newShiori.n)+'」が残った。<br><small>'+esc(newShiori.d)+'</small></div>':'')+'</div>';
+}
+/* 物語の分かれ道 */
+function renderChoice(it,i){
+  $('chips').innerHTML=''; askPending=true;
+  $('askTag').className='show'; $('askTag').textContent='― どうする？ ―';
+  $('text').className=it.q.startsWith('（')?'mono':''; finishTyping=typeText(fmt(it.q));
+  const seen=Object.keys(SV.ends).length>0, box=$('askBox');
+  const opts=it.opts.filter(o=>!o.need||seen);
+  box.innerHTML=opts.map(o=>{ const ok=!o.need||o.need.every(r=>SV.ends[r]);
+    return '<button type="button" class="'+(o.need?'memo':'')+'"'+(ok?'':' disabled')+'>'+(ok?(o.need?'🔖 ':'')+esc(o.t):'？？？（まだ、何かが足りない……）')+'</button>'; }).join('');
+  box.className='show'; numberize(box.querySelectorAll('button'));
+  box.querySelectorAll('button').forEach((b,k)=>{ setTimeout(()=>fitText(b,17,11),0);
+    b.onclick=e=>{ e.stopPropagation(); if(!askPending||b.disabled) return;
+      askPending=false; SV.route=opts[k].route; persist(); b.classList.add('right'); box.classList.add('answered'); updBack();
+      if(finishTyping) finishTyping();
+      setTimeout(()=>{ if(pos<steps.length-1) pos++; render(true); },450); }; });
+}
+/* 物語の終わり：常世山がもう一度、満月の夜へ（第七章から／序章から） */
+function showEndMenu(){
+  const box=$('askBox'), all=ROUTES.every(r=>SV.ends[r]);
+  box.innerHTML='<button type="button" id="eLoop7">⛰️ もう一度、満月の夜へ（第七章から）</button><button type="button" id="eLoop0">🌅 はじめの夏の日から（序章から）</button><button type="button" id="eTitle">タイトルへ</button>';
+  box.className='show';
+  $('eLoop7').onclick=e=>{ e.stopPropagation(); retryRange(4); };
+  $('eLoop0').onclick=e=>{ e.stopPropagation(); SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; SV.route=''; persist(); pos=0; render(false); };
+  $('eTitle').onclick=e=>{ e.stopPropagation(); showTitle(); };
+  if(!all){ const t=$('askTag'); t.className='show'; t.textContent='― 常世山の時は、まためぐる ―'; }
+}
 /* 1行に収まるまで文字を小さくする（それでも無理なら2行に折る） */
 function fitText(el, max, min){
   if(!el) return; el.style.whiteSpace='nowrap'; let f=max; el.style.fontSize=f+'px';
@@ -1368,10 +1447,11 @@ function render(forward){
   name.style.display='none'; name.className=''; text.className=''; yaku.className=''; yaku.textContent=''; text.innerHTML=''; finishTyping=null;
   $('askBox').className=''; $('askBox').innerHTML=''; $('askTag').className='';
   if(it.k==='ask'){ renderAsk(it,i); autosave(); return; }
+  if(it.k==='choice'){ renderChoice(it,i); autosave(); return; }
   if(it.k==='yomu'){ renderYomu(it,i); autosave(); return; }
   if(it.k==='gift'){ text.className='mono'; text.innerHTML=''; autosave(); showGradeEnd(it); return; }
   if(it.k==='game'){ text.className='mono'; finishTyping=typeText(esc('――'+KIND[gameKind(it)].icon+' '+KIND[gameKind(it)].name+'【'+gradeText(it,steps[pos])+'】'+it.title+'――')); autosave(); startGame(it); return; }
-  if(it.k==='end'){ text.className='big'; finishTyping=typeText('― 完 ―'); }
+  if(it.k==='end'){ text.className='big'; finishTyping=typeText('― 完 ―'); showEndMenu(); }
   else if(it.k==='letter'){ if(it.yaku) finishTyping=typeText(fmt(it.yaku)); else { text.className='mono'; finishTyping=typeText('（……読めない。）'); } }
   else if(it.k==='say'){ name.textContent=it.who; name.className=nameClass(it.who); name.style.display='block'; finishTyping=typeText(fmt(it.t)); if(it.yaku&&(it.force||SV.opt.yaku)){ yaku.textContent='訳：'+it.yaku; yaku.className='show'; } }
   else if(it.k==='mono'){ text.className='mono'; finishTyping=typeText(fmt(it.t)); }
@@ -1488,12 +1568,12 @@ function answerAsk(it,i,ok,btn,opts){
 }
 /* もどる：選択肢（問いかけ・一文読み）・ゲーム・区切りの画面より前へは戻れない。
    答える前の問いかけからは、その前の会話へ戻れる（1つでも選んだら戻れない） */
-const BACK_STOP={ask:1,yomu:1,game:1,gift:1,end:1};
+const BACK_STOP={ask:1,yomu:1,game:1,gift:1,end:1,choice:1};
 function backTarget(){
   if(gameActive || !steps.length) return -1;
   const cur=items[steps[pos]];
   if(cur.k==='game'||cur.k==='gift') return -1;
-  if((cur.k==='ask'||cur.k==='yomu') && (!askPending || cur._miss)) return -1;
+  if((cur.k==='ask'||cur.k==='yomu'||cur.k==='choice') && (!askPending || cur._miss)) return -1;
   let p=pos-1;
   while(p>=0 && !condOk(items[steps[p]])) p--;
   if(p<0 || BACK_STOP[items[steps[p]].k]) return -1;
@@ -1639,8 +1719,8 @@ function openMenu(view){
     const got=Object.keys(SV.gifts).length;
     P.innerHTML='<h2>🎁 颯からの贈り物</h2><div class="note" style="margin:-4px 0 8px">学年の範囲を終えるたびに、颯から贈り物がもらえる。愛情度によって、もらえる物が変わる。</div>'+
       '<div class="giftList">'+[1,2,3,4].map(g=>{ const t=SV.gifts[g]; if(!t) return '<div class="gl un"><span class="gi">？</span><div><b>？？？</b><small>'+RANGE_NAME[g]+'を終えると、もらえる</small></div></div>';
-        const x=GIFTS[g][t]; return '<div class="gl"><span class="gi">'+x.i+'</span><div><b>'+esc(x.n)+'</b>　<span class="tierName t'+t+'" style="font-size:11px;margin:0">'+TIER_NAME[t]+'</span><small>'+RANGE_NAME[g]+'：'+esc(x.d)+'</small></div></div>'; }).join('')+'</div>'+
-      (got?'':'<div class="note">まだ、何ももらっていない。</div>')+'<button class="row" data-v="top">← もどる</button>';
+        const x=giftOf(g,t); return '<div class="gl"><span class="gi">'+x.i+'</span><div><b>'+esc(x.n)+'</b>　<span class="tierName t'+t+'" style="font-size:11px;margin:0">'+TIER_NAME[t]+'</span><small>'+RANGE_NAME[g]+'：'+esc(x.d)+'</small></div></div>'; }).join('')+'</div>'+
+      (got?'':'<div class="note">まだ、何ももらっていない。</div>')+(Object.keys(SV.ends).length?endsHtml(null):'')+'<button class="row" data-v="top">← もどる</button>';
   } else if(view==='games'){
     P.classList.add('wide'); drawHall(P);
   }
@@ -1988,7 +2068,7 @@ function hideTitle(){ $('title').classList.remove('show'); document.body.classLi
 let tNewSure=false;
 $('tNew').onclick=()=>{
   if(SV.auto && !tNewSure){ tNewSure=true; $('tNew').textContent='本当に？（愛情度・贈り物も最初から）'; return; }
-  askHeroName(()=>{ SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; persist(); pos=0; hideTitle(); render(false); }, showTitle); };
+  askHeroName(()=>{ SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; SV.route=''; persist(); pos=0; hideTitle(); render(false); }, showTitle); };
 $('tCont').onclick=()=>{ if(!SV.auto) return; restoreSnap(SV.auto); hideTitle(); render(false); };
 $('tLoad').onclick=()=>{ openMenu('load'); };
 $('tGames').onclick=()=>{ openMenu('games'); };
