@@ -4419,6 +4419,7 @@
 .mb-wrong-sentence{ color:#f0e6ff; }
 .mb-wrong-blank{ font-weight:bold; text-decoration:underline; text-underline-offset:3px; color:#ffbb86; }
 .mb-wrong-answer{ color:#7CFFB2; margin-top:4px; font-weight:bold; }
+.mb-focus-note{ color:#ffb36b; font-weight:bold; }
 
 /* 2026-09-04の改訂：行動ボタンの立体化、通常攻撃の強調、魔法の即時発動、会心のチャンス、
    戦闘開始演出、ボス撃破後のステージ地図を追加。 */
@@ -4943,7 +4944,7 @@
 <body>
 <div id="app">
   <header>
-    <h1>知識ドリル<span>DX</span><span class="ver-tag">ver14.80</span></h1>
+    <h1>知識ドリル<span>DX</span><span class="ver-tag">ver14.81</span></h1>
     <div class="header-actions">
       <button class="home-btn" onclick="showHelp()">📖 せつめい</button>
       <button class="home-btn" onclick="showHome()">ホームへ</button>
@@ -37734,6 +37735,12 @@ const MB_SPECIAL_QUEST_RECRUIT_MULT = 10;
 // 制限時間の半分より速く正解＝「強烈な一撃」（漢字Quest全共通、2026-09-07〜）。
 // ダメージ倍率は既存の会心（MB_CRIT_MULTIPLIER）と同じ3倍を流用する。
 const MB_SWIFT_HIT_MP_MULT = 1.5;
+// 「集中」（教員の指示、2026-12-22）：1つの戦い（ボス1体）でMB_FOCUS_COUNT問正解すると、
+// それ以降の通常攻撃の正解で得るMPがMB_FOCUS_MP_MULT倍になる。数は mbBattle.correctCount
+// （通常攻撃・会心の構えの正解すべて）。ボスが変わると0から。
+const MB_FOCUS_COUNT = 5;
+const MB_FOCUS_MP_MULT = 1.5;
+function mbFocusActive(){ return !!(mbBattle && (mbBattle.correctCount || 0) >= MB_FOCUS_COUNT); }
 
 // ホーム画面「漢字Quest」ボタンの挑戦ゲージ（2026-09-07〜）。旧「今日の漢字Quest」の
 // 1日1回制限を置き換え、3つを上限に2時間で1つ回復する仕組みにする（教員の指示：
@@ -38441,7 +38448,7 @@ function mbRenderBattleScreen(opts){
           <button class="btn mb-img-btn" onclick="mbShowSpellMenu('heal')"><img src="${IMG.heal || ''}" alt="回復魔法"></button>
           <button class="btn mb-img-btn" onclick="mbShowSpellMenu('buff')"><img src="${IMG.buff || ''}" alt="支援魔法"></button>
           <button class="btn mb-img-btn" onclick="mbShowSpellMenu('debuff')"><img src="${IMG.debuff || ''}" alt="呪い"></button>
-        </div>` : '';
+        </div>${mbBattleWrongBtnHtml()}` : '';
   // 「やめる」は目立ちすぎない小さな表示にする（教員の指示、2026-09-04：「右側に小さめの
   // 表示に」）。他の画面（mbStartGauntlet等）と同じkb-quit-cornerを使い、画面右上に固定する。
   screen.innerHTML = `
@@ -38587,7 +38594,8 @@ function mbChooseAction(action){
 function mbDifficultyCardHtml(diff){
   const enemyMpMult = (mbBattle && mbBattle.enemyDef && mbBattle.enemyDef.mpGainMult) || 1; // 敵ごとのMP倍率（炎狼＝2倍）
   const questModeMpMult = (mbRun.questMode === 'easy') ? MB_EASY_MP_MULT : 1; // EASYモード：MP2倍
-  const mp = diff.mp * (mbRun.isEncounter ? MB_ENCOUNTER_MP_MULT : 1) * enemyMpMult * questModeMpMult; // 遭遇戦ボーナス：カード表示も実際の獲得量に合わせる
+  const focusMpMult = mbFocusActive() ? MB_FOCUS_MP_MULT : 1; // 集中：MP1.5倍
+  const mp = Math.round(diff.mp * (mbRun.isEncounter ? MB_ENCOUNTER_MP_MULT : 1) * enemyMpMult * questModeMpMult * focusMpMult); // 遭遇戦ボーナス：カード表示も実際の獲得量に合わせる
   return `
     <div class="mb-diff-card" onclick="mbBeginChallenge('${diff.id}')">
       <div class="mb-diff-badge">${diff.badge} ${diff.label}</div>
@@ -39384,6 +39392,10 @@ function mbChallengeSuccess(){
   // nullにする前に判定しておく（timerDeadline／timeLimitMsはmbChallenge側にしかない）。
   const remainMs = mbChallenge.timerDeadline - Date.now();
   const isSwiftHit = remainMs >= mbChallenge.timeLimitMs / 2;
+  // 集中（MB_FOCUS_COUNT問正解でMP1.5倍）の判定は、この正解を数える前の状態で行う＝6問目から
+  const focusNow = mbFocusActive();
+  mbBattle.correctCount = (mbBattle.correctCount || 0) + 1;
+  const justFocused = !focusNow && mbFocusActive();
   mbChallenge = null;
   if(action.type === 'crit'){
     mbShowCritOutcome(true, action.spellId);
@@ -39392,7 +39404,8 @@ function mbChallengeSuccess(){
   const enemyMpMult = (mbBattle && mbBattle.enemyDef && mbBattle.enemyDef.mpGainMult) || 1; // 敵ごとのMP倍率（炎狼＝2倍）
   const questModeMpMult = (mbRun.questMode === 'easy') ? MB_EASY_MP_MULT : 1; // EASYモード：MP2倍
   const swiftHitMpMult = isSwiftHit ? MB_SWIFT_HIT_MP_MULT : 1; // 強烈な一撃：MP1.5倍
-  const mpGain = Math.round(diff.mp * (mbRun.isEncounter ? MB_ENCOUNTER_MP_MULT : 1) * enemyMpMult * questModeMpMult * swiftHitMpMult); // 遭遇戦ボーナス：MP獲得量2倍
+  const focusMpMult = focusNow ? MB_FOCUS_MP_MULT : 1; // 集中：MP1.5倍
+  const mpGain = Math.round(diff.mp * (mbRun.isEncounter ? MB_ENCOUNTER_MP_MULT : 1) * enemyMpMult * questModeMpMult * swiftHitMpMult * focusMpMult); // 遭遇戦ボーナス：MP獲得量2倍
   mbRun.playerMp = Math.min(mbRun.playerMaxMp, mbRun.playerMp + mpGain);
   const questXpMult = (mbRun.questMode === 'easy') ? MB_EASY_XP_MULT : 1; // EASYモード：獲得経験値は半分
   const xpGained = Math.round((MB_QUEST_XP[diff.id] || 1) * questXpMult);
@@ -39432,7 +39445,9 @@ function mbChallengeSuccess(){
   const dmgText = evaded
     ? `${esc(mbBattle.enemyDef.name)}に素早くかわされた！`
     : `${esc(mbBattle.enemyDef.name)}に${dmg}のダメージ！${mbDefenseNoteHtml()}`;
-  const msg = `○ 正解！ 漢字の力が魔力に変わった！ ＋${mpGain} MP　<span class="kb-xp-inline">＋${xpGained} ストック経験値</span>${eventXpHtml}<br>${attackLabel} ${dmgText}`;
+  // 集中に入った瞬間だけ知らせる（教員の指示、2026-12-22：ほかの表示は出さない）
+  const justFocusedHtml = justFocused ? `<br><span class="mb-focus-note">${MB_FOCUS_COUNT}問正解したので、MPが上昇しやすくなった！</span>` : '';
+  const msg = `○ 正解！ 漢字の力が魔力に変わった！ ＋${mpGain} MP　<span class="kb-xp-inline">＋${xpGained} ストック経験値</span>${eventXpHtml}<br>${attackLabel} ${dmgText}${justFocusedHtml}`;
   const enemyDefeated = mbBattle.enemyHp <= 0;
   // プレイヤーが攻撃したときは防御姿勢、それで倒したときは討伐姿勢を見せる（教員の指示、2026-09-04）。
   mbCurrentPoseKey = enemyDefeated ? 'defeat' : 'defense';
@@ -39532,6 +39547,36 @@ function mbDecayStatuses(){
 }
 
 // ---- 勝敗・戦闘終了（22項：間違った問題を、ボス戦の後に答えと一緒に一覧表示する） ----
+// 行動選択画面から、この戦い（mbBattle.wrongLog）で間違えた問題を見るだけの画面（教員の指示、2026-12-22）。
+// 同じ字を何度間違えても1つにまとめる。間違いが無いときはボタンを出さない。
+function mbBattleWrongUnique(){
+  const seen = {};
+  return ((mbBattle && mbBattle.wrongLog) || []).filter(w => {
+    const key = (w.mode || '') + ':' + (w.id || w.kanji);
+    if(seen[key]) return false;
+    seen[key] = true;
+    return true;
+  });
+}
+function mbBattleWrongBtnHtml(){
+  const n = mbBattleWrongUnique().length;
+  if(!n) return '';
+  return `<div class="btn-row" style="justify-content:center; margin-top:10px;">
+    <button class="btn secondary" onclick="mbShowBattleWrongList()">📕 間違えた問題（${n}）</button>
+  </div>`;
+}
+function mbShowBattleWrongList(){
+  screen.innerHTML = `
+    <div class="boss-battle-screen" style="position:relative;">
+      ${mbBgmCornerBtnHtml()}
+      <div class="boss-name">📕 間違えた問題</div>
+      ${mbWrongListHtml(mbBattleWrongUnique())}
+      <div class="btn-row" style="justify-content:center; margin-top:14px;">
+        <button class="btn secondary" onclick="mbRenderBattleScreen({showActions:true})">もどる</button>
+      </div>
+    </div>`;
+}
+
 function mbWrongListHtml(list){
   if(!list.length) return '<p style="text-align:center; color:#9a8ec2;">今回は間違えた問題がありませんでした！</p>';
   return `<div class="mb-wrong-list">${list.map(w => `
