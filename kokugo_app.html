@@ -4434,7 +4434,10 @@
 .mb-recent-wrong-grid{ display:flex; flex-wrap:wrap; gap:8px; justify-content:center; }
 .mb-recent-wrong-item{ text-align:center; }
 .mb-recent-wrong-yomi{ font-size:.7rem; color:#bfb0e0; margin-top:2px; }
-.mb-recent-wrong-none{ text-align:center; color:#9a8ec2; font-size:.85rem; margin:6px 0; }
+.mb-recent-wrong-none{ text-align:center; color:#9a8ec2; font-size:.8rem; margin:2px 0; }
+.mb-recent-wrong-level{ border-top:1px dashed rgba(255,187,134,.25); padding:6px 0 4px; }
+.mb-recent-wrong-level:first-of-type{ border-top:none; }
+.mb-recent-wrong-lvname{ font-size:.78rem; font-weight:bold; color:#f0e6ff; margin-bottom:4px; }
 @media (max-width:560px){
   .mb-diff-layout{ flex-direction:column; align-items:stretch; }
 }
@@ -4963,7 +4966,7 @@
 <body>
 <div id="app">
   <header>
-    <h1>知識ドリル<span>DX</span><span class="ver-tag">ver14.83</span></h1>
+    <h1>知識ドリル<span>DX</span><span class="ver-tag">ver14.84</span></h1>
     <div class="header-actions">
       <button class="home-btn" onclick="showHelp()">📖 せつめい</button>
       <button class="home-btn" onclick="showHome()">ホームへ</button>
@@ -38625,41 +38628,29 @@ function mbDifficultyCardHtml(diff){
       <div class="mb-diff-catch">${esc(diff.catchphrase)}</div>
     </div>`;
 }
-// 「最近間違えた漢字」（教員の指示、2026-12-23）：今回の冒険で間違えた字（新しい順）と、
-// 間違い箱（st.mbWrongBox、まだ卒業していない字）を合わせて最大MB_RECENT_WRONG_MAX個。
-const MB_RECENT_WRONG_MAX = 8;
-function mbRecentWrongList(){
-  const out = [], seen = {};
-  const add = (mode, id, kanji) => {
-    if(!mode || !id) return;
-    const key = mode + ':' + id;
-    if(seen[key] || out.length >= MB_RECENT_WRONG_MAX) return;
-    seen[key] = true;
-    out.push({ mode, id, kanji });
-  };
-  ((mbRun && mbRun.wrongLog) || []).slice().reverse().forEach(w => add(w.mode, w.id, w.kanji));
-  try{
-    const st = loadStats();
-    const wb = st.mbWrongBox || {};
-    MB_DIFFICULTIES.forEach(d => {
-      const items = (wb[d.id] && wb[d.id].items) || {};
-      Object.keys(items).sort((a, b) => (items[b].due || 0) - (items[a].due || 0)).forEach(id => {
-        const { data } = mbEnsurePool(d);
-        add(d.mode, id, data[id] && data[id].kanji);
-      });
-    });
-  }catch(e){}
-  return out;
+// 「最近間違えた漢字」（教員の指示、2026-12-23）：レベルごとの間違い箱（st.mbWrongBox）をそのまま見せる。
+function mbRecentWrongByLevel(){
+  let wb = {};
+  try{ wb = loadStats().mbWrongBox || {}; }catch(e){}
+  return MB_DIFFICULTIES.map(d => {
+    const items = (wb[d.id] && wb[d.id].items) || {};
+    const { data } = mbEnsurePool(d);
+    const list = Object.keys(items).filter(id => data[id])
+      .sort((a, b) => (items[a].due || 0) - (items[b].due || 0))
+      .map(id => ({ mode: d.mode, id, kanji: data[id].kanji }));
+    return { diff: d, list };
+  });
 }
 function mbRecentWrongPanelHtml(){
-  const list = mbRecentWrongList();
-  const body = list.length
-    ? `<div class="mb-recent-wrong-grid">${list.map(w => {
+  const groups = mbRecentWrongByLevel();
+  return `<div class="mb-recent-wrong"><div class="mb-recent-wrong-title">📕 最近間違えた漢字</div>${groups.map(g => `
+    <div class="mb-recent-wrong-level">
+      <div class="mb-recent-wrong-lvname">${g.diff.badge} ${g.diff.label}</div>
+      ${g.list.length ? `<div class="mb-recent-wrong-grid">${g.list.map(w => {
         const m = /《([^》]*)》/.exec(kwsSentenceFor(w.id) || '');
         return `<div class="mb-recent-wrong-item">${mbKanjiGlyphHtml(w.mode, w.id, w.kanji)}<div class="mb-recent-wrong-yomi">${m ? esc(m[1]) : ''}</div></div>`;
-      }).join('')}</div>`
-    : '<p class="mb-recent-wrong-none">まだありません</p>';
-  return `<div class="mb-recent-wrong"><div class="mb-recent-wrong-title">📕 最近間違えた漢字</div>${body}</div>`;
+      }).join('')}</div>` : '<p class="mb-recent-wrong-none">なし</p>'}
+    </div>`).join('')}</div>`;
 }
 function mbShowDifficultySelect(){
   screen.innerHTML = `
@@ -38888,19 +38879,14 @@ function mbShowAnswerReveal(kanji){
   el.appendChild(d);
 }
 
-/* ---- 漢字Questの「間違い箱」（教員の指示、2026-12-13〜）----
-   「漢字を書く」の3箱式を戦闘向けに軽くしたもの。難易度ごと（easy/normal/hard/veryhard）に
-   st.mbWrongBox[diffId] = { n:その難易度で答えた数, items:{[id]:{streak, due}}, recent:[箱から出したか] }
-   を持つ。間違えたら n+MB_WB_GAP_FIRST 問後に再出題、正解したら次は n+MB_WB_GAP_SECOND 問後、
-   MB_WB_CLEAR_STREAK 回続けて正解で箱から出る。1回でも間違えたら連続は0から。
-   箱は冒険が終わっても消さず、次の冒険に持ち越す（nも続きから数えるので、前回の残りは
-   次の冒険の最初のほうで出てくる）。直近MB_WB_RECENT問のうち箱から出した問題が
-   MB_WB_MAX_IN_RECENT問に達していたら、その回はふつうのランダム出題にする。 */
-const MB_WB_GAP_FIRST = 3;
-const MB_WB_GAP_SECOND = 6;
-const MB_WB_CLEAR_STREAK = 2;
-const MB_WB_RECENT = 10;
-const MB_WB_MAX_IN_RECENT = 4;
+/* ---- 漢字Questの「間違い箱」＝「最近間違えた漢字」（2026-12-13〜、2026-12-23に作り直し・教員の指示）----
+   難易度（レベル）ごとに st.mbWrongBox[diffId] = { n:そのレベルで答えた数, items:{[id]:{due}} } を持つ。
+   ・間違えたら箱に入れ、そのレベルの3問以内（n+MB_WB_GAP_FIRST）にもう一度出す。
+   ・箱の字を1回正解したら箱から消す。
+   ・箱にMB_WB_ONLY_COUNT個以上たまったレベルは、箱の中からしか出題しない。
+   箱は冒険が終わっても消さず、次の冒険に持ち越す。 */
+const MB_WB_GAP_FIRST = 2;   // 答えた直後にn+1になるので、n+2＝3問目に出す
+const MB_WB_ONLY_COUNT = 3;
 const MB_ANSWER_REVEAL_MS = 1800; // 不正解のとき、正しい字を見せておく時間
 function mbWrongBoxOf(st, diffId){
   if(!st.mbWrongBox || typeof st.mbWrongBox !== 'object') st.mbWrongBox = {};
@@ -38908,7 +38894,6 @@ function mbWrongBoxOf(st, diffId){
   if(!b || typeof b !== 'object') b = st.mbWrongBox[diffId] = {};
   if(typeof b.n !== 'number') b.n = 0;
   if(!b.items || typeof b.items !== 'object') b.items = {};
-  if(!Array.isArray(b.recent)) b.recent = [];
   return b;
 }
 // 出題する問題を選ぶ。保存はしない（記録はmbWrongBoxRecordで答えたときに行う）。
@@ -38916,14 +38901,18 @@ function mbPickChallengeId(diffId, ids, avoidId){
   const st = loadStats();
   const box = mbWrongBoxOf(st, diffId);
   const valid = new Set(ids);
-  const boxRecent = box.recent.filter(Boolean).length;
-  if(boxRecent < MB_WB_MAX_IN_RECENT){
-    const due = Object.keys(box.items)
-      .filter(id => valid.has(id) && id !== avoidId && box.items[id].due <= box.n)
-      .sort((a, b) => box.items[a].due - box.items[b].due);
-    if(due.length) return { id: due[0], fromBox: true };
+  const boxIds = Object.keys(box.items).filter(id => valid.has(id));
+  const byDue = arr => arr.slice().sort((a, b) => (box.items[a].due || 0) - (box.items[b].due || 0));
+  // 3問以内の約束：時期が来た字を最優先（直前と同じ字は避ける）
+  const due = byDue(boxIds.filter(id => id !== avoidId && (box.items[id].due || 0) <= box.n));
+  if(due.length) return { id: due[0], fromBox: true };
+  // 3個以上たまったら、箱の中からしか出さない
+  if(boxIds.length >= MB_WB_ONLY_COUNT){
+    let pool = boxIds.filter(id => id !== avoidId);
+    if(!pool.length) pool = boxIds;
+    return { id: pool[Math.floor(Math.random() * pool.length)], fromBox: true };
   }
-  // ふつうの出題：箱に入っていて、まだ出す時期でない問題は避ける（間隔をあけるため）
+  // ふつうの出題：箱の字は時期が来るまで出さない
   let pool = ids.filter(id => id !== avoidId && !box.items[id]);
   if(!pool.length) pool = ids.filter(id => id !== avoidId);
   if(!pool.length) pool = ids;
@@ -38934,16 +38923,9 @@ function mbWrongBoxRecord(diffId, id, correct){
   const st = loadStats();
   const box = mbWrongBoxOf(st, diffId);
   box.n++;
-  const it = box.items[id];
-  if(!correct){
-    box.items[id] = { streak: 0, due: box.n + MB_WB_GAP_FIRST };
-  } else if(it){
-    it.streak = (it.streak || 0) + 1;
-    if(it.streak >= MB_WB_CLEAR_STREAK) delete box.items[id];
-    else it.due = box.n + MB_WB_GAP_SECOND;
-  }
-  box.recent.push(!!(mbChallenge && mbChallenge.fromBox));
-  if(box.recent.length > MB_WB_RECENT) box.recent = box.recent.slice(-MB_WB_RECENT);
+  if(!correct) box.items[id] = { due: box.n + MB_WB_GAP_FIRST };
+  else delete box.items[id];
+  delete box.recent; // 旧方式の記録（もう使わない）
   saveStats(st);
 }
 
