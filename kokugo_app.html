@@ -484,7 +484,7 @@
      （書くスペースの左上）に置く（教員の指示、2026-09-08）。 */
   .kws-cornerBtn--undo{ right:100%; top:0; }
   /* 漢字Questで不正解のとき、正しい字を大きく見せる（2026-12-13〜、mbShowAnswerReveal） */
-  .mb-answer-reveal{ margin-top:6px; font-size:1.05em; color:#333; }
+  .mb-answer-reveal{ margin-top:6px; font-size:1.05em; color:#f0e6ff; display:flex; align-items:center; justify-content:center; gap:8px; }
   .mb-answer-reveal b{ font-size:2.2em; color:#c0392b; letter-spacing:.08em; vertical-align:middle; }
   /* 右辺の縦中央（2文字の問題なら1文字目と2文字目のちょうど境目＝全体の50%と一致する）。
      教員の指示、2026-09-02。 */
@@ -4212,7 +4212,9 @@
 .kb-write-col{ flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; }
 /* 漢字Questの書くスペース(#mbStage)の左上に「一画戻す」を置くための余白
    （教員の指示、2026-09-08）。kwsの.kws-stageRowと同じく左側に44pxぶん確保する。 */
-.mb-stage-wrap{ display:flex; justify-content:center; width:100%; padding-left:44px; }
+.mb-stage-wrap{ display:flex; justify-content:center; width:100%; padding:0 44px; }
+.mb-hint-btn{ left:100%; top:0; background:#fff4e0; border-color:#e0a050; color:#8a4b00; font-weight:bold; }
+.mb-hint-btn.mb-hint-used{ opacity:.45; cursor:default; }
 .kb-write-col .boss-q-text{ text-align:center; width:100%; }
 .kb-action-row{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:12px; }
 .kb-btns{ display:flex; gap:8px; flex-shrink:0; }
@@ -4418,7 +4420,24 @@
 .mb-wrong-item{ background:rgba(255,255,255,.06); border-radius:10px; padding:10px 14px; }
 .mb-wrong-sentence{ color:#f0e6ff; }
 .mb-wrong-blank{ font-weight:bold; text-decoration:underline; text-underline-offset:3px; color:#ffbb86; }
-.mb-wrong-answer{ color:#7CFFB2; margin-top:4px; font-weight:bold; }
+.mb-wrong-answer{ color:#7CFFB2; margin-top:4px; font-weight:bold; display:flex; align-items:center; gap:6px; }
+.mb-kanji-glyph{ display:inline-flex; gap:2px; vertical-align:middle; color:#fff; }
+.mb-kanji-glyph svg{ width:2.4em; height:2.4em; background:rgba(255,255,255,.08); border-radius:6px; }
+.mb-kanji-font{ font-size:2em; font-family:"UD デジタル 教科書体 NP","UD デジタル 教科書体 NP-R","UD デジタル 教科書体 N-R","HGS教科書体","HG教科書体","Yu Mincho",serif; }
+.mb-glyph-reveal{ color:#c0392b; }
+.mb-glyph-reveal svg{ width:3.2em; height:3.2em; background:#fff; }
+.mb-sr-only{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+.mb-diff-layout{ display:flex; gap:12px; align-items:flex-start; }
+.mb-diff-layout .mb-diff-list{ flex:3 1 0; min-width:0; }
+.mb-recent-wrong{ flex:2 1 0; min-width:0; background:rgba(255,255,255,.05); border:1px solid rgba(255,187,134,.35); border-radius:12px; padding:10px; }
+.mb-recent-wrong-title{ font-weight:bold; color:#ffbb86; text-align:center; margin-bottom:8px; font-size:.92rem; }
+.mb-recent-wrong-grid{ display:flex; flex-wrap:wrap; gap:8px; justify-content:center; }
+.mb-recent-wrong-item{ text-align:center; }
+.mb-recent-wrong-yomi{ font-size:.7rem; color:#bfb0e0; margin-top:2px; }
+.mb-recent-wrong-none{ text-align:center; color:#9a8ec2; font-size:.85rem; margin:6px 0; }
+@media (max-width:560px){
+  .mb-diff-layout{ flex-direction:column; align-items:stretch; }
+}
 .mb-focus-note{ color:#ffb36b; font-weight:bold; }
 
 /* 2026-09-04の改訂：行動ボタンの立体化、通常攻撃の強調、魔法の即時発動、会心のチャンス、
@@ -4944,7 +4963,7 @@
 <body>
 <div id="app">
   <header>
-    <h1>知識ドリル<span>DX</span><span class="ver-tag">ver14.82</span></h1>
+    <h1>知識ドリル<span>DX</span><span class="ver-tag">ver14.83</span></h1>
     <div class="header-actions">
       <button class="home-btn" onclick="showHelp()">📖 せつめい</button>
       <button class="home-btn" onclick="showHome()">ホームへ</button>
@@ -38606,13 +38625,52 @@ function mbDifficultyCardHtml(diff){
       <div class="mb-diff-catch">${esc(diff.catchphrase)}</div>
     </div>`;
 }
+// 「最近間違えた漢字」（教員の指示、2026-12-23）：今回の冒険で間違えた字（新しい順）と、
+// 間違い箱（st.mbWrongBox、まだ卒業していない字）を合わせて最大MB_RECENT_WRONG_MAX個。
+const MB_RECENT_WRONG_MAX = 8;
+function mbRecentWrongList(){
+  const out = [], seen = {};
+  const add = (mode, id, kanji) => {
+    if(!mode || !id) return;
+    const key = mode + ':' + id;
+    if(seen[key] || out.length >= MB_RECENT_WRONG_MAX) return;
+    seen[key] = true;
+    out.push({ mode, id, kanji });
+  };
+  ((mbRun && mbRun.wrongLog) || []).slice().reverse().forEach(w => add(w.mode, w.id, w.kanji));
+  try{
+    const st = loadStats();
+    const wb = st.mbWrongBox || {};
+    MB_DIFFICULTIES.forEach(d => {
+      const items = (wb[d.id] && wb[d.id].items) || {};
+      Object.keys(items).sort((a, b) => (items[b].due || 0) - (items[a].due || 0)).forEach(id => {
+        const { data } = mbEnsurePool(d);
+        add(d.mode, id, data[id] && data[id].kanji);
+      });
+    });
+  }catch(e){}
+  return out;
+}
+function mbRecentWrongPanelHtml(){
+  const list = mbRecentWrongList();
+  const body = list.length
+    ? `<div class="mb-recent-wrong-grid">${list.map(w => {
+        const m = /《([^》]*)》/.exec(kwsSentenceFor(w.id) || '');
+        return `<div class="mb-recent-wrong-item">${mbKanjiGlyphHtml(w.mode, w.id, w.kanji)}<div class="mb-recent-wrong-yomi">${m ? esc(m[1]) : ''}</div></div>`;
+      }).join('')}</div>`
+    : '<p class="mb-recent-wrong-none">まだありません</p>';
+  return `<div class="mb-recent-wrong"><div class="mb-recent-wrong-title">📕 最近間違えた漢字</div>${body}</div>`;
+}
 function mbShowDifficultySelect(){
   screen.innerHTML = `
     <div class="boss-battle-screen" style="position:relative;">
       ${mbBgmCornerBtnHtml()}
       <div class="boss-name">🗡️ 通常攻撃</div>
       <p style="text-align:center; margin:6px 0 18px;">漢字に挑戦して、通常攻撃を放とう！</p>
-      <div class="mb-diff-list">${MB_DIFFICULTIES.map(d => mbDifficultyCardHtml(d)).join('')}</div>
+      <div class="mb-diff-layout">
+        <div class="mb-diff-list">${MB_DIFFICULTIES.map(d => mbDifficultyCardHtml(d)).join('')}</div>
+        ${mbRecentWrongPanelHtml()}
+      </div>
       <div class="btn-row" style="justify-content:center; margin-top:14px;">
         <button class="btn secondary" onclick="mbRenderBattleScreen({showActions:true})">もどる</button>
       </div>
@@ -38634,7 +38692,7 @@ function mbBeginChallenge(diffId){
   const pick = mbPickChallengeId(diff.id, ids, mbLastChallengeId);
   const id = pick.id;
   mbLastChallengeId = id;
-  mbChallenge = { diff, data, id, kdata: data[id], charIndex: 0, timeLimitMs: 0, timerDeadline: 0, fromBox: pick.fromBox };
+  mbChallenge = { diff, data, id, kdata: data[id], charIndex: 0, timeLimitMs: 0, timerDeadline: 0, fromBox: pick.fromBox, hintChars: {}, hintUsed: false };
   mbRenderChallengeScreen();
   mbLoadCharStage();
   // 「迅の字」の効果：漢字チャレンジの制限時間そのものを伸ばす（時間制限は既存のkbTimeLimitMsを
@@ -38659,6 +38717,7 @@ function mbRenderChallengeScreen(){
             <div class="kws-stage" id="mbStage">
               <canvas id="mbCanvas"></canvas>
               <button class="kws-cornerBtn kws-cornerBtn--undo" onclick="mbUndoStroke()">一画戻す</button>
+              ${isCrit ? '' : '<button class="kws-cornerBtn mb-hint-btn" id="mbHintBtn" onclick="mbShowFirstStrokeHint()">一画目を表示</button>'}
             </div>
           </div>
         </div>
@@ -38731,6 +38790,39 @@ function mbDrawTargetReveal(){
   mbCtx.restore();
 }
 
+// 「一画目を表示」（教員の指示、2026-12-23）：押すと今の字の一画目をうすく見せる。
+// 1回でも使った問題は、正解しても通常攻撃のMPが半分（MB_HINT_MP_MULT）。会心の構えには出さない。
+const MB_HINT_MP_MULT = 0.5;
+function mbDrawFirstStrokeHint(){
+  const kdata = mbChallenge.kdata;
+  const ci = mbChallenge.charIndex;
+  const st = kdata.strokes[kdata.firstStrokeIndices[ci]];
+  if(!st) return;
+  mbCtx.save();
+  mbCtx.translate(0, -ci * KWS_CHAR_CELL_PX);
+  mbCtx.strokeStyle = 'rgba(230,120,40,.55)';
+  mbCtx.lineWidth = KWS_REVEAL_WIDTH_PX;
+  mbCtx.lineCap = 'round';
+  mbCtx.lineJoin = 'round';
+  mbCtx.stroke(st.path2D);
+  mbCtx.restore();
+}
+function mbUpdateHintBtn(){
+  const b = document.getElementById('mbHintBtn');
+  if(!b || !mbChallenge) return;
+  const shown = !!mbChallenge.hintChars[mbChallenge.charIndex];
+  b.disabled = shown;
+  b.classList.toggle('mb-hint-used', shown);
+}
+function mbShowFirstStrokeHint(){
+  if(!mbChallenge || mbBattle.turnBusy) return;
+  mbChallenge.hintChars[mbChallenge.charIndex] = true;
+  mbChallenge.hintUsed = true;
+  mbUpdateHintBtn();
+  mbSetStatus('一画目を表示（正解しても回復するMPは半分）');
+  mbRender();
+}
+
 function mbRender(){
   if(!mbCtx) return;
   mbCtx.setTransform(1, 0, 0, 1, 0, 0);
@@ -38746,6 +38838,7 @@ function mbRender(){
   mbCtx.stroke();
   mbCtx.restore();
   if(mbJudged && mbChallenge) mbDrawTargetReveal();
+  if(mbChallenge && mbChallenge.hintChars && mbChallenge.hintChars[mbChallenge.charIndex]) mbDrawFirstStrokeHint();
   mbCtx.save();
   mbCtx.strokeStyle = '#3b6fd1';
   mbCtx.lineWidth = KWS_INK_WIDTH_PX;
@@ -38791,7 +38884,7 @@ function mbShowAnswerReveal(kanji){
   if(!el) return;
   const d = document.createElement('div');
   d.className = 'mb-answer-reveal';
-  d.innerHTML = `正しくは <b>${esc(kanji)}</b>`;
+  d.innerHTML = `正しくは ${mbChallenge ? mbKanjiGlyphHtml(mbChallenge.diff.mode, mbChallenge.id, kanji, 'mb-glyph-reveal') : `<b>${esc(kanji)}</b>`}`;
   el.appendChild(d);
 }
 
@@ -38866,10 +38959,11 @@ function mbLoadCharStage(){
   mbCanvas.height = KWS_CHAR_CELL_PX;
   const stageEl = document.getElementById('mbStage');
   // 左上の「一画戻す」ぶん（.mb-stage-wrapのpadding-left:44px）を差し引く。
-  stageEl.style.width = `min(calc(100vw - 104px), ${KB_STAGE_PX}px)`;
+  stageEl.style.width = `min(calc(100vw - 148px), ${KB_STAGE_PX}px)`; // 右の「一画目を表示」ぶんも差し引く
   stageEl.style.aspectRatio = '1 / 1';
   mbResetInk();
   mbRenderSentencePrompt();
+  mbUpdateHintBtn();
 }
 
 // タブを切り替えてもタイマーが止まったように見えないようにする（kbCatchUpTimerと同じ設計。
@@ -39394,6 +39488,7 @@ function mbChallengeSuccess(){
   // nullにする前に判定しておく（timerDeadline／timeLimitMsはmbChallenge側にしかない）。
   const remainMs = mbChallenge.timerDeadline - Date.now();
   const isSwiftHit = remainMs >= mbChallenge.timeLimitMs / 2;
+  const hintUsed = !!mbChallenge.hintUsed;
   // 集中（MB_FOCUS_COUNT問正解でMP1.5倍）の判定は、この正解を数える前の状態で行う＝6問目から
   const focusNow = mbFocusActive();
   mbBattle.correctCount = (mbBattle.correctCount || 0) + 1;
@@ -39407,7 +39502,8 @@ function mbChallengeSuccess(){
   const questModeMpMult = (mbRun.questMode === 'easy') ? MB_EASY_MP_MULT : 1; // EASYモード：MP2倍
   const swiftHitMpMult = isSwiftHit ? MB_SWIFT_HIT_MP_MULT : 1; // 強烈な一撃：MP1.5倍
   const focusMpMult = focusNow ? MB_FOCUS_MP_MULT : 1; // 集中：MP1.5倍
-  const mpGain = Math.round(diff.mp * (mbRun.isEncounter ? MB_ENCOUNTER_MP_MULT : 1) * enemyMpMult * questModeMpMult * swiftHitMpMult * focusMpMult); // 遭遇戦ボーナス：MP獲得量2倍
+  const hintMpMult = hintUsed ? MB_HINT_MP_MULT : 1; // 一画目を表示した：MP半分
+  const mpGain = Math.round(diff.mp * (mbRun.isEncounter ? MB_ENCOUNTER_MP_MULT : 1) * enemyMpMult * questModeMpMult * swiftHitMpMult * focusMpMult * hintMpMult); // 遭遇戦ボーナス：MP獲得量2倍
   mbRun.playerMp = Math.min(mbRun.playerMaxMp, mbRun.playerMp + mpGain);
   const questXpMult = (mbRun.questMode === 'easy') ? MB_EASY_XP_MULT : 1; // EASYモード：獲得経験値は半分
   const xpGained = Math.round((MB_QUEST_XP[diff.id] || 1) * questXpMult);
@@ -39449,7 +39545,7 @@ function mbChallengeSuccess(){
     : `${esc(mbBattle.enemyDef.name)}に${dmg}のダメージ！${mbDefenseNoteHtml()}`;
   // 集中に入った瞬間だけ知らせる（教員の指示、2026-12-22：ほかの表示は出さない）
   const justFocusedHtml = justFocused ? `<br><span class="mb-focus-note">${MB_FOCUS_COUNT}問正解したので、MPが上昇しやすくなった！</span>` : '';
-  const msg = `○ 正解！ 漢字の力が魔力に変わった！ ＋${mpGain} MP　<span class="kb-xp-inline">＋${xpGained} ストック経験値</span>${eventXpHtml}<br>${attackLabel} ${dmgText}${justFocusedHtml}`;
+  const msg = `○ 正解！ 漢字の力が魔力に変わった！ ＋${mpGain} MP${hintUsed ? '（一画目を表示したので半分）' : ''}　<span class="kb-xp-inline">＋${xpGained} ストック経験値</span>${eventXpHtml}<br>${attackLabel} ${dmgText}${justFocusedHtml}`;
   const enemyDefeated = mbBattle.enemyHp <= 0;
   // プレイヤーが攻撃したときは防御姿勢、それで倒したときは討伐姿勢を見せる（教員の指示、2026-09-04）。
   mbCurrentPoseKey = enemyDefeated ? 'defeat' : 'defense';
@@ -39579,12 +39675,26 @@ function mbShowBattleWrongList(){
     </div>`;
 }
 
+// 書くときの裏に出る字形（KanjiVGの画データ）で漢字を描く（教員の指示、2026-12-23）。
+// データが見つからないときは教科書体フォントの文字で代用。
+function mbKanjiGlyphHtml(mode, id, kanji, cls){
+  let raw;
+  if(mode === 'elem') raw = window.KANJI_WRITE_ELEM_STROKE_DATA;
+  else if(mode === 'chugaku') raw = window.KANJI_WRITE_CHUGAKU_STROKE_DATA;
+  else raw = window.KANJI_WRITE_STROKE_DATA;
+  const entry = raw && id && raw[id];
+  if(!entry || !Array.isArray(entry.chars)) return `<span class="mb-kanji-glyph mb-kanji-font ${cls || ''}">${esc(kanji || '')}</span>`;
+  return `<span class="mb-kanji-glyph ${cls || ''}">${entry.chars.map(ds =>
+    `<svg viewBox="0 0 109 109" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round">${ds.map(d => `<path d="${esc(d)}"/>`).join('')}</g></svg>`
+  ).join('')}<span class="mb-sr-only">${esc(kanji || '')}</span></span>`;
+}
+
 function mbWrongListHtml(list){
   if(!list.length) return '<p style="text-align:center; color:#9a8ec2;">今回は間違えた問題がありませんでした！</p>';
   return `<div class="mb-wrong-list">${list.map(w => `
     <div class="mb-wrong-item">
       <div class="mb-wrong-sentence">${(w.sentence || '').replace(/《([^》]*)》/g, '<span class="mb-wrong-blank">$1</span>')}</div>
-      <div class="mb-wrong-answer">正しい漢字：<b>${esc(w.kanji)}</b></div>
+      <div class="mb-wrong-answer">正しい漢字：${mbKanjiGlyphHtml(w.mode, w.id, w.kanji)}</div>
     </div>`).join('')}</div>`;
 }
 
