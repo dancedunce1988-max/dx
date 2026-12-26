@@ -597,6 +597,19 @@ body.hibi:not(.gaming):not(.titling) #letter{top:calc(var(--hbH,56px) + 48px);he
 .hbRow em{font-style:normal;text-align:right}
 .hbRow small{grid-column:1/-1;font-size:11.5px;opacity:.75;margin-top:-3px}
 .hbStP{font-size:14px;margin:10px 0}
+.hbHead{font-size:13px;color:#7a5a2a;font-family:sans-serif;font-weight:bold;margin-bottom:4px}
+.hbLn{opacity:.75}.hbLn.nw{opacity:1;animation:hbIn .35s}
+@keyframes hbIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.hbOld{font-style:italic;color:#5a3a12}
+.hbTier{font-family:sans-serif;font-weight:900;font-size:24px;margin:2px 0 6px}
+.hbTier.tG{color:#d4148a;text-shadow:0 0 8px rgba(255,200,60,.8);animation:hbBig .8s}
+.hbTier.tO{color:#c05a00}.hbTier.tM{color:#5a7a2a}.hbTier.tB{color:#3a4a8a}
+@keyframes hbBig{0%{transform:scale(.4);opacity:0}60%{transform:scale(1.25)}100%{transform:none}}
+.hbResL{margin-top:8px;font-family:sans-serif}
+.hbRes{display:flex;justify-content:space-between;padding:3px 8px;border-radius:6px;margin:3px 0;font-size:15px}
+.hbRes.up{background:rgba(240,192,64,.25)}.hbRes.up b{color:#a05a00}
+.hbRes.dn{background:rgba(90,120,220,.18)}.hbRes.dn b{color:#2a4aa8}
+.hbRes.sp{background:rgba(255,80,80,.12);justify-content:center;font-weight:bold}
 #succ{position:fixed;inset:0;z-index:37;display:none;flex-direction:column;background:radial-gradient(ellipse at 50% 30%,#2e3a2a,#0b0f0a 80%);font-family:sans-serif;color:#fff;overflow:auto}
 #succ.show{display:flex}
 .sTop{position:sticky;top:0;z-index:2;background:linear-gradient(#1d3b6e,#132a52);border-bottom:3px solid #f0c040;padding:6px 8px 8px;box-shadow:0 3px 10px rgba(0,0,0,.6)}
@@ -644,6 +657,9 @@ body.gaming .topbtn{display:none}
 #gHead .gs{font-size:15px;color:#cfe;white-space:nowrap}
 #gSkip{background:transparent;color:#aaa;border:1px solid #555;border-radius:6px;padding:4px 10px;cursor:pointer;font-size:12px}
 #gBody{flex:1;width:min(900px,96vw);position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden}
+/* 区切り・結果の画面は、長いときにスクロールできるように（2026-12-27〜） */
+#gBody:has(> .gIntro){overflow-y:auto;justify-content:flex-start;-webkit-overflow-scrolling:touch}
+#gBody > .gIntro{margin:auto 0;padding:8px 0 24px}
 .gIntro{text-align:center;max-width:560px;line-height:1.8}
 /* 本体のジャンルレベルUPの吹き出し：ゲームの見出しの行（タイトルと点数の間）に場所を取って出す＝問題の字と重ならない */
 #lvToast{display:none;position:relative;flex:none;align-items:center;gap:6px;padding:3px 12px 3px 8px;border-radius:14px;background:linear-gradient(#fffbe8,#ffe9a8);color:#4a2a00;border:2px solid #e0a030;box-shadow:0 3px 10px rgba(0,0,0,.4);font:bold 13px/1.2 sans-serif;white-space:nowrap}
@@ -1416,7 +1432,7 @@ function showGradeEnd(it){
     (n?'<p style="font-size:14px;opacity:.85;margin:4px 0">'+(g===4?'第七章から終章':'この範囲')+'の正答率　'+Math.round(a.ok/n*100)+'%（○'+a.ok+'　×'+a.ng+'）</p>':'')+
     '<div class="giftCard"><span class="gi">'+gift.i+'</span><div><small>颯からの贈り物</small><b>'+esc(gift.n)+'</b><small>'+esc(gift.d)+'</small></div></div>'+
     '<p style="font-size:14px;opacity:.85">'+hint+'</p>'+(g===4?endsHtml(newShiori):'')+
-    (g>=3&&hbReached()?hbStatusHtml():'')+
+    (g>=3&&hbReached()?'<div style="background:rgba(255,255,255,.06);border-radius:10px;padding:8px;margin:8px 0">'+hbStatusHtml(true)+'</div>':'')+
     '<button class="gBtn" id="gNext">'+(g===4?'次へ':'物語を進める')+'</button><button class="gBtn sub" id="gRetry">'+(g===4?'第七章から':RANGE_NAME[g]+'を')+'やり直す</button></div>';
   const close=()=>{ gameActive=false; G=null; document.body.classList.remove('gaming'); $('game').classList.remove('show'); $('gBody').innerHTML=''; };
   hbBindReg($('gBody'));
@@ -2282,24 +2298,51 @@ const HB_TRAIN=[
   {k:'sawa', icon:'⛰️', name:'沢わたり', type:'run', n:8, sora:1, main:'kiten', sub:'konki', cost:25, desc:'正しい意味の岩へ跳ぶ'},
   {k:'awase', icon:'🃏', name:'言の葉あわせ', type:'match', n:5, main:'kiten', sub:'chishiki', cost:20, desc:'古語と意味を組にする'},
   {k:'yomu', icon:'📖', name:'文読み', type:'yomu', n:4, lv:1, main:'kokoro', sub:'chishiki', cost:15, desc:'短い古文を読んで訳を選ぶ'}];
-/* 出かける先。q:1 は、言葉の問いが一つ出る出来事 */
+/* 出かける先・休む・颯と話す・修行の出来事（2026-12-27〜、教員の指示「ボタンには何が起こるか書かない。選ぶと話が流れ、
+   結果としてステータスが上がったり下がったりする。同じボタンでも、よいこと・悪いこと・ときどき大成功、とランダムに。
+   ミニゲームが起こることもある」）。
+   ひとつの出来事：w＝出やすさ、tier＝great（大成功）/good（成功）/bad（いまいち）/mini（ミニゲーム）、L＝流れる話、
+   g＝ステータスの増減、ki＝気力の増減、boost＝次のその修行が1.5倍、q＝言葉の問い（正解でg、まちがいでng）、
+   mg＝ミニゲーム {type,n,lv,sora,main,sub,title} */
 const HB_PLACE=[
-  {k:'mura', icon:'🏘️', name:'ふもとの村', cost:10, ev:[
-    {t:'村の子どもたちが、竹とんぼで遊んでいた。<br>まぜてもらうと、子どもたちは、はじめて笑ってくれた。', g:{kiten:4,kokoro:2}},
-    {t:'茶店のおばあさんが、昔話を聞かせてくれた。<br>「むかし、をとこありけり……」知らない言葉が、いくつもまじっていた。', q:1, g:{chishiki:5}, ng:{chishiki:2}},
-    {t:'市で、塩売りと米売りが言い争っていた。<br>よく聞いてみると、ただの聞きまちがいだった。ソラが間に入ると、二人は笑って仲直りした。', g:{kizuki:4,kiten:2}}]},
-  {k:'sawa', icon:'🌊', name:'沢', cost:10, ev:[
-    {t:'冷たい沢の水で、顔を洗った。<br>岩から岩へ、跳んでわたる練習をした。……二回、落ちた。', g:{konki:4,kiten:2}},
-    {t:'沢で、魚をとろうとした。<br>一匹もとれなかったが、足腰は、ずいぶんきたえられた。', g:{konki:5}},
-    {t:'沢の大きな石に、だれかが文字を刻んでいた。<br>「ゆく河の流れは絶えずして……」　その横に、もう一つ、言葉が刻んである。', q:1, g:{kizuki:5}, ng:{kizuki:2}}]},
-  {k:'hokora', icon:'⛩️', name:'古い祠', cost:10, ev:[
-    {t:'苔むした祠に、野の花を供えた。<br>手を合わせると、心が、すうっと静かになった。', g:{kokoro:5}, ki:5},
-    {t:'祠の板に、古い歌が書きつけてあった。<br>読めるところと、読めないところがある。', q:1, g:{chishiki:3,kokoro:3}, ng:{kokoro:2}},
-    {t:'祠のうしろで、子ぎつねが丸くなって寝ていた。<br>そっと、その場を離れた。……化かされずにすんだ。', g:{kizuki:4,kokoro:1}}]},
-  {k:'mine', icon:'🏔️', name:'峰', cost:20, ev:[
-    {t:'峰まで登った。息が切れた。<br>見下ろすと、雲の海が、どこまでも広がっていた。', g:{konki:5,kokoro:2}},
-    {t:'峰で、風の音を聞いた。<br>「風の声を聞け」と、師匠が言っていたのを思い出した。', g:{kizuki:5,kokoro:1}},
-    {t:'峰の岩に座って、言の葉帳を読み返した。<br>……ふと、一つの言葉で手が止まった。', q:1, g:{chishiki:5}, ng:{chishiki:2}}]}];
+  {k:'mura', icon:'🏘️', name:'ふもとの村', ev:[
+    {w:8, tier:'great', L:['村の子どもたちと遊んでいると、大きな屋敷から、使いの者が出てきた。','使い：長者さまが、天狗さまのお弟子に、ぜひ夕餉を、と。','（白いご飯に、焼き魚。……ここへ来て、はじめてのごちそうだ！）','長者：山の天狗さまには、むかし、娘を助けていただいたのじゃ。'], g:{kokoro:4,kiten:3}, ki:30},
+    {w:22, tier:'good', L:['村の子どもたちが、竹とんぼで遊んでいた。','子ども：……やってみる？','まぜてもらうと、子どもたちは、はじめて笑ってくれた。'], g:{kiten:4,kokoro:2}, ki:-10},
+    {w:20, tier:'good', q:1, L:['茶店のおばあさんが、昔話を聞かせてくれた。','おばあさん：「むかし、をとこありけり」……とな。','（知らない言葉が、いくつもまじっている。……あ、この言葉は、たしか――）'], g:{chishiki:5}, ng:{chishiki:1}, ki:-5},
+    {w:16, tier:'bad', L:['村の道を歩いていると、だれかが、ひそひそと言った。','村人：……天狗の子じゃ。近づくでないぞ。','小石が一つ、足もとに転がってきた。','（……くやしい。でも、泣くもんか。）'], g:{kokoro:-2,konki:2}, ki:-15},
+    {w:14, tier:'bad', L:['市をながめているうちに、道がわからなくなった。','（どっちから来たんだっけ……！）','日が暮れかけた山道を、息を切らして走って帰った。'], g:{konki:3}, ki:-20},
+    {w:20, tier:'mini', L:['子どもたちが、札を並べて遊んでいた。','子ども：お姉ちゃん、「化け札あそび」、知ってる？　うその札を見つけたら勝ちだよ！','（……負けられない。）'], mg:{type:'bakefuda', n:5, main:'kizuki', sub:'kiten', title:'村の子と「化け札あそび」'}}]},
+  {k:'sawa', icon:'🌊', name:'沢', ev:[
+    {w:8, tier:'great', L:['沢の淵で、大きな岩魚が、ゆらりと泳いでいた。','（……今だ！）','両手で、すくいあげた。……とれた！','颯：……ほう。','いつのまにか、岩の上に颯がいた。','颯：明日は、沢わたりを見てやろう。'], g:{konki:5,kiten:2}, ki:20, boost:'sawa'},
+    {w:24, tier:'good', L:['冷たい沢の水で、顔を洗った。','岩から岩へ、跳んでわたる練習をした。','（だいぶ、遠くまで跳べるようになってきた。）'], g:{konki:4,kiten:2}, ki:-10},
+    {w:18, tier:'good', q:1, L:['沢の大きな石に、だれかが文字を刻んでいた。','＞ゆく河の流れは絶えずして……','その横に、もう一つ、言葉が刻んである。'], g:{kizuki:5}, ng:{kizuki:1}, ki:-5},
+    {w:16, tier:'bad', L:['苔のついた岩に、足をのせた瞬間――','ばしゃん！','……ずぶぬれになった。くしゃみが止まらない。'], g:{konki:1}, ki:-20},
+    {w:14, tier:'bad', L:['草むらが、がさりと動いた。','……へびだ！','一目散に逃げ帰った。……逃げ足だけは、速くなった気がする。'], g:{kokoro:-1,kiten:2}, ki:-10},
+    {w:20, tier:'mini', L:['雨のあとで、沢の水が増えていた。','（向こう岸の薬草を、取ってこないと……。）','（正しい岩だけを、選んで跳ぶんだ。）'], mg:{type:'run', n:6, sora:1, main:'kiten', sub:'konki', title:'増水した沢をわたれ'}}]},
+  {k:'hokora', icon:'⛩️', name:'古い祠', ev:[
+    {w:8, tier:'great', L:['祠の前に、真っ白な鹿が立っていた。','鹿は、じっとこちらを見つめると、音もなく森へ消えていった。','（……今の、何だったんだろう。）','ふしぎと、体の奥から力がわいてきた。'], g:{chishiki:2,kizuki:2,kiten:2,konki:2,kokoro:2}, ki:20},
+    {w:24, tier:'good', L:['苔むした祠に、野の花を供えた。','手を合わせると、心が、すうっと静かになった。'], g:{kokoro:5}, ki:5},
+    {w:18, tier:'good', q:1, L:['祠の板に、古い歌が書きつけてあった。','（読めるところと、読めないところがある。……この言葉は？）'], g:{chishiki:3,kokoro:3}, ng:{kokoro:1}, ki:-5},
+    {w:16, tier:'bad', L:['祠からの帰り道。','（……あれ？　この木、さっきも見た。）','三度、同じ道をぐるぐる回った。','木の陰で、子ぎつねが、くすくす笑っていた。','（化かされた……！　次は、見破ってやる。）'], g:{kizuki:3}, ki:-20},
+    {w:14, tier:'bad', L:['急に、雨が降ってきた。','祠の小さな屋根の下で、雨がやむのを待った。','……ずいぶん、待たされた。'], g:{konki:2,kokoro:1}, ki:-15},
+    {w:20, tier:'mini', L:['祠の陰から、一匹のきつねが顔を出した。','きつね：人の子よ。わしの言葉の、まことと、うそを見分けられるかの？','きつね：見破れたら、通してやろう。'], mg:{type:'kuchi', n:6, main:'kizuki', sub:'kokoro', title:'きつねの口車'}}]},
+  {k:'mine', icon:'🏔️', name:'峰', ev:[
+    {w:8, tier:'great', L:['峰に着くと、雲の海が、夕日で金色に光っていた。','ばさり、と羽音がして、颯がとなりに降りてきた。','颯：……ここは、わしの好きな場所よ。','二人で、しばらく、だまって雲を見ていた。'], g:{kokoro:5,kizuki:4}, ki:15},
+    {w:24, tier:'good', L:['峰まで、一気に登りきった。','息が切れた。足が、がくがくする。','（でも、最初の日より、ずっと楽に登れた。）'], g:{konki:5,kokoro:2}, ki:-15},
+    {w:18, tier:'good', q:1, L:['峰の岩に座って、言の葉帳を読み返した。','……ふと、一つの言葉で、手が止まった。'], g:{chishiki:5}, ng:{chishiki:1}, ki:-5},
+    {w:16, tier:'bad', L:['登るうちに、深い霧が出てきた。','一歩先も、見えない。','やっとのことで洞窟へもどったときには、もう真っ暗だった。'], g:{konki:2}, ki:-25},
+    {w:14, tier:'bad', L:['強い風が吹いて、言の葉帳が飛ばされそうになった。','あわてて追いかけて――転んだ。','ひざをすりむいたが、言の葉帳は、ぶじだった。'], g:{kiten:2,kokoro:-1}, ki:-15},
+    {w:20, tier:'mini', L:['峰の上に、颯が腕を組んで立っていた。','颯：よう来た。ちょうどよい。','颯：ここで、薪割りの修行じゃ。言の葉を答へるたびに、一本割れ。'], mg:{type:'quiz', n:5, main:'chishiki', sub:'konki', title:'峰の薪割り'}}]}];
+const HB_REST=[
+  {w:15, tier:'great', L:['たき火のそばで、うとうとした。','……目をさますと、黒い羽の衣が、肩にかけてあった。','（……師匠？）','颯は、背中を向けて、知らん顔をしていた。'], g:{kokoro:3}, ki:60},
+  {w:65, tier:'good', L:['たき火のそばで、ゆっくり休んだ。','ぱちぱちという火の音が、心地よい。'], g:{konki:1}, ki:45},
+  {w:20, tier:'bad', L:['横になると、すぐに眠ってしまった。','……夢の中で、白い骨が、からからと笑っていた。','（……っ！）','とび起きた。胸が、どきどきしている。'], g:{kokoro:-1}, ki:20}];
+const HB_TALK_EXTRA={
+  great:{L:['颯：……ついでじゃ。一つ、言の葉を教へてやろう。'], q:1, g:{kokoro:3,chishiki:4,kizuki:2}, ng:{kokoro:3,kizuki:1}, ki:10},
+  good:{g:{kokoro:3,kizuki:2}, ki:10},
+  bad:{L:['颯：……うるさい。話しておるひまがあらば、修行でもしておれ。','（……今日は、機嫌が悪いみたいだ。）'], g:{kokoro:1}, ki:-5},
+  mini:{L:['颯：口で言うても、わからぬようじゃな。','颯：ならば、問答じゃ。わしの問ひに、答へてみよ。'], mg:{type:'quiz', n:5, main:'chishiki', sub:'kokoro', title:'颯との問答'}}};
+const HB_TIER={great:{n:'★ 大成功！',c:'tG'}, good:{n:'○ 成功',c:'tO'}, meh:{n:'△ まずまず',c:'tM'}, bad:{n:'× いまいち……',c:'tB'}};
 /* 颯と話す（日ごとに、二人の間柄が少しずつ変わる） */
 const HB_TALK={
   3:[['ソラ','……あの、師匠。'],['颯','何じゃ。'],['ソラ','……なんでも、ないです。'],['','（こわくて、それ以上は聞けなかった。）'],['颯','……腹がへったら、言へ。']],
@@ -2348,116 +2391,159 @@ function hbStoryAns(type){ if(!G||G.free||G.succ||!G.it||G.it.k!=='game'||!(DAY_
 function hbAskAns(it,ok){ if(!ok||!DAY_AT[steps[pos]]) return; if(it.k==='yomu') hbGain({kokoro:1}); else hbGain(it.by==='颯'?{chishiki:1}:{kizuki:1}); }
 
 /* ---------- 夕刻の自由時間 ---------- */
-let HB_FREE=0, HB_TRAIN_DONE=false;
+let HB_FREE=0, HB_PEND=null;
 function hbScreen(n, sayImg, sayHtml, body){
   const H=hbSV(), up=HB_UP; HB_UP={};
   $('succ').innerHTML='<div class="sTop"><div class="sRow1"><span class="sDay">'+HB_KAN[n]+'日目　夕刻</span><span class="sName">'+hbMoonText(n)+'</span><span class="sKi">気力 <i><b style="width:'+H.ki+'%"></b></i> '+H.ki+'</span></div><div class="sStats">'+hbCells(H.st,up)+'</div></div>'+
     '<div class="sMid"><div class="sSay">'+(sayImg?'<img src="'+spr(sayImg)+'">':'')+'<div class="bb">'+sayHtml+'</div></div>'+body+'</div>';
   $('succ').classList.add('show'); $('succ').scrollTop=0;
 }
+function hbPick(list){ const H=hbSV(); const tired=H.ki<30;
+  const w=list.map(e=>e.w*(tired&&e.tier==='bad'?2:1)); let r=Math.random()*w.reduce((a,b)=>a+b,0);
+  for(let i=0;i<list.length;i++){ r-=w[i]; if(r<0) return list[i]; } return list[list.length-1]; }
 function hbFreeOpen(n, msg){
   HB_FREE=n; const H=hbSV(), first=!Object.keys(H.done).length;
   const lead = msg || (first ? '（夕刻。颯は「夕餉までは、好きに過ごせ」と言った。）<br>（何をしよう。……一日に、できるのは一つだけだ。）' : ['（夕刻。夕餉まで、まだ時間がある。）','（日がかたむいてきた。何をしようか。）','（夕焼けが、山を赤く染めている。）'][n%3]);
-  const fx=hbKiFactor(H.ki);
-  hbScreen(n, null, lead+(fx<1?'<br><b style="color:#a01a1a">（つかれている……。今、修行をしても、身につき方が'+(fx===.8?'少し':'半分に')+'落ちそうだ。）</b>':''),
+  hbScreen(n, null, lead+(H.ki<30?'<br><b style="color:#a01a1a">（体が重い……。今日は、何をしても、うまくいかない気がする。）</b>':''),
     '<div class="sTrain cmd">'+
-      '<button data-c="train">🥋 修行する<small>好きな修行を一つ。ステータスが大きく上がる</small></button>'+
-      '<button data-c="out">🚶 出かける<small>村・沢・祠・峰。何かが起こるかも</small></button>'+
-      '<button data-c="talk"'+(HB_TALK[n]?'':' disabled')+'>💬 颯と話す<small>心構え・気づき力が上がる。気力＋10</small></button>'+
-      '<button data-c="rest" class="rest">🍵 休む<small>気力＋45</small></button></div>'+
-    '<div class="note" style="max-width:560px">画面の上のステータスは、物語の修行や問いかけに答えても上がる。十二日目（満月の日）まで進むと、ことのはの仲間にできる。</div>');
+      '<button data-c="train">🥋 修行する<small>颯に、修行をつけてもらう</small></button>'+
+      '<button data-c="out">🚶 出かける<small>山の中を、歩いてみる</small></button>'+
+      '<button data-c="talk"'+(HB_TALK[n]?'':' disabled')+'>💬 颯と話す<small>たき火のそばの、颯のところへ</small></button>'+
+      '<button data-c="rest" class="rest">🍵 休む<small>たき火のそばで、ひと休み</small></button></div>');
   const S=$('succ');
   S.querySelector('[data-c="train"]').onclick=()=>hbTrainMenu(n);
   S.querySelector('[data-c="out"]').onclick=()=>hbOutMenu(n);
   S.querySelector('[data-c="talk"]').onclick=()=>hbTalk(n);
-  S.querySelector('[data-c="rest"]').onclick=()=>{ const H=hbSV(); const b=H.ki; H.ki=Math.min(100,H.ki+45); const real=hbGain({konki:1});
-    hbResult(n,'ub06_pose1','（たき火のそばで、うとうとした。）<br>気力 <b>＋'+(H.ki-b)+'</b>　'+hbGainText(real)); };
+  S.querySelector('[data-c="rest"]').onclick=()=>hbRunEvent(n, hbPick(HB_REST), '🍵 休む');
 }
-function hbResult(n, img, html){
-  hbScreen(n, img, html, '<button class="sBtn" id="hbGo">夜へ ▶</button>');
+/* 話を一行ずつ流す（タップで次へ） */
+function hbScene(n, head, lines, img, done){
+  let k=0;
+  const fmtL=t=>{ const m=/^([^：（「]{1,6})：(.*)$/.exec(t); if(m) return '<b>'+esc(m[1]==='ソラ'?heroName():m[1])+'</b>：'+esc(m[2]); if(t.startsWith('＞')) return '<span class="hbOld">'+esc(t.slice(1))+'</span>'; return esc(t); };
+  const show=()=>{
+    hbScreen(n, /^颯：/.test(lines[k])||lines.slice(0,k+1).some(x=>/^颯：/.test(x))?(img||'ub06_pose1'):null,
+      '<div class="hbHead">'+esc(head)+'</div>'+lines.slice(0,k+1).map((t,i)=>'<div class="hbLn'+(i===k?' nw':'')+'">'+fmtL(t)+'</div>').join(''),
+      '<button class="sBtn" id="hbNx">'+(k<lines.length-1?'▼ つぎへ':'▶ どうなった？')+'</button>');
+    $('hbNx').onclick=()=>{ if(k<lines.length-1){ k++; show(); } else done(); };
+  };
+  if(!lines.length) return done(); show();
+}
+/* 結果をかけて、まとめを出す */
+function hbApply(ev, ok){
+  const H=hbSV(), rows=[];
+  const g=(ok===false&&ev.ng)?ev.ng:ev.g||{};
+  if(ev.ki){ const b=H.ki; H.ki=Math.max(0,Math.min(100,H.ki+ev.ki)); if(H.ki!==b) rows.push(['気力',H.ki-b]); }
+  const before=Object.assign({},H.st);
+  HB_KEYS.forEach(k=>{ if(g[k]) H.st[k]=Math.max(0,Math.min(HB_MAX,H.st[k]+g[k])); if(H.st[k]!==before[k]){ rows.push([HB_NAME[k],H.st[k]-before[k]]); HB_UP[k]=H.st[k]-before[k]; } });
+  if(ev.boost){ H.boost=ev.boost; const t=HB_TRAIN.find(x=>x.k===ev.boost); rows.push(['🔥 次の「'+(t?t.name:'')+'」は1.5倍',null]); }
+  persist(); return rows;
+}
+function hbOutcome(n, tier, head, rows, note){
+  const T=HB_TIER[tier]||HB_TIER.good;
+  const list=rows.length?rows.map(([nm,v])=>v==null?'<div class="hbRes sp">'+esc(nm)+'</div>':'<div class="hbRes '+(v>0?'up':'dn')+'"><span>'+esc(nm)+'</span><b>'+(v>0?'↑ ＋'+v:'↓ −'+(-v))+'</b></div>').join(''):'<div class="hbRes sp">（何も変わらなかった）</div>';
+  hbScreen(n, tier==='great'?'ub06_pose2':tier==='bad'?'ub06_defense':null, '<div class="hbHead">'+esc(head)+'</div><div class="hbTier '+T.c+'">'+T.n+'</div>'+(note?'<div class="hbLn">'+note+'</div>':'')+'<div class="hbResL">'+list+'</div>',
+    '<button class="sBtn" id="hbGo">夜へ ▶</button>');
   $('hbGo').onclick=()=>hbFreeDone(n);
+}
+function hbRunEvent(n, ev, head){
+  hbScene(n, head, ev.L||[], null, ()=>{
+    if(ev.mg) return hbMini(n, ev, head);
+    if(ev.q) return hbAskWord(n, head, ok=>hbOutcome(n, ok?ev.tier:'bad', head, hbApply(ev, ok), ok?'（○ 思い出せた！）':'（× 思い出せなかった……）'));
+    hbOutcome(n, ev.tier, head, hbApply(ev));
+  });
 }
 function hbFreeDone(n){
   const H=hbSV(); H.done[n]=1; persist();
   $('succ').classList.remove('show'); $('succ').innerHTML=''; HB_FREE=0;
   if(pos<steps.length-1) pos++; render(true);
 }
-function hbTrainLv(k){ return Math.min(5,1+(hbSV().uses[k]||0)); }
-function hbTrainMenu(n){
-  const H=hbSV();
-  hbScreen(n,'ub06_pose1','颯：修行か。……どれにする。',
-    '<div class="sTrain">'+HB_TRAIN.map(t=>{ const lv=hbTrainLv(t.k); return '<button data-t="'+t.k+'"'+(H.ki<t.cost?' disabled':'')+'><span class="lvd">'+'★'.repeat(lv)+'☆'.repeat(5-lv)+'</span>'+t.icon+' '+t.name+(H.boost===t.k?' 🔥':'')+
-      '<small>'+HB_NAME[t.main]+'↑↑　'+HB_NAME[t.sub]+'↑　気力−'+t.cost+'</small><small style="opacity:.75">'+t.desc+'</small></button>'; }).join('')+'</div>'+
-    '<div class="note" style="max-width:560px">★は練度。同じ修行を重ねるほど、よく伸びる。🔥がついた修行は、上がり方が1.5倍。</div>'+
-    '<button class="sBtn sub" id="hbBack">◀ もどる</button>');
-  $('succ').querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>hbTrain(n, HB_TRAIN.find(t=>t.k===b.dataset.t)));
-  $('hbBack').onclick=()=>hbFreeOpen(n);
-}
-function hbTrain(n,t){
-  const it={k:'game', title:'夕刻の修行「'+t.name+'」', desc:t.desc+'。正解した数だけ「'+HB_NAME[t.main]+'」と「'+HB_NAME[t.sub]+'」が上がる。', g:{type:t.type, n:t.n, lv:t.lv||0, sora:!!t.sora}};
-  $('succ').classList.remove('show');
-  HB_TRAIN_DONE=false;
-  startGame(it, steps[pos], true);
-  G.succ={t, ok:0, ng:0, n};
-  $('gSkip').style.display='none';
-}
-function succTrainResult(){
-  const g=G.succ, t=g.t, H=hbSV();
-  if(G.timer) clearInterval(G.timer); if(G.raf) cancelAnimationFrame(G.raf);
-  /* 正解の数から、まちがい2つにつき1を引く。ただし正解の半分は必ず残す（まちがえても、励んだ分は身につく） */
-  const net=Math.min(8,Math.max(Math.ceil(g.ok/2),g.ok-Math.floor(g.ng/2)));
-  const lv=hbTrainLv(t.k), mult=(1+.15*(lv-1))*hbKiFactor(H.ki)*(H.boost===t.k?1.5:1);
-  H.ki=Math.max(0,H.ki-t.cost); H.uses[t.k]=(H.uses[t.k]||0)+1; if(H.boost===t.k) H.boost=null;
-  const real=hbGain({[t.main]:Math.round(net*3*mult), [t.sub]:Math.round(net*mult)});
-  const lvAfter=hbTrainLv(t.k); HB_TRAIN_DONE=true; g.real=real; persist();
-  $('gBody').innerHTML='<div class="gIntro"><img src="'+spr(net>=4?'ub06_pose2':net>=2?'ub06_pose1':'ub06_attack')+'" style="width:120px">'+
-    '<p style="font-size:20px;color:#ffe9b0">'+(net>=5?'見事じゃ！':net>=3?'よう励んだ。':net>=1?'まずまずよ。':'……明日は、気張れ。')+'</p>'+
-    '<p>正解 '+g.ok+'　まちがい '+g.ng+'</p>'+
-    '<div class="sGain">'+(hbGainText(real).replace(/　/g,'<br>')||'（ステータスは、もう上がりきっている）')+'<br><span style="font-size:14px;opacity:.85">気力 −'+t.cost+(lvAfter>lv?'　／　「'+t.name+'」の練度が上がった！（★'+lvAfter+'）':'')+'</span></div>'+
-    (G.lvUp?'<p class="lvSum">📈 ジャンル「'+MG_CAT_NAME[mgCat()]+'」　レベル <b>＋'+G.lvUp+'</b></p>':'')+
-    '<button class="gBtn" id="gNext">つぎへ</button></div>';
-  $('gNext').onclick=()=>endGame(false);
-}
-function succAfterTrain(){
-  const n=HB_FREE; if(!n){ render(false); return; }
-  if(!HB_TRAIN_DONE){ hbFreeOpen(n,'（修行は、やめておこう。）'); return; }
-  HB_TRAIN_DONE=false; hbResult(n,'ub06_pose1','（夕刻の修行を終えた。体が、心地よく重い。）');
-}
-function hbOutMenu(n){
-  const H=hbSV();
-  hbScreen(n,null,'（どこへ行こう。……暗くなる前に、もどらないと。）',
-    '<div class="sTrain">'+HB_PLACE.map(p=>'<button data-p="'+p.k+'"'+(H.ki<p.cost?' disabled':'')+'>'+p.icon+' '+p.name+'<small>気力−'+p.cost+'</small></button>').join('')+'</div>'+
-    '<button class="sBtn sub" id="hbBack">◀ もどる</button>');
-  $('succ').querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>hbOut(n, HB_PLACE.find(p=>p.k===b.dataset.p)));
-  $('hbBack').onclick=()=>hbFreeOpen(n);
-}
 function hbQuizWord(){
   const pool=learnedUpTo(steps[pos]).filter(h=>ITEMS.some(x=>x.h===h));
   const lv1=Object.keys(DICT).filter(h=>DICT[h].lv===1&&ITEMS.some(x=>x.h===h));
   const h=pick(pool.length>=4?pool:lv1); return {h, x:pickVariant(h)||ITEMS.find(y=>y.h===h)};
 }
-function hbOut(n,p){
-  const H=hbSV(); H.ki=Math.max(0,H.ki-p.cost);
-  const evs=p.ev.map((e,i)=>p.k+i); let cand=evs.filter(id=>!H.ev.includes(id)); if(!cand.length){ H.ev=H.ev.filter(id=>!evs.includes(id)); cand=evs; }
-  const id=pick(cand), e=p.ev[+id.slice(p.k.length)]; H.ev.push(id); persist();
-  const watch = Math.random()<.25 ? pick(HB_TRAIN) : null;
-  const finish=(g, extra)=>{ let txt=''; if(e.ki){ H.ki=Math.min(100,H.ki+e.ki); txt+='気力 <b>＋'+e.ki+'</b>　'; } const real=hbGain(g); txt+=hbGainText(real);
-    if(watch){ H.boost=watch.k; persist(); txt+='<br><br>（帰り道。木の上から、颯がこちらを見ていた。）<br>颯：……明日は「'+esc(watch.name)+'」を見てやろう。<br><b>次の「'+esc(watch.name)+'」は、上がり方が1.5倍！</b>🔥'; }
-    hbResult(n, watch?'ub06_pose2':null, p.icon+' '+e.t+(extra||'')+'<br><br>'+txt); };
-  if(!e.q) return finish(e.g);
+function hbAskWord(n, head, cb){
   const {h,x}=hbQuizWord(); const order=shuffle([0,1,2,3]);
-  hbScreen(n,null,p.icon+' '+e.t+'<br><br>「'+esc(x.q.replace(/《(.+?)》/,'「$1」'))+'」……この「<b>'+esc(h)+'</b>」とは、どういう意味だっけ。',
-    '<div class="choices" style="max-width:560px;width:100%">'+order.map(i=>'<button data-i="'+i+'">'+esc(x.c[i])+'</button>').join('')+'</div>');
+  hbScreen(n,null,'<div class="hbHead">'+esc(head)+'</div>「'+esc(x.q.replace(/《(.+?)》/,'「$1」'))+'」<br>……この「<b>'+esc(h)+'</b>」とは、どういう意味だっけ。',
+    '<div class="choices" style="max-width:560px;width:100%">'+order.map(i=>'<button data-i="'+i+'">'+esc(x.c[i])+'</button>').join('')+'</div><div id="hbAk"></div>');
   $('succ').querySelectorAll('.choices button').forEach(b=>b.onclick=()=>{
-    const ok=+b.dataset.i===x.a;
-    finish(ok?e.g:e.ng, '<br><br>'+(ok?'<span style="color:#1a7a2a">○ そうだ、「'+esc(h)+'」は「'+esc(x.c[x.a])+'」。……わかった！</span>':'<span style="color:#a01a1a">× 「'+esc(h)+'」は「'+esc(x.c[x.a])+'」だった。……覚えておこう。</span>'));
+    const ok=+b.dataset.i===x.a; $('succ').querySelectorAll('.choices button').forEach(bb=>{ bb.disabled=true; if(+bb.dataset.i===x.a) bb.classList.add('right'); }); if(!ok) b.classList.add('wrong');
+    $('hbAk').innerHTML='<p style="font-size:15px">'+(ok?'○ 「'+esc(h)+'」は「'+esc(x.c[x.a])+'」。':'× 「'+esc(h)+'」は「'+esc(x.c[x.a])+'」だった。')+'</p><button class="sBtn" id="hbAkGo">▶ どうなった？</button>';
+    $('hbAkGo').onclick=()=>cb(ok);
   });
+}
+/* ミニゲーム（出来事から始まるもの・修行） */
+function hbMini(n, ev, head, train){
+  const m=ev.mg;
+  const it={k:'game', title:m.title, desc:train?train.desc:'正解するほど、よい結果になる。', g:{type:m.type, n:m.n, lv:m.lv||0, sora:!!m.sora}};
+  $('succ').classList.remove('show');
+  startGame(it, steps[pos], true);
+  G.succ={ev, head, n, train, ok:0, ng:0};
+  $('gSkip').style.display='none';
+}
+function succTrainResult(){
+  const g=G.succ;
+  if(G.timer) clearInterval(G.timer); if(G.raf) cancelAnimationFrame(G.raf);
+  g.done=true;
+  $('gBody').innerHTML='<div class="gIntro"><p style="font-size:22px;color:#ffe9b0">おわり！</p><p>正解 '+g.ok+'　まちがい '+g.ng+'</p>'+
+    (G.lvUp?'<p class="lvSum">📈 ジャンル「'+MG_CAT_NAME[mgCat()]+'」　レベル <b>＋'+G.lvUp+'</b></p>':'')+'<button class="gBtn" id="gNext">▶ どうなった？</button></div>';
+  $('gNext').onclick=()=>endGame(false);
+}
+function succAfterTrain(){
+  const n=HB_FREE; const g=HB_PEND; HB_PEND=null; if(!n){ render(false); return; }
+  if(!g||!g.done){ hbFreeOpen(n,'（……やめておこう。）'); return; }
+  const H=hbSV(), m=g.ev.mg, t=g.train;
+  /* 正解の数から、まちがい2つにつき1を引く。ただし正解の半分は必ず残す */
+  const net=Math.min(8,Math.max(Math.ceil(g.ok/2),g.ok-Math.floor(g.ng/2)));
+  const tier=net>=5?'great':net>=3?'good':net>=1?'meh':'bad';
+  let mult=1, rows, note='';
+  if(t){ const lv=hbTrainLv(t.k); mult=(1+.15*(lv-1))*hbKiFactor(H.ki)*(H.boost===t.k?1.5:1)*(g.ev.mult||1); if(H.boost===t.k) H.boost=null; H.uses[t.k]=(H.uses[t.k]||0)+1;
+    rows=hbApply({g:{[m.main]:Math.round(net*3*mult),[m.sub]:Math.round(net*mult)}, ki:-t.cost});
+    if(hbTrainLv(t.k)>lv) rows.push(['「'+t.name+'」の練度が上がった！（★'+hbTrainLv(t.k)+'）',null]);
+    /* ときどき起こる、おまけ */
+    const r=Math.random();
+    if(net>=4&&r<.15){ rows=rows.concat(hbApply({g:{kokoro:3}})); note='颯：……ふん。今日のそなたは、悪うない。'; }
+    else if(net<=1&&r<.35){ rows=rows.concat(hbApply({g:{kokoro:-2}})); note='颯：たわけ！　やる気がないなら、やめてしまへ！'; }
+  } else {
+    rows=hbApply({g:{[m.main]:net*2,[m.sub]:net-(net>=2?1:0)}, ki:-10});
+    if(net===0) rows=rows.concat(hbApply({g:{kokoro:-1}}));
+  }
+  g.ok+g.ng&&(note=(note?note+'<br>':'')+'（正解 '+g.ok+'　まちがい '+g.ng+'）');
+  hbOutcome(n, tier, g.head, rows, note);
+}
+/* 修行：名前と練度だけを見せる。始める前に、その日の調子がランダムに決まる */
+function hbTrainLv(k){ return Math.min(5,1+(hbSV().uses[k]||0)); }
+function hbTrainMenu(n){
+  const H=hbSV();
+  hbScreen(n,'ub06_pose1','颯：修行か。……どれにする。',
+    '<div class="sTrain">'+HB_TRAIN.map(t=>{ const lv=hbTrainLv(t.k); return '<button data-t="'+t.k+'"'+(H.ki<t.cost?' disabled':'')+'><span class="lvd">'+'★'.repeat(lv)+'☆'.repeat(5-lv)+'</span>'+t.icon+' '+t.name+(H.boost===t.k?' 🔥':'')+'</button>'; }).join('')+'</div>'+
+    (Object.values(HB_TRAIN).some(t=>H.ki<t.cost)?'<div class="note">（つかれていて、できない修行がある）</div>':'')+
+    '<button class="sBtn sub" id="hbBack">◀ もどる</button>');
+  $('succ').querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>hbTrain(n, HB_TRAIN.find(t=>t.k===b.dataset.t)));
+  $('hbBack').onclick=()=>hbFreeOpen(n);
+}
+function hbTrain(n,t){
+  const r=Math.random();
+  const ev = r<.12 ? {mult:2, L:['颯：……今日は、わしが直々に見てやろう。','（師匠が、本気だ……！）']}
+           : r<.32 ? {mult:.6, L:['（昨日の疲れが、残っている……。体が重い。）']}
+           : {mult:1, L:[pick(['（よし。今日も、やるぞ。）','颯：始めよ。','（集中、集中……。）'])]};
+  ev.mg={type:t.type, n:t.n, lv:t.lv||0, sora:!!t.sora, main:t.main, sub:t.sub, title:'夕刻の修行「'+t.name+'」'};
+  const head=t.icon+' '+t.name;
+  hbScene(n, head, ev.L, null, ()=>hbMini(n, ev, head, t));
+}
+function hbOutMenu(n){
+  hbScreen(n,null,'（どこへ行こう。……暗くなる前に、もどらないと。）',
+    '<div class="sTrain">'+HB_PLACE.map(p=>'<button data-p="'+p.k+'">'+p.icon+' '+p.name+'</button>').join('')+'</div>'+
+    '<button class="sBtn sub" id="hbBack">◀ もどる</button>');
+  $('succ').querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{ const p=HB_PLACE.find(x=>x.k===b.dataset.p); hbRunEvent(n, hbPick(p.ev), p.icon+' '+p.name); });
+  $('hbBack').onclick=()=>hbFreeOpen(n);
 }
 function hbTalk(n){
   const L=HB_TALK[n]; if(!L) return;
-  const H=hbSV(); const b=H.ki; H.ki=Math.min(100,H.ki+10); const real=hbGain({kokoro:3,kizuki:2});
-  const html=L.map(([w,t])=>w?'<b>'+esc(w==='ソラ'?heroName():w)+'</b>：'+esc(t):esc(t)).join('<br>');
-  hbResult(n,'ub06_pose1',html+'<br><br>気力 <b>＋'+(H.ki-b)+'</b>　'+hbGainText(real));
+  const tier=hbPick([{w:12,tier:'great'},{w:50,tier:'good'},{w:20,tier:'bad'},{w:18,tier:'mini'}]).tier;
+  const X=HB_TALK_EXTRA[tier];
+  const lines=(tier==='bad'?[]:L.map(([w,t])=>w?w+'：'+t:t)).concat(X.L||[]);
+  hbRunEvent(n, Object.assign({tier:tier==='mini'?'good':tier}, X, {L:lines}), '💬 颯と話す');
 }
 /* ---------- ステータスを見る・ことのはの仲間にする ---------- */
 function hbReached(){ return (DAY_AT[steps[Math.min(SV.maxPos||0,steps.length-1)]]||0)>=HB_DAYS; }
@@ -2467,11 +2553,11 @@ function hbRegister(){
   try{ localStorage.setItem(HB_DESHI_LSKEY, JSON.stringify(info)); }catch(e){}
   H.reg={st:Object.assign({},H.st), ts:info.ts}; persist();
 }
-function hbStatusHtml(){
+function hbStatusHtml(compact){
   const H=hbSV(), r=hbTotalRank(H.st), ok=hbReached();
   const how={chishiki:'薪割り・問いかけ・村や峰の出来事',kizuki:'化け札あらため・口車見破り・颯と話す',kiten:'沢わたり・言の葉あわせ',konki:'薪割り・沢わたり・沢や峰へ出かける',kokoro:'文読み・一文読み・祠・颯と話す'};
   return '<div class="hbStat"><div class="hbStT">'+esc(heroName())+'のステータス　総合 <span class="rk rk'+r+'">'+r+'</span></div>'+
-    HB_KEYS.map(k=>{ const v=H.st[k], rk=hbRank(v); return '<div class="hbRow"><span class="nm">'+HB_NAME[k]+'</span><span class="rk rk'+rk+'">'+rk+'</span><i><b style="width:'+v+'%"></b></i><em>'+v+'</em><small>→ ことのはの'+HB_KOTONOHA_NAME[HB_TO_KOTONOHA[k]]+'　／　'+how[k]+'</small></div>'; }).join('')+
+    (compact?'<div class="sStats" style="margin:4px 0">'+hbCells(H.st)+'</div>':'')+(compact?[]:HB_KEYS).map(k=>{ const v=H.st[k], rk=hbRank(v); return '<div class="hbRow"><span class="nm">'+HB_NAME[k]+'</span><span class="rk rk'+rk+'">'+rk+'</span><i><b style="width:'+v+'%"></b></i><em>'+v+'</em><small>→ ことのはの'+HB_KOTONOHA_NAME[HB_TO_KOTONOHA[k]]+'　／　'+how[k]+'</small></div>'; }).join('')+
     '<p class="hbStP">ことのはの仲間にすると：<b>'+esc(hbPctText(H.st))+'</b><br><small>（20ごとに＋1％、1つ5％まで）</small></p>'+
     (ok?'<button class="gBtn" id="hbReg">'+(H.reg?'今のステータスで、仲間を更新する':'ことのはの仲間にする')+'</button>'+(H.reg?'<p style="font-size:13px;opacity:.8">（いま仲間になっているのは、'+new Date(H.reg.ts).toLocaleDateString('ja-JP')+'のステータス）</p>':'')
        :'<p style="font-size:14px;opacity:.85">十二日目（満月の日）まで物語を進めると、知識ドリルDXの「ことのは」の仲間にできる。</p>')+'</div>';
@@ -2485,7 +2571,7 @@ function hbStatusOpen(){
 $('gSkip').onclick=()=>endGame(true);
 function endGame(skipped){
   if(G&&G.timer) clearInterval(G.timer); if(G&&G.raf) cancelAnimationFrame(G.raf);
-  const free=G&&G.free, succ=G&&G.succ;
+  const free=G&&G.free, succ=G&&G.succ; if(succ) HB_PEND=succ;
   gameActive=false; G=null; document.body.classList.remove('gaming'); $('game').classList.remove('show'); $('gBody').innerHTML='';
   if(succ){ succAfterTrain(); return; }
   if(free){ openMenu('games'); return; }
