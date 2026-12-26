@@ -585,6 +585,7 @@ body.hibi:not(.gaming):not(.titling) #letter{top:calc(var(--hbH,56px) + 48px);he
 .hbC .rk{font-size:22px;font-weight:900;font-family:Impact,"Arial Black",sans-serif;line-height:1;text-shadow:0 2px 0 rgba(0,0,0,.6)}
 .hbC em{font-style:normal;font-size:12px}
 .hbC.up{animation:sUp 1s ease-out}
+.hbC .pl.mi{color:#9ab8ff}
 .hbC .pl{position:absolute;right:2px;top:-4px;font-style:normal;font-weight:bold;color:#ffe36b;font-size:14px;text-shadow:0 1px 2px #000;animation:hbPl 1.6s ease-out forwards}
 @keyframes hbPl{0%{opacity:0;transform:translateY(6px)}20%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0;transform:translateY(-8px)}}
 @media (max-width:640px){ #hbBar{flex-direction:column;gap:3px;padding:3px 5px 4px} .hbL{flex-direction:row;align-items:center;gap:8px;min-width:0} .hbDay{font-size:14px} .hbC{flex-direction:column;gap:0;line-height:1.1} .hbC .rk{font-size:18px} .hbC small{font-size:10px} }
@@ -600,6 +601,13 @@ body.hibi:not(.gaming):not(.titling) #letter{top:calc(var(--hbH,56px) + 48px);he
 .sTrain small.cst{display:flex;gap:8px;margin-top:4px;flex-wrap:wrap}
 .kiT{background:#1d3b6e;color:#fff;border-radius:4px;padding:0 6px;font-weight:bold}.kiT.up{background:#2a6a3a}
 .fu{background:#3a3a4a;color:#cfe0ff;border-radius:4px;padding:0 6px}.fu.hi{background:#8a1a2a;color:#fff;font-weight:bold}
+.hintRow{cursor:default}.hintRow button{margin:2px 4px;padding:3px 10px;border-radius:12px;border:1px solid #888;background:#2a2a2a;color:#aaa;cursor:pointer}.hintRow button.on{background:#c9a46a;color:#1b1712;border-color:#c9a46a;font-weight:bold}.hintRow small{display:block;font-size:11px;opacity:.75;margin-top:2px}
+#askBox .hintBtn{flex:1 1 100%;background:rgba(240,192,64,.12);border:1px dashed #f0c040;color:#ffe9a0;font-size:14px}
+#askBox .hintBtn small{display:block;font-size:11px;opacity:.8}
+#askBox button.gone{visibility:hidden}
+.hintChk{display:block;margin:6px auto 10px;font-size:15px;color:#ffe9a0;cursor:pointer}
+.hintChk small{display:block;font-size:12px;opacity:.8}
+.gipWarn{color:#ff9a9a!important;font-size:14px!important}
 .hbHead{font-size:13px;color:#7a5a2a;font-family:sans-serif;font-weight:bold;margin-bottom:4px}
 .hbLn{opacity:.75}.hbLn.nw{opacity:1;animation:hbIn .35s}
 @keyframes hbIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
@@ -1130,7 +1138,6 @@ body.gaming .topbtn{display:none}
   <img id="titleImg" alt="">
   <div class="tt">常世山の天狗</div>
   <div class="st">とこよやまのてんぐ</div>
-  <button type="button" id="tNew">はじめから</button>
   <button type="button" id="tCont">つづきから</button>
   <button type="button" id="tLoad">セーブから読みこむ</button>
   <button type="button" id="tGames">⛰️ 天狗の修行</button>
@@ -1654,8 +1661,16 @@ function askHint(it, wrongCount){
   }
   return '<span class="tip l">'+esc(lead)+'</span><span class="tip h">'+esc(hint)+'</span>';
 }
+function hintButton(it, box, wrongs, text, pre){
+  if(!hintOn() || it._hint) return;
+  box.insertAdjacentHTML('beforeend','<button type="button" class="hintBtn">💡 ヒントを見る<small>（この問いでは、ステータスが上がらなくなる）</small></button>');
+  const hb=box.querySelector('.hintBtn');
+  hb.onclick=e=>{ e.stopPropagation(); if(!askPending) return; it._hint=true; hb.remove();
+    const w=wrongs().filter(b=>!b.disabled); if(w.length>1){ const b=pick(w); b.disabled=true; b.classList.add('gone'); }
+    if(finishTyping) finishTyping(); finishTyping=typeText(fmt(it.q)+(pre?pre():'')+'<span class="tip h">💡 '+esc(text())+'</span>'); };
+}
 function renderAsk(it,i){
-  $('chips').innerHTML='';
+  $('chips').innerHTML=''; it._hint=false;
   const name=$('name'), text=$('text'); askPending=true;
   name.textContent=it.by; name.className=nameClass(it.by); name.style.display='block';
   $('askTag').className='show'; $('askTag').textContent='― 答えてみよう ―';
@@ -1663,7 +1678,8 @@ function renderAsk(it,i){
   const box=$('askBox'); const opts=askChoices(it.h);
   box.innerHTML=opts.map(o=>'<button type="button">'+esc(o)+'</button>').join(''); box.className='show';
   numberize(box.querySelectorAll('button'));
-  box.querySelectorAll('button').forEach((b,k)=>{ setTimeout(()=>fitText(b,17,11),0);
+  hintButton(it, box, ()=>[...box.querySelectorAll('button:not(.hintBtn)')].filter((b,k)=>opts[k]!==DICT[it.h].m), ()=>(typeof ORIGIN!=='undefined'&&ORIGIN[it.h]) || nowNote(it.h) || (typeof BUNPO_TIP!=='undefined'&&BUNPO_TIP[it.h]) || '「'+it.h+'」は、'+LVNAME[DICT[it.h].lv]+'で習う言葉。文の流れから考えてみよう。');
+  box.querySelectorAll('button:not(.hintBtn)').forEach((b,k)=>{ setTimeout(()=>fitText(b,17,11),0);
     b.onclick=e=>{ e.stopPropagation(); if(!askPending||b.disabled) return;
       if(opts[k]===DICT[it.h].m){ answerAsk(it,i,!it._miss,b,opts); return; }
       it._miss=(it._miss||0)+1; b.disabled=true; b.classList.add('wrong'); askRetry(); updBack();
@@ -1677,14 +1693,15 @@ function renderYomu(it,i){
   const name=$('name'); askPending=true;
   name.textContent=it.by; name.className=nameClass(it.by); name.style.display='block';
   $('askTag').className='show'; $('askTag').textContent='― 答えてみよう ―';
-  it._miss=0; const sPlain=esc(it.s), sLens=lens(it.s,i).html; let sHtml=sPlain;
+  it._miss=0; it._hint=false; const sPlain=esc(it.s), sLens=lens(it.s,i).html; let sHtml=sPlain;
   finishTyping=typeText(fmt(it.q)+'<span class="tip y">'+sHtml+'</span>');
   const real=it.c[0]; let o,k,tries=0;
   do { o=shuffle(it.c); k=o.indexOf(real); } while(askChoices.last.length>=2 && askChoices.last.every(x=>x===k) && ++tries<20);
   askChoices.last=[...askChoices.last.slice(-1),k];
   const box=$('askBox'); box.innerHTML=o.map(t=>'<button type="button" style="flex-basis:100%">'+esc(t)+'</button>').join(''); box.className='show';
   numberize(box.querySelectorAll('button'));
-  box.querySelectorAll('button').forEach((b,n)=>{ setTimeout(()=>fitText(b,17,12),0); b.onclick=e=>{ e.stopPropagation(); if(!askPending||b.disabled) return;
+  hintButton(it, box, ()=>[...box.querySelectorAll('button:not(.hintBtn)')].filter((b,n)=>o[n]!==real), ()=>{ const L=lens(it.s,i).words; return L.length?L.slice(0,3).map(h=>'「'+h+'」＝'+DICT[h].m).join('　'):'知っている言葉を手がかりに、文の流れを考えてみよう。'; }, ()=>{ sHtml=sLens; return '<span class="tip y">'+sHtml+'</span>'; });
+  box.querySelectorAll('button:not(.hintBtn)').forEach((b,n)=>{ setTimeout(()=>fitText(b,17,12),0); b.onclick=e=>{ e.stopPropagation(); if(!askPending||b.disabled) return;
     if(o[n]!==real){ it._miss++; sHtml=sLens; b.disabled=true; b.classList.add('wrong'); askRetry(); updBack(); if(finishTyping) finishTyping(); finishTyping=typeText(fmt(it.q)+'<span class="tip y">'+sHtml+'</span>'+askHint(it,it._miss)); return; }
     askPending=false; updBack(); if(finishTyping) finishTyping(); const ok=!it._miss; SV.ans[i]=ok; affAns(ok); hbAskAns(it,ok); const first=markRead('s'+i);
     box.classList.add('answered'); box.querySelectorAll('button').forEach((bb,m)=>{ bb.disabled=true; if(o[m]===real) bb.classList.add('right'); });
@@ -1843,16 +1860,17 @@ function openMenu(view){
     P.innerHTML='<h2>メニュー</h2>'+
       '<button class="row" data-v="save">💾 セーブする</button>'+
       '<button class="row" data-v="load">📂 セーブから読みこむ</button>'+
-      (TRIAL?'<button class="row" data-v="chap">📖 章を選ぶ（試遊版）</button>':'')+
       '<button class="row" data-v="gifts">🎁 颯からの贈り物</button>'+
       '<button class="row" data-v="games">⛰️ 天狗の修行を選ぶ</button>'+
       '<button class="row" id="mDeshi" type="button">📊 ステータス（満月までの十二日）</button>'+
+      '<div class="row hintRow">💡 ヒントのボタン　'+[1,2,3].map(k=>'<button type="button" data-hk="'+k+'" class="'+(hintCfg()[k]?'on':'')+'">中'+k+(hintCfg()[k]?'：あり':'：なし')+'</button>').join('')+'<small>ヒントを使うと、その問いではステータスが上がらない</small></div>'+
       '<button class="row" id="heroChg" type="button">✏️ 主人公の名前を変える（いまは「'+esc(heroName())+'」）</button>'+
       '<button class="row" data-v="title">🏯 タイトルにもどる</button>'+
       '<h2 style="margin-top:14px">表示</h2><label><input type="checkbox" id="optYaku"'+(SV.opt.yaku?' checked':'')+'> 天狗のセリフにいつも訳をつける（2周目モード）</label>'+
       '<div class="note">読み進めた場所は自動で保存されます（タイトルの「つづきから」）。好きな場面を残したいときは「セーブする」で3つの枠に保存できます。</div>'+
       '<button class="close" type="button">閉じる</button>';
     P.querySelector('#mDeshi').onclick=()=>{ hbStatusOpen(); };
+    P.querySelectorAll('[data-hk]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); const c=hintCfg(); c[b.dataset.hk]=!c[b.dataset.hk]; persist(); openMenu('top'); });
     P.querySelector('#heroChg').onclick=()=>{ const wasT=$('title').classList.contains('show'); askHeroName(()=>{ if(wasT) showTitle(); else render(false); }, ()=>{ if(wasT) showTitle(); else openMenu('top'); $('menu').classList.add('show'); }); };
     P.querySelector('#optYaku').onchange=e=>{ SV.opt.yaku=e.target.checked; persist(); render(false); };
   } else if(view==='save'||view==='load'){
@@ -2208,18 +2226,17 @@ $('bookBtn').addEventListener('click',e=>{ e.stopPropagation(); if(!gameActive) 
 
 function showTitle(){
   $('titleImg').src=spr('ub06_pose1');
-  $('tCont').disabled=!SV.auto; $('tLoad').disabled=!SV.slots.some(s=>s);
+  $('tCont').disabled=false; $('tLoad').disabled=!SV.slots.some(s=>s);
   $('tCont').textContent=SV.auto?('つづきから（'+SV.auto.ch+'）'):'つづきから';
-  $('tNew').textContent='はじめから'; tNewSure=false;
   $('title').classList.add('show'); document.body.classList.add('titling');
 }
 function hideTitle(){ $('title').classList.remove('show'); document.body.classList.remove('titling'); }
 /* はじめから：愛情度・贈り物・問いかけの記録も最初にもどす（遊んだゲームの記録や言の葉帳の「読めた文」は残す） */
 let tNewSure=false;
-$('tNew').onclick=()=>{
+function _tNewOld(){ /* タイトルの「はじめから」は2026-12-27になくした（教員の指示）。記録がないときは「つづきから」で最初から始まる */
   if(SV.auto && !tNewSure){ tNewSure=true; $('tNew').textContent='本当に？（愛情度・贈り物も最初から）'; return; }
   askHeroName(()=>{ SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; SV.route=''; SV.hibi=null; persist(); pos=0; hideTitle(); render(false); }, showTitle); };
-$('tCont').onclick=()=>{ if(!SV.auto) return; restoreSnap(SV.auto); hideTitle(); render(false); };
+$('tCont').onclick=()=>{ if(!SV.auto){ askHeroName(()=>{ SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; SV.route=''; SV.hibi=null; persist(); pos=0; hideTitle(); render(false); }, showTitle); return; } restoreSnap(SV.auto); hideTitle(); render(false); };
 $('tLoad').onclick=()=>{ openMenu('load'); };
 $('tGames').onclick=()=>{ openMenu('games'); };
 $('hbBar').onclick=e=>{ e.stopPropagation(); hbStatusOpen(); };
@@ -2310,6 +2327,9 @@ function rangeText(it,i){
   return g+'の古語'+(it.g.lv?'':'（ここまでに習った言葉）');
 }
 function gHead(title,stat){ $('gTitle').innerHTML=(G&&G.it&&G.it.k==='game'?'<span class="gGr">'+gradeText(G.it,G.at)+'</span>':'')+esc(title); $('gStat').innerHTML=stat||''; }
+/* 物語の修行の途中で更新（読み込み直し）しても、まちがいのない状態からやり直せないように（2026-12-27〜、教員の指示）。
+   はじめたときに SV.gip を書き、終わったら消す。読み込んだときに残っていたら、その回は「失敗」として記録する */
+if(SV.gip){ const k=SV.gip.key; SV.fail[k]=(SV.fail[k]||0)+1; SV.gipNote=k; delete SV.gip; persist(); }
 function startGame(it, at, free){
   gameActive=true; G={it, type:it.g.type, at:(at!=null?at:steps[pos]), free:!!free}; document.body.classList.add('gaming');
   $('game').classList.add('show');
@@ -2320,7 +2340,10 @@ function startGame(it, at, free){
   B.innerHTML='<div class="gIntro"><img src="'+spr(it.g.type==='run'&&(!it.g.sora||it.g.tengu)?'ub06_attack':'ub06_pose1')+'" style="width:120px">'+
     (()=>{ const k=KIND[gameKind(it)]; return '<div class="gTags"><span class="gk '+gameKind(it)+'">'+k.icon+' '+k.name+'<small>'+k.sub+'</small></span><span class="gg">範囲：'+esc(rangeText(it,G.at))+'</span></div>'; })()+
     '<p>'+esc(it.desc)+'</p><button class="gBtn" id="gGo">はじめる</button></div>';
-  $('gGo').onclick=()=>({nikki:gNikki, quiz:gQuiz, bakefuda:gFuda, kuchi:gKuchi, match:gMatch, run:gRun, bunpo:gBunpo, yomu:gBunpo, toro:gToro}[it.g.type]||endGame)(it);
+  if(!free && SV.gipNote===it.title){ B.querySelector('.gIntro p').insertAdjacentHTML('afterend','<p class="gipWarn">⚠️ 前は、この修行の途中でやめたため「失敗」として記録された。答えたぶんのまちがいも、記録に残っている。</p>'); delete SV.gipNote; persist(); }
+  if(!free && hintOn()){ B.querySelector('#gGo').insertAdjacentHTML('beforebegin','<label class="hintChk"><input type="checkbox" id="gHint"> 💡 ヒントありで挑む<small>（やさしくなるが、ステータスが上がりにくい）</small></label>'); }
+  $('gGo').onclick=()=>{ if(!G.free){ SV.gip={key:it.title}; persist(); if($('gHint')&&$('gHint').checked){ G.hint=true; G.assist=Math.max(G.assist,1); } } };
+  $('gGo').addEventListener('click',()=>({nikki:gNikki, quiz:gQuiz, bakefuda:gFuda, kuchi:gKuchi, match:gMatch, run:gRun, bunpo:gBunpo, yomu:gBunpo, toro:gToro}[it.g.type]||endGame)(it));
 }
 /* ===================== 満月までの十二日（2026-12-26〜、教員の指示） =====================
    物語を「一日目〜十二日目」に分け（台本の @day N）、ほとんどの日の夕刻に「自由時間」（台本の @yuu N）を置く。
@@ -2416,7 +2439,7 @@ function hbGain(g){ const H=hbSV(); const real={};
   Object.keys(g).forEach(k=>{ if(!(k in H.st)) return; const b=H.st[k]; H.st[k]=Math.max(0,Math.min(HB_MAX,b+g[k])); if(H.st[k]!==b) real[k]=(real[k]||0)+H.st[k]-b; });
   Object.keys(real).forEach(k=>HB_UP[k]=(HB_UP[k]||0)+real[k]); persist(); hbBar(); return real; }
 function hbGainText(real){ return Object.keys(real).map(k=>HB_NAME[k]+' <b>＋'+real[k]+'</b>').join('　'); }
-function hbCells(st, up){ return HB_KEYS.map(k=>{ const r=hbRank(st[k]); return '<div class="hbC'+(up&&up[k]?' up':'')+'"><small>'+HB_SHORT[k]+'</small><span class="rk rk'+r+'">'+r+'</span><em>'+st[k]+'</em>'+(up&&up[k]?'<i class="pl">+'+up[k]+'</i>':'')+'</div>'; }).join(''); }
+function hbCells(st, up){ return HB_KEYS.map(k=>{ const r=hbRank(st[k]); return '<div class="hbC'+(up&&up[k]?' up':'')+'"><small>'+HB_SHORT[k]+'</small><span class="rk rk'+r+'">'+r+'</span><em>'+st[k]+'</em>'+(up&&up[k]?'<i class="pl'+(up[k]<0?' mi':'')+'">'+(up[k]>0?'+':'−')+Math.abs(up[k])+'</i>':'')+'</div>'; }).join(''); }
 function hbBar(){
   const bar=$('hbBar'); if(!bar) return;
   const i=steps[Math.max(0,Math.min(pos,steps.length-1))], n=DAY_AT[i]||0;
@@ -2435,8 +2458,13 @@ function hbDayCard(it,i){
   card.classList.add('show'); $('box').style.visibility='hidden'; $('letter').classList.remove('show');
 }
 /* 物語の中の修行・問いかけで上がる分 */
-function hbStoryAns(type){ if(!G||G.free||G.succ||!G.it||G.it.k!=='game'||!(DAY_AT[G.at]||DAY_AT[steps[pos]])) return; const s=HB_TYPE_STAT[type]||['chishiki','konki']; G.hbc=(G.hbc||0)+1; /* 正解2つで主＋1、4つで副＋1（物語だけで上がりきらないように） */ const g={}; if(G.hbc%2===0) g[s[0]]=1; if(G.hbc%4===0) g[s[1]]=(g[s[1]]||0)+1; if(Object.keys(g).length) hbGain(g); }
-function hbAskAns(it,ok){ if(!ok||!DAY_AT[steps[pos]]) return; if(it.k==='yomu') hbGain({kokoro:1}); else hbGain(it.by==='颯'?{chishiki:1}:{kizuki:1}); }
+function hbStoryAns(type){ if(!G||G.free||G.succ||!G.it||G.it.k!=='game'||!(DAY_AT[G.at]||DAY_AT[steps[pos]])) return; const s=HB_TYPE_STAT[type]||['chishiki','konki']; G.hbc=(G.hbc||0)+1; if(G.hint&&G.hbc%2) return; /* ヒントありは半分 */ /* 正解2つで主＋1、4つで副＋1（物語だけで上がりきらないように） */ const g={}; if(G.hbc%2===0) g[s[0]]=1; if(G.hbc%4===0) g[s[1]]=(g[s[1]]||0)+1; if(Object.keys(g).length) hbGain(g); }
+/* ヒント（2026-12-27〜、教員の指示）。はじめは中2・中3の範囲だけ「💡 ヒント」を出す。メニューで中1にもつけられる。
+   ヒントを使った問いでは、ステータスが上がらない（物語の修行は「ヒントあり」を選ぶと、上がり方が半分以下になる） */
+function hintKey(){ const i=steps[Math.max(0,Math.min(pos,steps.length-1))]; return Math.min(3, rangeOfCh(items[i].ch)); }
+function hintCfg(){ if(!SV.opt.hint) SV.opt.hint={1:false,2:true,3:true}; return SV.opt.hint; }
+function hintOn(){ return !!hintCfg()[hintKey()]; }
+function hbAskAns(it,ok){ if(it._hint) return; if(!ok||!DAY_AT[steps[pos]]) return; if(it.k==='yomu') hbGain({kokoro:1}); else hbGain(it.by==='颯'?{chishiki:1}:{kizuki:1}); }
 
 /* 愛情度で起こる・起こらない出来事（2026-12-27〜、教員の指示）。affMin＝颯の愛情度の段階がこれ以上のときだけ、affMax＝これ以下のときだけ起こる。
    段階：1＝まだ遠い　2＝心がかよいはじめた　3＝深いきずな　4＝かけがえのない絆（今いる範囲の愛情度で決まる） */
@@ -2509,7 +2537,7 @@ function hbGambleOpen(n, gm){
       '<div class="sTrain cmd"><button id="hbGy">🔥 挑む</button><button id="hbGn" class="rest">🙅 やめておく</button></div>');
     $('succ').querySelector('.sMid').insertAdjacentHTML('afterbegin', hbChBanner(gm,0));
     $('hbGn').onclick=()=>{ hbSV().gam[n]=-1; persist(); hbFreeOpen(n,'（……やめておこう。危ないことは、しない。）<br>（さて、何をしよう。）'); };
-    $('hbGy').onclick=()=>{ hbSV().gam[n]=-1; persist(); hbChallenge(n, gm, head); };
+    $('hbGy').onclick=()=>{ const H=hbSV(); H.gam[n]=-1; H.pend={n, kind:'ch', k:gm.k}; persist(); hbChallenge(n, gm, head); };
   };
   scene();
 }
@@ -2533,13 +2561,15 @@ function hbChallenge(n, gm, head){
       setTimeout(()=>{ lock=false; if(ok>=c.need) return end(true); if(ng>=c.miss) return end(false); if(!over) ask(); }, right?350:900); });
   };
   const end=win=>{ if(over) return; over=true; clearInterval(HB_CH_TIMER); HB_CH_TIMER=null;
+    /* 結末の話を見る前に、結果を決めておく（ここで更新されても、やり直せない） */
+    const rows=hbApply(win?gm.ok:gm.ng), note='（正解 '+ok+'　まちがい '+ng+(left<=0?'　時間切れ':'')+'）'; { const H=hbSV(); H.pend={n, kind:'res', tier:win?'great':'fail', head, rows, note}; persist(); }
     setTimeout(()=>{
       let k=0; const L=win?c.okL:c.ngL;
       const sc=()=>{ hbScreen(n, win?(c.who?'ub06_pose2':null):null, '<div class="hbHead">'+esc(head)+'</div><div class="hbTier '+(win?'tG':'tB')+'">'+(win?'★ 試練、成功！':'× 試練、失敗……')+'</div>'+L.slice(0,k+1).map((t,i)=>{ const m=/^([^：（「]{1,6})：(.*)$/.exec(t); return '<div class="hbLn'+(i===k?' nw':'')+'">'+(m?'<b>'+esc(m[1])+'</b>：'+esc(m[2]):esc(t))+'</div>'; }).join(''),
           '<button class="sBtn" id="hbNx">'+(k<L.length-1?'▼ つぎへ':'▶ 結果へ')+'</button>');
         $('succ').querySelector('.sMid').insertAdjacentHTML('afterbegin', hbChBanner(gm, win?1:ok/c.need, ''));
         $('succ').querySelector('.chBan').classList.add(win?'win':'lose');
-        $('hbNx').onclick=()=>{ if(k<L.length-1){ k++; sc(); } else hbOutcome(n, win?'great':'fail', head, hbApply(win?gm.ok:gm.ng), '（正解 '+ok+'　まちがい '+ng+(left<=0?'　時間切れ':'')+'）'); }; };
+        $('hbNx').onclick=()=>{ if(k<L.length-1){ k++; sc(); } else hbOutcome(n, win?'great':'fail', head, rows, note); }; };
       sc();
     }, 500);
   };
@@ -2572,6 +2602,7 @@ function hbPick(list, rel){ list=hbW(list, rel); let r=Math.random()*list.reduce
   for(let i=0;i<list.length;i++){ r-=list[i].w; if(r<0) return list[i].e; } return list[list.length-1].e; }
 function hbFreeOpen(n, msg){
   HB_FREE=n; const H=hbSV(), first=!Object.keys(H.done).length;
+  if(H.pend&&H.pend.n===n&&!msg) return hbResume(n);
   if(!H.gam) H.gam={};
   if(!msg){ if(!(n in H.gam)){ const c=HB_GAMBLE.filter(hbAffOk); H.gam[n]=(!first&&c.length&&Math.random()<HB_GAMBLE_RATE)?HB_GAMBLE.indexOf(pick(c))+1:0; persist(); }
     if(H.gam[n]>0) return hbGambleOpen(n, HB_GAMBLE[H.gam[n]-1]); }
@@ -2587,7 +2618,7 @@ function hbFreeOpen(n, msg){
   S.querySelector('[data-c="train"]').onclick=()=>hbTrainMenu(n);
   S.querySelector('[data-c="out"]').onclick=()=>hbOutMenu(n);
   S.querySelector('[data-c="talk"]').onclick=()=>hbTalk(n);
-  S.querySelector('[data-c="rest"]').onclick=()=>hbRunEvent(n, hbPick(HB_REST.concat(HB_AFF_EV.rest),HB_REL.rest), '🍵 休む', HB_REST_KI);
+  S.querySelector('[data-c="rest"]').onclick=()=>hbStartEvent(n, hbPick(HB_REST.concat(HB_AFF_EV.rest),HB_REL.rest), '🍵 休む', HB_REST_KI);
 }
 /* 話を一行ずつ流す（タップで次へ） */
 function hbScene(n, head, lines, img, done){
@@ -2611,7 +2642,21 @@ function hbApply(ev, ok){
   if(ev.boost){ H.boost=ev.boost; const t=HB_TRAIN.find(x=>x.k===ev.boost); rows.push(['🔥 次の「'+(t?t.name:'')+'」は1.5倍',null]); }
   persist(); return rows;
 }
+/* 更新（読み込み直し）で結果をやり直せないように、行動を決めたら H.pend に書いておく（2026-12-27〜、教員の指示）。
+   ev＝出来事の話の途中、mini＝ミニゲームの途中（ok/ngを答えるたびに記録）、ch＝試練の途中、res＝結果が出たあと。
+   次に開いたときは、続きから（ミニゲームはそこまでの答えで、試練は失敗として）片づける */
+function hbStartEvent(n, ev, head, baseKi){ const H=hbSV(); H.pend={n, kind:'ev', ev, head, baseKi}; persist(); hbRunEvent(n, ev, head, baseKi); }
+function hbResume(n){
+  const H=hbSV(), p=H.pend;
+  if(p.kind==='res') return hbOutcome(n, p.tier, p.head, p.rows, p.note);
+  if(p.kind==='ev'){ if(p.qok!=null){ const ev=p.baseKi!=null?Object.assign({},p.ev,{ki:p.baseKi+(p.ev.ki||0)}):p.ev; return hbOutcome(n, p.qok?ev.tier:'bad', p.head, hbApply(ev,p.qok), p.qok?'（○ 思い出せた！）':'（× 思い出せなかった……）'); }
+    return hbRunEvent(n, p.ev, p.head, p.baseKi); }
+  if(p.kind==='mini') return hbMiniFinish(n, {ev:p.ev, head:p.head, train:HB_TRAIN.find(x=>x.k===p.train), ok:p.ok, ng:p.ng}, '（途中でやめたので、そこまでの結果になった）');
+  if(p.kind==='ch'){ const gm=HB_GAMBLE.find(x=>x.k===p.k); return hbOutcome(n, 'fail', '⚡ 試練「'+gm.name+'」', hbApply(gm.ng), '（試練の途中でにげ出したので、失敗になった）'); }
+  delete H.pend; persist(); hbFreeOpen(n);
+}
 function hbOutcome(n, tier, head, rows, note){
+  { const H=hbSV(); H.pend={n, kind:'res', tier, head, rows, note}; persist(); }
   const T=HB_TIER[tier]||HB_TIER.good;
   const list=rows.length?rows.map(([nm,v])=>v==null?'<div class="hbRes sp">'+esc(nm)+'</div>':'<div class="hbRes '+(v>0?'up':'dn')+'"><span>'+esc(nm)+'</span><b>'+(v>0?'↑ ＋'+v:'↓ −'+(-v))+'</b></div>').join(''):'<div class="hbRes sp">（何も変わらなかった）</div>';
   hbScreen(n, tier==='great'?'ub06_pose2':(tier==='bad'||tier==='fail')?'ub06_defense':null, '<div class="hbHead">'+esc(head)+'</div><div class="hbTier '+T.c+'">'+T.n+'</div>'+(note?'<div class="hbLn">'+note+'</div>':'')+'<div class="hbResL">'+list+'</div>',
@@ -2623,12 +2668,14 @@ function hbRunEvent(n, ev, head, baseKi){
   if(baseKi!=null) ev=Object.assign({}, ev, {ki:baseKi+(ev.ki||0)});
   hbScene(n, head, ev.L||[], null, ()=>{
     if(ev.mg) return hbMini(n, ev, head);
-    if(ev.q) return hbAskWord(n, head, ok=>hbOutcome(n, ok?ev.tier:'bad', head, hbApply(ev, ok), ok?'（○ 思い出せた！）':'（× 思い出せなかった……）'));
+    if(ev.q) return hbAskWord(n, head, ok=>{ const H=hbSV(); if(H.pend&&H.pend.kind==='ev'){ H.pend.qok=ok; persist(); }
+      const rows=hbApply(ev, ok); const note=ok?'（○ 思い出せた！）':'（× 思い出せなかった……）'; H.pend={n, kind:'res', tier:ok?ev.tier:'bad', head, rows, note}; persist();
+      return ()=>hbOutcome(n, ok?ev.tier:'bad', head, rows, note); });
     hbOutcome(n, ev.tier, head, hbApply(ev));
   });
 }
 function hbFreeDone(n){
-  const H=hbSV(); H.done[n]=1; persist();
+  const H=hbSV(); H.done[n]=1; delete H.pend; persist();
   $('succ').classList.remove('show'); $('succ').innerHTML=''; HB_FREE=0;
   if(pos<steps.length-1) pos++; render(true);
 }
@@ -2644,7 +2691,7 @@ function hbAskWord(n, head, cb){
   $('succ').querySelectorAll('.choices button').forEach(b=>b.onclick=()=>{
     const ok=+b.dataset.i===x.a; $('succ').querySelectorAll('.choices button').forEach(bb=>{ bb.disabled=true; if(+bb.dataset.i===x.a) bb.classList.add('right'); }); if(!ok) b.classList.add('wrong');
     $('hbAk').innerHTML='<p style="font-size:15px">'+(ok?'○ 「'+esc(h)+'」は「'+esc(x.c[x.a])+'」。':'× 「'+esc(h)+'」は「'+esc(x.c[x.a])+'」だった。')+'</p><button class="sBtn" id="hbAkGo">▶ 結果へ</button>';
-    $('hbAkGo').onclick=()=>cb(ok);
+    const show=cb(ok); $('hbAkGo').onclick=show; /* 答えた時点で結果を決めておく */
   });
 }
 /* ミニゲーム（出来事から始まるもの・修行） */
@@ -2652,8 +2699,10 @@ function hbMini(n, ev, head, train){
   const m=ev.mg;
   const it={k:'game', title:m.title, desc:train?train.desc:'正解するほど、よい結果になる。', g:{type:m.type, n:m.n, lv:m.lv||0, sora:!!m.sora}};
   $('succ').classList.remove('show');
+  train=train||HB_TRAIN.find(x=>x.k===ev.trainK);
   startGame(it, steps[pos], true);
   G.succ={ev, head, n, train, ok:0, ng:0};
+  { const H=hbSV(); H.pend={n, kind:'mini', ev, head, train:train?train.k:null, ok:0, ng:0}; persist(); }
   $('gSkip').style.display='none';
 }
 function succTrainResult(){
@@ -2666,12 +2715,15 @@ function succTrainResult(){
 }
 function succAfterTrain(){
   const n=HB_FREE; const g=HB_PEND; HB_PEND=null; if(!n){ render(false); return; }
-  if(!g||!g.done){ hbFreeOpen(n,'（……やめておこう。）'); return; }
+  if(!g){ hbFreeOpen(n); return; }
+  hbMiniFinish(n, g, g.done?'':'（途中でやめたので、そこまでの結果になった）');
+}
+function hbMiniFinish(n, g, note0){
   const H=hbSV(), m=g.ev.mg, t=g.train;
   /* 正解の数から、まちがい2つにつき1を引く。ただし正解の半分は必ず残す */
   const net=Math.min(8,Math.max(Math.ceil(g.ok/2),g.ok-Math.floor(g.ng/2)));
   const tier=net>=5?'great':net>=3?'good':net>=1?'meh':'bad';
-  let mult=1, rows, note='';
+  let mult=1, rows, note=note0||'';
   if(t){ const lv=hbTrainLv(t.k); mult=(1+.15*(lv-1))*hbKiFactor(H.ki)*(H.boost===t.k?1.5:1)*(g.ev.mult||1); if(H.boost===t.k) H.boost=null; H.uses[t.k]=(H.uses[t.k]||0)+1;
     rows=hbApply({g:{[m.main]:Math.round(net*3*mult),[m.sub]:Math.round(net*mult)}, ki:-t.cost});
     if(hbTrainLv(t.k)>lv) rows.push(['「'+t.name+'」の練度が上がった！（★'+hbTrainLv(t.k)+'）',null]);
@@ -2704,8 +2756,8 @@ function hbTrain(n,t){
            : r<gr+bad ? {mult:.6, L:['（昨日の疲れが、残っている……。体が重い。）']}
            : {mult:1, L:[pick(['（よし。今日も、やるぞ。）','颯：始めよ。','（集中、集中……。）'])]};
   ev.mg={type:t.type, n:t.n, lv:t.lv||0, sora:!!t.sora, main:t.main, sub:t.sub, title:'夕刻の修行「'+t.name+'」'};
-  const head=t.icon+' '+t.name;
-  hbScene(n, head, ev.L, null, ()=>hbMini(n, ev, head, t));
+  const head=t.icon+' '+t.name; ev.trainK=t.k; ev.tier='good';
+  hbStartEvent(n, ev, head, null);
 }
 function hbOutMenu(n){
   hbScreen(n,null,'（どこへ行こう。……暗くなる前に、もどらないと。）',
@@ -2714,7 +2766,7 @@ function hbOutMenu(n){
   $('succ').querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{ const p=HB_PLACE.find(x=>x.k===b.dataset.p); const e=hbPick(p.ev.concat(HB_AFF_EV[p.k]||[]),p.rel);
     /* 出かけた分の気力（p.cost）は必ず減る。不運のときだけ、さらに減ることがある */
     const extra=e.tier==='bad'?Math.min(0,(e.ki||0)+p.cost):Math.max(0,e.ki||0);
-    hbRunEvent(n, Object.assign({},e,{ki:extra}), p.icon+' '+p.name, -p.cost); });
+    hbStartEvent(n, Object.assign({},e,{ki:extra}), p.icon+' '+p.name, -p.cost); });
   $('hbBack').onclick=()=>hbFreeOpen(n);
 }
 function hbTalk(n){
@@ -2723,7 +2775,7 @@ function hbTalk(n){
   const tier=hbPick(hbTalkList(),HB_REL.talk).tier;
   const X=HB_TALK_EXTRA[tier];
   const lines=(tier==='bad'?[]:L.map(([w,t])=>w?w+'：'+t:t)).concat(X.L||[]);
-  hbRunEvent(n, Object.assign({tier:tier==='mini'?'good':tier}, X, {L:lines}), '💬 颯と話す', HB_TALK_KI);
+  hbStartEvent(n, Object.assign({tier:tier==='mini'?'good':tier}, X, {L:lines}), '💬 颯と話す', HB_TALK_KI);
 }
 /* ---------- ステータスを見る・ことのはの仲間にする ---------- */
 function hbReached(){ return (DAY_AT[steps[Math.min(SV.maxPos||0,steps.length-1)]]||0)>=HB_DAYS; }
@@ -2751,7 +2803,7 @@ function hbStatusOpen(){
 $('gSkip').onclick=()=>endGame(true);
 function endGame(skipped){
   if(G&&G.timer) clearInterval(G.timer); if(G&&G.raf) cancelAnimationFrame(G.raf);
-  const free=G&&G.free, succ=G&&G.succ; if(succ) HB_PEND=succ;
+  const free=G&&G.free, succ=G&&G.succ; if(succ) HB_PEND=succ; if(SV.gip){ delete SV.gip; persist(); }
   gameActive=false; G=null; document.body.classList.remove('gaming'); $('game').classList.remove('show'); $('gBody').innerHTML='';
   if(succ){ succAfterTrain(); return; }
   if(free){ openMenu('games'); return; }
@@ -2760,6 +2812,7 @@ function endGame(skipped){
 }
 function gResult(ok, line, retryFn){
   if(G&&G.succ) return succTrainResult();
+  if(SV.gip){ delete SV.gip; persist(); }
   if(G.timer) clearInterval(G.timer); if(G.raf) cancelAnimationFrame(G.raf);
   /* 颯の手紙は「テスト」にしない：失敗はなく、読み終えたら物語へもどる */
   if(G.it.g.set==='letter'){ SV.played[G.at]=1; persist();
@@ -2878,7 +2931,7 @@ function mgLvUp(){
   clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove('show'),2000);
 }
 /* ゲームの1問ごとの正解・まちがい：愛情度（物語の中だけ）＋本体のジャンルレベル（正解のとき） */
-function gameAns(ok){ if(G&&G.succ){ G.succ[ok?'ok':'ng']++; } else if(ok&&G) hbStoryAns(G.type); affAns(ok); if(ok) mgLvUp(); }
+function gameAns(ok){ if(G&&G.succ){ G.succ[ok?'ok':'ng']++; const H=hbSV(); if(H.pend&&H.pend.kind==='mini'){ H.pend[ok?'ok':'ng']++; persist(); } } else if(ok&&G) hbStoryAns(G.type); affAns(ok); if(ok) mgLvUp(); }
 function gQuiz(it){
   const pool=wordPool(it); const qs=shuffle(pool.filter(h=>ITEMS.some(x=>x.h===h))).map(h=>pickVariant(h)).filter(Boolean);
   const chain=it.g.chain && G.assist<2;
