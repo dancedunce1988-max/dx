@@ -1230,12 +1230,14 @@ let RANGE_N=null;
 function rangeN(g){ if(!RANGE_N){ RANGE_N={}; for(let k=1;k<=4;k++){ const [s0,e]=rangeSpan(k); let n=0; for(let i=s0;i<e;i++){ const it=items[i]; if(it.cond&&it.cond.route&&!it.cond.route.includes('wakare')) continue; if(it.k==='ask'||it.k==='yomu') n++; else if(it.k==='game'&&!(it.g.type==='yomu'&&it.g.set)) n+=(+it.g.n||5); } RANGE_N[k]=Math.max(1,n); } } return RANGE_N[g]; }
 function rangeProg(g){ const a=SV.aff[g]; return a?Math.min(1,(a.ok+a.ng)/rangeN(g)):0; }
 /* final=true のときは、範囲の終わりまで進んだとき（f=1）の値＝場面の分かれ道・贈り物の判定に使う */
+const AFF_FULL_ACC=90;
 function affVal(g,final){
   const a=SV.aff[g]; if(!a) return affStartOf(g);
   if(a.f==null) a.f = g<curRange()?1:rangeProg(g); /* 古いセーブ */
   else if(a.f<1) a.f=rangeProg(g);
   const st=AFF_FIRST; /* 古いセーブの start（前の範囲から引きついだ値）は使わない */
-  const n=a.ok+a.ng, acc=n?100*a.ok/n:st, f=final?1:a.f;
+  /* 正答率が AFF_FULL_ACC％をこえたら100（2026-12-27〜、教員の指示）。それより下は、0〜90％を0〜100へ広げる */
+  const n=a.ok+a.ng, acc=n?Math.min(100,100*a.ok/n*100/AFF_FULL_ACC):st, f=final?1:a.f;
   return st+(acc-st)*f;
 }
 function affTierOf(v){ return v>=AFF_T4-1e-9?4:v>=AFF_T3?3:v>=AFF_T2?2:1; }
@@ -1424,7 +1426,7 @@ function showGradeEnd(it){
   gHead(g===4?'物語のしめくくり':RANGE_NAME[g]+'　おわり','');
   const pose={4:'ub06_pose2',3:'ub06_pose2',2:'ub06_pose1',1:'ub06_defense'}[t];
   const hint = t===4 ? (g===4?'この道で、いちばんよい結末と、最高の贈り物！　愛情度100じゃ。':'愛情度100！　最高の贈り物を手に入れた！')
-             : t===3 ? (g===4?'この道の、よい結末にたどり着いた！　……一つもまちがえずに進むと、さらに特別な贈り物が……？':'颯とのきずなが深まった！　一つもまちがえずに進むと、さらに特別な贈り物が……？')
+             : t===3 ? (g===4?'この道の、よい結末にたどり着いた！　……正答率9割をこえて進むと、さらに特別な贈り物が……？':'颯とのきずなが深まった！　正答率9割をこえて進むと、さらに特別な贈り物が……？')
              : t===2 ? 'もっと正解をふやすと、颯の態度が変わるかも……？' : '正答率を上げると、ちがう場面が見られるかもしれない。';
   $('gBody').innerHTML='<div class="gIntro">'+petitHtml(g)+'<img src="'+spr(pose)+'" style="width:120px">'+
     (g===4?'<p style="font-size:14px;color:#c9a46a;margin:0">'+ROUTE_NAME[r]+'</p><p style="font-size:20px;color:#ffe9b0;margin-top:2px">「'+ROUTE_END[r][t]+'」</p>':'<p style="font-size:20px;color:#ffe9b0">'+RANGE_NAME[g]+'を終えた！</p>')+
@@ -2342,7 +2344,7 @@ const HB_TALK_EXTRA={
   good:{g:{kokoro:3,kizuki:2}, ki:10},
   bad:{L:['颯：……うるさい。話しておるひまがあらば、修行でもしておれ。','（……今日は、機嫌が悪いみたいだ。）'], g:{kokoro:1}, ki:-5},
   mini:{L:['颯：口で言うても、わからぬようじゃな。','颯：ならば、問答じゃ。わしの問ひに、答へてみよ。'], mg:{type:'quiz', n:5, main:'chishiki', sub:'kokoro', title:'颯との問答'}}};
-const HB_TIER={great:{n:'★ 大成功！',c:'tG'}, good:{n:'○ 成功',c:'tO'}, meh:{n:'△ まずまず',c:'tM'}, bad:{n:'× いまいち……',c:'tB'}};
+const HB_TIER={great:{n:'★ 大成功！',c:'tG'}, good:{n:'○ 成功',c:'tO'}, meh:{n:'△ まずまず',c:'tM'}, bad:{n:'× いまいち……',c:'tB'}, fail:{n:'× 失敗……',c:'tB'}};
 /* 颯と話す（日ごとに、二人の間柄が少しずつ変わる） */
 const HB_TALK={
   3:[['ソラ','……あの、師匠。'],['颯','何じゃ。'],['ソラ','……なんでも、ないです。'],['','（こわくて、それ以上は聞けなかった。）'],['颯','……腹がへったら、言へ。']],
@@ -2390,6 +2392,47 @@ function hbDayCard(it,i){
 function hbStoryAns(type){ if(!G||G.free||G.succ||!G.it||G.it.k!=='game'||!(DAY_AT[G.at]||DAY_AT[steps[pos]])) return; const s=HB_TYPE_STAT[type]||['chishiki','konki']; G.hbc=(G.hbc||0)+1; /* 正解2つで主＋1、4つで副＋1（物語だけで上がりきらないように） */ const g={}; if(G.hbc%2===0) g[s[0]]=1; if(G.hbc%4===0) g[s[1]]=(g[s[1]]||0)+1; if(Object.keys(g).length) hbGain(g); }
 function hbAskAns(it,ok){ if(!ok||!DAY_AT[steps[pos]]) return; if(it.k==='yomu') hbGain({kokoro:1}); else hbGain(it.by==='颯'?{chishiki:1}:{kizuki:1}); }
 
+/* 愛情度で起こる・起こらない出来事（2026-12-27〜、教員の指示）。affMin＝颯の愛情度の段階がこれ以上のときだけ、affMax＝これ以下のときだけ起こる。
+   段階：1＝まだ遠い　2＝心がかよいはじめた　3＝深いきずな　4＝かけがえのない絆（今いる範囲の愛情度で決まる） */
+function hbAff(){ try{ return affTier(rangeOfCh(items[steps[pos]].ch)); }catch(e){ return 2; } }
+function hbAffOk(e){ const t=hbAff(); return (!e.affMin||t>=e.affMin)&&(!e.affMax||t<=e.affMax); }
+const HB_AFF_EV={
+  mura:[
+    {w:14, affMin:3, tier:'great', L:['村に入ると、子どもたちが走ってきた。','子ども：天狗さまのお弟子さんだ！　天狗さまが、「わが弟子をよろしく」って、村に言いに来たんだって！','（……師匠が？）','胸の奥が、じんわりあたたかくなった。'], g:{kokoro:5,kizuki:3}, ki:20}],
+  sawa:[
+    {w:12, affMax:1, tier:'bad', L:['沢で遊んでいると、上から鋭い声がした。','颯：たわけ！　勝手に山を出歩くなと言うたであろう！','颯：そなたが沢に流されても、わしは知らぬぞ。','（……こわい。やっぱり、この人は……。）'], g:{kokoro:-2,konki:1}, ki:-15}],
+  hokora:[
+    {w:14, affMin:3, tier:'great', L:['祠の前に、小さな包みが置いてあった。','中には、干し柿が三つ。それと、黒い羽が一本。','（……師匠だ。）','干し柿は、びっくりするほど甘かった。'], g:{kokoro:4,konki:3}, ki:30}],
+  mine:[
+    {w:14, affMin:3, tier:'great', L:['峰に着くと、颯が岩に腰かけて、笛を吹いていた。','颯：……来たか。座れ。','颯の笛の音が、夕焼けの空に、どこまでも広がっていった。','颯：言の葉もな、笛と同じよ。心をのせて、はじめて響く。'], g:{kokoro:5,kizuki:5}, ki:20},
+    {w:12, affMax:1, tier:'bad', L:['峰へ登る途中、颯の羽音が聞こえた。','（……見張られてる。）','気になって、ちっとも景色を楽しめなかった。'], g:{kokoro:-2,konki:2}, ki:-15}],
+  rest:[
+    {w:20, affMin:3, tier:'great', L:['休んでいると、いいにおいがしてきた。','颯：……食へ。焼き栗じゃ。','颯：修行ばかりでは、体がもたぬ。','（熱くて、ほくほくで……おいしい。）'], g:{kokoro:3,konki:2}, ki:55},
+    {w:15, affMax:1, tier:'bad', L:['横になっても、なかなか眠れない。','（あの天狗、夜中に何をしてるんだろう……。）','結局、ほとんど眠れなかった。'], g:{kokoro:-1}, ki:15}]};
+/* 五分五分の賭け（ときどき、夕刻のはじめに起こる）。挑むと、成功すれば大きく上がり、失敗すれば下がる */
+const HB_GAMBLE=[
+  {k:'yakuso', icon:'🌿', name:'崖の上の薬草', L:['崖の上に、めずらしい薬草が光っていた。','颯が「万の病に効く」と言っていた草だ。','（……でも、あそこまで登れるかな。落ちたら、ただではすまない。）'],
+    okL:['岩のくぼみに指をかけ、少しずつ、少しずつ登った。','……とどいた！','颯：……ほう。あの崖を登ったか。'], ngL:['半分ほど登ったところで、足もとの岩がくずれた。','ずるずると、すべり落ちた。','……体じゅう、すり傷だらけだ。'], ok:{g:{konki:10,kizuki:8}}, ng:{g:{konki:-5}, ki:-25}},
+  {k:'shomotsu', icon:'📚', name:'颯の書物', L:['洞窟の奥に、古い書物が積んであるのを見つけた。','（颯は、見回りに出ている。……今なら、読める。）','（でも、見つかったら……。）'],
+    okL:['夢中で、ページをめくった。','知らない言葉が、するすると頭に入ってくる。','（……わかる。読める！）'], ngL:['颯：……何をしておる。','いつのまにか、颯が後ろに立っていた。','颯：わしの書物に、勝手にふれるでないわ！','……こっぴどく、しかられた。'], ok:{g:{chishiki:12,kokoro:4}}, ng:{g:{kokoro:-5,chishiki:-2}, ki:-20}},
+  {k:'inoshishi', icon:'🐗', name:'山の主の大猪', L:['山道で、大きな猪と目が合った。','この山の主だと、村で聞いたことがある。','（逃げる？　それとも……木の上まで、走りきる？）'],
+    okL:['大猪が突進してくる。','ぎりぎりで横へ跳び、木の上へかけ上がった。','大猪は、ふんと鼻を鳴らして、去っていった。'], ngL:['走りだした瞬間、木の根につまずいた。','大猪の牙が、すぐそばをかすめた。','……命からがら、逃げ帰った。'], ok:{g:{kiten:10,konki:6}}, ng:{g:{konki:-6,kiten:-3}, ki:-20}},
+  {k:'kitsune', icon:'🦊', name:'きつねの賭け', L:['祠のきつねが、にやりと笑った。','きつね：札を一枚、引いてみよ。まことの札なら、わしの知恵を分けてやろう。','きつね：化け札なら……そなたの知恵を、少しもらうぞ。'],
+    okL:['引いた札は――まことの札だった。','きつね：……ちっ。約束じゃ。','きつねが、耳もとで、ふしぎな言葉をささやいた。'], ngL:['引いた札が、ぽんと煙になった。','きつね：化け札じゃ！　ふふ、いただいたぞ。','頭が、少しぼんやりする……。'], ok:{g:{kizuki:12,chishiki:4}}, ng:{g:{kizuki:-5,kokoro:-3}}},
+  {k:'taki', icon:'💧', name:'滝の修行', L:['山の奥に、大きな滝があった。','颯が昔、ここで修行をしたと言っていた。','（わたしも、打たれてみようか。……すごく冷たそうだけど。）'],
+    okL:['冷たい水が、頭から落ちてくる。','歯を食いしばって、こらえた。','……やがて、心が、しんと静まった。'], ngL:['あまりの冷たさに、すぐに飛び出した。','……その夜、くしゃみが止まらなかった。'], ok:{g:{kokoro:12,konki:5}}, ng:{g:{konki:-5}, ki:-30}},
+  {k:'tegoe', icon:'⚔️', name:'颯との手合わせ', affMin:2, L:['颯：……そなた、少しは腕を上げたようじゃな。','颯：どうじゃ。わしと、言の葉の手合わせをしてみるか。','颯：手加減はせぬぞ。'],
+    okL:['颯の問いに、次々と答えた。','颯：……ふ。ふははは！　見事じゃ、わが弟子よ！'], ngL:['颯の問いに、何ひとつ答えられなかった。','颯：……まだまだよ。出直してまゐれ。','（くやしい……！）'], ok:{g:{chishiki:6,kizuki:6,kiten:6,konki:6,kokoro:6}}, ng:{g:{kokoro:-5}, ki:-25}}];
+const HB_GAMBLE_RATE=.25, HB_GAMBLE_P=.5;
+function hbGambleOpen(n, gm){
+  hbScene(n, '⚡ '+gm.icon+' '+gm.name, gm.L, gm.affMin?'ub06_pose1':null, ()=>{
+    hbScreen(n, null, '<div class="hbHead">⚡ '+esc(gm.icon+' '+gm.name)+'</div>（……どうしよう。うまくいくかは、五分五分だ。）<br><small>成功すれば大きく上がる。失敗すれば、下がってしまう。挑むと、今日の自由時間は、これで終わり。</small>',
+      '<div class="sTrain cmd"><button id="hbGy">🔥 挑む</button><button id="hbGn" class="rest">🙅 やめておく</button></div>');
+    $('hbGn').onclick=()=>{ hbSV().gam[n]=-1; persist(); hbFreeOpen(n,'（……やめておこう。危ないことは、しない。）<br>（さて、何をしよう。）'); };
+    $('hbGy').onclick=()=>{ const ok=Math.random()<HB_GAMBLE_P; const H=hbSV(); H.gam[n]=-1; persist();
+      hbScene(n, '⚡ '+gm.icon+' '+gm.name, ok?gm.okL:gm.ngL, null, ()=>hbOutcome(n, ok?'great':'fail', '⚡ '+gm.icon+' '+gm.name, hbApply(ok?gm.ok:gm.ng))); };
+  });
+}
 /* ---------- 夕刻の自由時間 ---------- */
 let HB_FREE=0, HB_PEND=null;
 function hbScreen(n, sayImg, sayHtml, body){
@@ -2398,11 +2441,14 @@ function hbScreen(n, sayImg, sayHtml, body){
     '<div class="sMid"><div class="sSay">'+(sayImg?'<img src="'+spr(sayImg)+'">':'')+'<div class="bb">'+sayHtml+'</div></div>'+body+'</div>';
   $('succ').classList.add('show'); $('succ').scrollTop=0;
 }
-function hbPick(list){ const H=hbSV(); const tired=H.ki<30;
+function hbPick(list){ const H=hbSV(); const tired=H.ki<30; list=list.filter(hbAffOk);
   const w=list.map(e=>e.w*(tired&&e.tier==='bad'?2:1)); let r=Math.random()*w.reduce((a,b)=>a+b,0);
   for(let i=0;i<list.length;i++){ r-=w[i]; if(r<0) return list[i]; } return list[list.length-1]; }
 function hbFreeOpen(n, msg){
   HB_FREE=n; const H=hbSV(), first=!Object.keys(H.done).length;
+  if(!H.gam) H.gam={};
+  if(!msg){ if(!(n in H.gam)){ const c=HB_GAMBLE.filter(hbAffOk); H.gam[n]=(!first&&c.length&&Math.random()<HB_GAMBLE_RATE)?HB_GAMBLE.indexOf(pick(c))+1:0; persist(); }
+    if(H.gam[n]>0) return hbGambleOpen(n, HB_GAMBLE[H.gam[n]-1]); }
   const lead = msg || (first ? '（夕刻。颯は「夕餉までは、好きに過ごせ」と言った。）<br>（何をしよう。……一日に、できるのは一つだけだ。）' : ['（夕刻。夕餉まで、まだ時間がある。）','（日がかたむいてきた。何をしようか。）','（夕焼けが、山を赤く染めている。）'][n%3]);
   hbScreen(n, null, lead+(H.ki<30?'<br><b style="color:#a01a1a">（体が重い……。今日は、何をしても、うまくいかない気がする。）</b>':''),
     '<div class="sTrain cmd">'+
@@ -2414,7 +2460,7 @@ function hbFreeOpen(n, msg){
   S.querySelector('[data-c="train"]').onclick=()=>hbTrainMenu(n);
   S.querySelector('[data-c="out"]').onclick=()=>hbOutMenu(n);
   S.querySelector('[data-c="talk"]').onclick=()=>hbTalk(n);
-  S.querySelector('[data-c="rest"]').onclick=()=>hbRunEvent(n, hbPick(HB_REST), '🍵 休む');
+  S.querySelector('[data-c="rest"]').onclick=()=>hbRunEvent(n, hbPick(HB_REST.concat(HB_AFF_EV.rest)), '🍵 休む');
 }
 /* 話を一行ずつ流す（タップで次へ） */
 function hbScene(n, head, lines, img, done){
@@ -2441,7 +2487,7 @@ function hbApply(ev, ok){
 function hbOutcome(n, tier, head, rows, note){
   const T=HB_TIER[tier]||HB_TIER.good;
   const list=rows.length?rows.map(([nm,v])=>v==null?'<div class="hbRes sp">'+esc(nm)+'</div>':'<div class="hbRes '+(v>0?'up':'dn')+'"><span>'+esc(nm)+'</span><b>'+(v>0?'↑ ＋'+v:'↓ −'+(-v))+'</b></div>').join(''):'<div class="hbRes sp">（何も変わらなかった）</div>';
-  hbScreen(n, tier==='great'?'ub06_pose2':tier==='bad'?'ub06_defense':null, '<div class="hbHead">'+esc(head)+'</div><div class="hbTier '+T.c+'">'+T.n+'</div>'+(note?'<div class="hbLn">'+note+'</div>':'')+'<div class="hbResL">'+list+'</div>',
+  hbScreen(n, tier==='great'?'ub06_pose2':(tier==='bad'||tier==='fail')?'ub06_defense':null, '<div class="hbHead">'+esc(head)+'</div><div class="hbTier '+T.c+'">'+T.n+'</div>'+(note?'<div class="hbLn">'+note+'</div>':'')+'<div class="hbResL">'+list+'</div>',
     '<button class="sBtn" id="hbGo">夜へ ▶</button>');
   $('hbGo').onclick=()=>hbFreeDone(n);
 }
@@ -2535,12 +2581,13 @@ function hbOutMenu(n){
   hbScreen(n,null,'（どこへ行こう。……暗くなる前に、もどらないと。）',
     '<div class="sTrain">'+HB_PLACE.map(p=>'<button data-p="'+p.k+'">'+p.icon+' '+p.name+'</button>').join('')+'</div>'+
     '<button class="sBtn sub" id="hbBack">◀ もどる</button>');
-  $('succ').querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{ const p=HB_PLACE.find(x=>x.k===b.dataset.p); hbRunEvent(n, hbPick(p.ev), p.icon+' '+p.name); });
+  $('succ').querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{ const p=HB_PLACE.find(x=>x.k===b.dataset.p); hbRunEvent(n, hbPick(p.ev.concat(HB_AFF_EV[p.k]||[])), p.icon+' '+p.name); });
   $('hbBack').onclick=()=>hbFreeOpen(n);
 }
 function hbTalk(n){
   const L=HB_TALK[n]; if(!L) return;
-  const tier=hbPick([{w:12,tier:'great'},{w:50,tier:'good'},{w:20,tier:'bad'},{w:18,tier:'mini'}]).tier;
+  const a=hbAff(); /* 愛情度が高いほど、颯の機嫌がよい */
+  const tier=hbPick([{w:[0,6,12,22,30][a],tier:'great'},{w:50,tier:'good'},{w:[0,35,20,8,4][a],tier:'bad'},{w:18,tier:'mini'}]).tier;
   const X=HB_TALK_EXTRA[tier];
   const lines=(tier==='bad'?[]:L.map(([w,t])=>w?w+'：'+t:t)).concat(X.L||[]);
   hbRunEvent(n, Object.assign({tier:tier==='mini'?'good':tier}, X, {L:lines}), '💬 颯と話す');
