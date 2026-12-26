@@ -4576,6 +4576,9 @@
 /* パートナー3（故事成語ボス専用、2026-11-12〜）。他の2枠と見分けがつくよう朱色の二重線にする。 */
 .mb-partner-badge.slot3{ border:3px double #c8442b; }
 .mb-partner-badge.empty.slot3{ border:2px dashed #c8442b; color:#c8442b; }
+/* 天狗の弟子（弟子づくりで育てた仲間、2026-12-26〜）。紺の二重線＋名前の頭文字 */
+.mb-partner-badge.deshi{ border:3px double #1d3b6e; background:linear-gradient(#2a4a8a,#132a52); color:#ffe9b0; display:flex; align-items:center; justify-content:center; font-weight:bold; font-size:1.25rem; font-family:"Hiragino Mincho ProN","Yu Mincho",serif; }
+.mb-partner-badge.deshi.off{ opacity:.45; }
 @media (max-width:420px){ .mb-partner-badge{ width:42px; height:42px; } }
 .mb-partner-badge img{ width:100%; height:100%; object-fit:contain; display:block; }
 .mb-partner-pick-icon img{ width:100%; height:100%; object-fit:contain; }
@@ -4967,7 +4970,7 @@
 <body>
 <div id="app">
   <header>
-    <h1>知識ドリル<span>DX</span><span class="ver-tag">ver14.87</span></h1>
+    <h1>知識ドリル<span>DX</span><span class="ver-tag">ver14.88</span></h1>
     <div class="header-actions">
       <button class="home-btn" onclick="showHelp()">📖 せつめい</button>
       <button class="home-btn" onclick="showHome()">ホームへ</button>
@@ -7499,8 +7502,51 @@ function mbActivePartnerIds(st){
   return out;
 }
 // 2体ぶんの％を、ステータスごとに足し算する（例：攻撃+2%と攻撃+1%なら攻撃+3%）。
+/* 天狗の弟子（tengu_deshi.html の「弟子づくり」で育てた弟子、2026-12-26〜、教員の指示）。
+   弟子のステータス（知識・気づき力・機転・根気・心構え）は、天狗の弟子の側で
+   攻撃力・運・素早さ・HP・防御力の％に変換して、書き置き（TENGU_DESHI_LSKEY）で届く。
+   ふつうの仲間の枠とは別の「弟子枠」で、ほかのパートナーの％に足し算する。1ステータス5％まで（ここでも切りそろえる）。 */
+const TENGU_DESHI_LSKEY = "kokugo_tengu_deshi_v1";
+const TENGU_DESHI_PCT_MAX = 5;
+function tenguDeshiPct(st){
+  const d = st.tenguDeshi; if(!d || !d.pct || st.tenguDeshiOff) return {};
+  const out = {};
+  STAT_KEYS_ALL.forEach(k => { const v = Math.max(0, Math.min(TENGU_DESHI_PCT_MAX, Math.trunc(Number(d.pct[k]) || 0))); if(v) out[k] = v; });
+  return out;
+}
+function mgApplyPendingTenguDeshi(st){
+  let raw;
+  try{ raw = localStorage.getItem(TENGU_DESHI_LSKEY); }catch(e){ raw = null; }
+  if(!raw) return false;
+  try{ localStorage.removeItem(TENGU_DESHI_LSKEY); }catch(e){}
+  let d; try{ d = JSON.parse(raw); }catch(e){ d = null; }
+  if(!d || typeof d !== "object") return false;
+  const pct = {};
+  STAT_KEYS_ALL.forEach(k => { const v = Math.max(0, Math.min(TENGU_DESHI_PCT_MAX, Math.trunc(Number(d.pct && d.pct[k]) || 0))); if(v) pct[k] = v; });
+  const name = String(d.name || "弟子").replace(/[<>&"']/g, "").slice(0, 10) || "弟子";
+  const rank = /^[SABCDEFG]$/.test(d.rank) ? d.rank : "G";
+  st.tenguDeshi = {id:String(d.id || "").slice(0, 20), name, rank, pct, stats:(d.stats && typeof d.stats === "object") ? d.stats : {}};
+  st.tenguDeshiOff = false;
+  saveStats(st);
+  return true;
+}
+function tenguDeshiBadgeHtml(st){
+  const d = st.tenguDeshi; if(!d) return '';
+  return `<div class="mb-partner-badge deshi${st.tenguDeshiOff ? ' off' : ''}" onclick="tenguDeshiInfo()" title="天狗の弟子：${esc(d.name)}（ランク${esc(d.rank)}／タップでくわしく）">${esc(d.name.slice(0, 1))}</div>`;
+}
+function tenguDeshiInfo(){
+  const st = loadStats(), d = st.tenguDeshi; if(!d) return;
+  const S = {chishiki:"知識", kizuki:"気づき力", kiten:"機転", konki:"根気", kokoro:"心構え"};
+  const lines = Object.keys(S).filter(k => d.stats && d.stats[k] != null).map(k => `${S[k]} ${d.stats[k]}`).join("　");
+  const eff = STAT_KEYS_ALL.filter(k => d.pct[k]).map(k => `${STAT_LABEL_SHORT[k]}+${d.pct[k]}%`).join("　") || "（まだ力は加わらない）";
+  const msg = `🥋 天狗の弟子「${d.name}」（総合ランク ${d.rank}）\n${lines}\n\nことのはへの力：${eff}\n\n` + (st.tenguDeshiOff ? "今は外しています。仲間にもどしますか？" : "今、ことのはに力を貸しています。外しますか？");
+  if(!confirm(msg)) return;
+  st.tenguDeshiOff = !st.tenguDeshiOff; saveStats(st);
+  if(typeof showHome === "function") showHome();
+}
 function mbPartnerStatBonusPct(st){
   const out = {};
+  { const dp = tenguDeshiPct(st); Object.keys(dp).forEach(k => { out[k] = (out[k] || 0) + dp[k]; }); }
   mbActivePartnerIds(st).forEach(id => {
     const base = MB_PARTNER_STAT_BONUS_PCT[id];
     if(!base) return;
@@ -7521,7 +7567,7 @@ function mbPartnerEffectText(st, id){
 // 下の「漢字バトル」セクションで定義されているが、関数宣言の巻き上げにより問題なく参照できる。
 // 2体目の枠（2026-09-23〜）は横に並べ、仲間が2体以上いて枠が空いているときは「＋」の空き枠を出す。
 function mbPartnerBadgeHtml(st){
-  if(!st.mbCompanions || !st.mbCompanions.length) return '';
+  if(!st.mbCompanions || !st.mbCompanions.length) return st.tenguDeshi ? `<div class="mb-partner-badges">${tenguDeshiBadgeHtml(st)}</div>` : '';
   const find = id => MB_ALL_RECRUITABLE.find(e => e.id === id);
   // 第1・第2枠には故事成語ボス以外の仲間だけ（mbPartnerSlotAccepts）。
   const normalComps = st.mbCompanions.filter(id => mbPartnerSlotAccepts(1, id));
@@ -7538,8 +7584,8 @@ function mbPartnerBadgeHtml(st){
     : (normalComps.length >= 2 ? `<div class="mb-partner-badge empty" onclick="mbShowPartnerPicker(2)" title="2体目のパートナーを設定する">＋</div>` : '');
   const slot3 = p3 ? badge(p3, 3)
     : `<div class="mb-partner-badge empty slot3" onclick="mbShowPartnerPicker(3)" title="パートナー3を設定する">＋</div>`;
-  if(!p1 && !slot3) return '';
-  return `<div class="mb-partner-badges">${p1 ? badge(p1, 1) : ''}${slot2}${slot3}</div>`;
+  if(!p1 && !slot3 && !st.tenguDeshi) return '';
+  return `<div class="mb-partner-badges">${p1 ? badge(p1, 1) : ''}${slot2}${slot3}${tenguDeshiBadgeHtml(st)}</div>`;
 }
 // 2体の合計効果（mbPartnerStatBonusPct）を短い文にする。
 function mbPartnerTotalEffectText(st){
@@ -14912,6 +14958,7 @@ function mgSyncFromMinigames(st){
   try{
     const applied = mgApplyPendingLevelUps(st); // レベルが変わったときは中で保存済み
     mgApplyPendingAllies(st);                   // 仲間が増えた・絆が深まったときは中で保存済み
+    mgApplyPendingTenguDeshi(st);               // 天狗の弟子で育てた弟子を、弟子枠の仲間に（中で保存済み）
     kojiApplyPendingDefeats(st);                // 故事成語ゲームで倒したボスを漢字Questの裏ボスに登場させる（中で保存済み）
     mgApplyPendingEventXp(st);                  // 別ページのミニゲームのイベント経験値（入ったときは中で保存済み）
     mgApplyPendingClearBonus(st);               // 別ページのミニゲームの初回クリアボーナス（ストック経験値、中で保存済み）
@@ -14920,7 +14967,7 @@ function mgSyncFromMinigames(st){
   }finally{ mgSyncing = false; }
 }
 window.addEventListener("storage", e => {
-  if(e.key === MG_PENDING_LVUP_LSKEY || e.key === MG_PENDING_ALLY_LSKEY || e.key === MG_PLAYED_LSKEY || e.key === MG_PENDING_EVENT_LSKEY || e.key === MG_PENDING_CLEAR_LSKEY || e.key === KOJI_PENDING_DEFEAT_LSKEY){ try{ loadStats(); }catch(err){} }
+  if(e.key === MG_PENDING_LVUP_LSKEY || e.key === MG_PENDING_ALLY_LSKEY || e.key === TENGU_DESHI_LSKEY || e.key === MG_PLAYED_LSKEY || e.key === MG_PENDING_EVENT_LSKEY || e.key === MG_PENDING_CLEAR_LSKEY || e.key === KOJI_PENDING_DEFEAT_LSKEY){ try{ loadStats(); }catch(err){} }
 });
 /* 表現の魔術道（gihou_madousho.html、2026-10-03〜、試作）は「表現技法」（hyougen）。ほかと違い、まちがいでは下げず、
    正解1問ごとに＋1を、答えるたびにその場で書き足す（途中でやめてもそこまでの分は反映される。教員の指示）。 */
