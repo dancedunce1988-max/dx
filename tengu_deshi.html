@@ -2502,7 +2502,7 @@ const HB_KAN=['〇','一','二','三','四','五','六','七','八','九','十',
 const HB_TYPE_STAT={quiz:['chishiki','konki'], bakefuda:['kizuki','chishiki'], kuchi:['kizuki','kokoro'], run:['kiten','konki'], match:['kiten','chishiki'], yomu:['kokoro','chishiki'], bunpo:['chishiki','kokoro'], toro:['kiten','kizuki'], nikki:['kokoro','kizuki']};
 const HB_TRAIN=[
   {k:'maki', hint:'頭と体をきたえる（知識・根気）', icon:'🪓', name:'薪割り', type:'quiz', n:5, main:'chishiki', sub:'konki', cost:30, rw:1, desc:'4択で古語の意味を答える'},
-  {k:'fuda', hint:'見ぬく目をやしなう（気づき力・知識）', icon:'🦊', name:'化け札あらため', type:'bakefuda', n:6, main:'kizuki', sub:'chishiki', cost:30, rw:1, desc:'うその意味の札を見破る'},
+  {k:'fuda', hint:'見ぬく目をやしなう（気づき力・知識）', icon:'🦊', name:'化け札あらため', type:'bakefuda', n:6, rounds:5, main:'kizuki', sub:'chishiki', cost:30, rw:1, desc:'うその意味の札を見破る'},
   {k:'kuchi', hint:'見ぬく目と心をきたえる（気づき力・心構え）', icon:'👺', name:'口車見破り', type:'kuchi', n:6, main:'kizuki', sub:'kokoro', cost:25, rw:0.9, desc:'本当か、ちがうかを見破る'},
   {k:'sawa', hint:'すばやさと体をきたえる（機転・根気）', icon:'⛰️', name:'沢わたり', type:'run', n:8, sora:1, main:'kiten', sub:'konki', cost:35, rw:1.2, desc:'正しい意味の岩へ跳ぶ'},
   {k:'awase', hint:'頭の回転をよくする（機転・知識）', icon:'🃏', name:'言の葉あわせ', type:'match', n:5, main:'kiten', sub:'chishiki', cost:30, rw:1, desc:'古語と意味を組にする'},
@@ -2858,7 +2858,7 @@ function hbAskWord(n, head, cb, want){
 function hbMini(n, ev, head, train){
   const m=ev.mg;
   train=train||HB_TRAIN.find(x=>x.k===ev.trainK);
-  const it={k:'game', title:m.title, desc:train?((ev.mult&&ev.mult!==1?(ev.mult>1?'🔥 ':'💧 ')+ev.L.join('')+(ev.mult>1?'（今日は伸びが2倍！）':'（今日は伸びが0.6倍……）')+'　':'')+train.desc+'。正解率が高いほど、大きく伸びる'):'正解するほど、よい結果になる。', g:{type:m.type, n:m.n, lv:m.lv||0, sora:!!m.sora}};
+  const it={k:'game', title:m.title, desc:train?((ev.mult&&ev.mult!==1?(ev.mult>1?'🔥 ':'💧 ')+ev.L.join('')+(ev.mult>1?'（今日は伸びが2倍！）':'（今日は伸びが0.6倍……）')+'　':'')+train.desc+'。正解率が高いほど、大きく伸びる'):'正解するほど、よい結果になる。', g:{type:m.type, n:m.n, rounds:m.rounds, lv:m.lv||0, sora:!!m.sora}};
   $('succ').classList.remove('show');
   startGame(it, steps[pos], true);
   G.succ={ev, head, n, train, ok:0, ng:0};
@@ -2918,7 +2918,7 @@ function hbTrain(n,t){
   const ev = r<gr ? {mult:2, L:['颯：……今日は、わしが直々に見てやろう。','（師匠が、本気だ……！）']}
            : r<gr+bad ? {mult:.6, L:['（昨日の疲れが、残っている……。体が重い。）']}
            : {mult:1, L:[pick(['（よし。今日も、やるぞ。）','颯：始めよ。','（集中、集中……。）'])]};
-  ev.mg={type:t.type, n:t.n, lv:t.lv||0, sora:!!t.sora, main:t.main, sub:t.sub, title:'夕刻の修行「'+t.name+'」'};
+  ev.mg={type:t.type, n:t.n, rounds:t.rounds, lv:t.lv||0, sora:!!t.sora, main:t.main, sub:t.sub, title:'夕刻の修行「'+t.name+'」'};
   const head=t.icon+' '+t.name; ev.trainK=t.k; ev.tier='good';
   hbStartEvent(n, ev, head, null);
 }
@@ -3182,7 +3182,7 @@ function gBunpo(it){
 }
 /* --- 化け札あらため（九尾型）--- */
 function gFuda(it){
-  const pool=wordPool(it); G.score=0; G.miss=0; G.round=0; const ROUNDS=G.assist?1:2; const B=$('gBody');
+  const pool=wordPool(it); G.score=0; G.miss=0; G.round=0; const ROUNDS=it.g.rounds||(G.assist?1:2); const B=$('gBody'); /* 夕刻の修行は5回あらため（うその札2枚×5＝10問） */
   const TAUNT=['ふふ……この中に、わしの化け札がまじっておる。','見破れるものなら、見破ってみよ。','さて、今度はどうかな？'];
   function round(){
     if(G.round>=ROUNDS) return gResult(true,'化け札を '+G.score+' 枚見破った！（まちがい '+G.miss+'）', gFuda);
@@ -3190,7 +3190,7 @@ function gFuda(it){
     const used=ws.map(h=>DICT[h].m);
     const cards=shuffle(ws.map((h,k)=>{ if(k>=fakes) return {h,fake:false,m:DICT[h].m}; const m=fakeMeaning(h,used); used.push(m); return {h,fake:true,m}; }));
     const cols=innerWidth<=560?2:(n>=8?4:3);
-    B.innerHTML='<div class="fdStage"><div class="fdTop"><img id="fdImg" src="'+spr('ub06_pose1')+'"><div class="fdBubble" id="fdSay">'+TAUNT[G.round-1]+'<br><small>意味がうその札が <b>'+fakes+'枚</b>。見つけてタップ！</small></div><div class="fdLamps" id="fdLamps">'+'<i></i>'.repeat(fakes)+'</div></div>'+
+    B.innerHTML='<div class="fdStage"><div class="fdTop"><img id="fdImg" src="'+spr('ub06_pose1')+'"><div class="fdBubble" id="fdSay">'+TAUNT[Math.min(G.round-1,TAUNT.length-1)]+'<br><small>意味がうその札が <b>'+fakes+'枚</b>。見つけてタップ！</small></div><div class="fdLamps" id="fdLamps">'+'<i></i>'.repeat(fakes)+'</div></div>'+
       '<div class="fdGrid" style="grid-template-columns:repeat('+cols+',1fr)">'+cards.map((c,k)=>'<div class="fd" data-k="'+k+'" style="animation-delay:'+(k*0.07)+'s"><div class="face"><div class="fw">'+esc(c.h)+'</div><div class="fm">'+esc(c.m)+'</div></div><div class="back"><div class="seal">化</div><div class="bm">本当は「'+esc(DICT[c.h].m)+'」</div></div></div>').join('')+'</div></div>';
     gHead(it.title,'あらため '+G.round+' / '+ROUNDS+'　　まちがい '+G.miss);
     B.querySelectorAll('.fd').forEach(el=>{ fitText(el.querySelector('.fw'),26,10); fitText(el.querySelector('.fm'),16,10); fitText(el.querySelector('.bm'),14,9); });
