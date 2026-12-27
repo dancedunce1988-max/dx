@@ -1319,6 +1319,7 @@ SCRIPT.split('\n').forEach(raw=>{
         else if((m=/^route=([a-z,]+)$/.exec(tk))) c.route=m[1].split(',');
         else if((m=/^(c[0-9])=([a-z]+)$/.exec(tk))) (c.fl||(c.fl={}))[m[1]]=m[2];
         else if(tk==='loop') c.loop=true;
+        else if(tk==='eight') c.eight=true; /* 8つの道をすべて見たあと */
         else throw new Error('@if の書き方：'+line); });
       curCond=c; return; }
     /* 物語の分かれ道（2026-12-20）：@choice｜問い｜選択肢→道｜選択肢→道 need=道,道 */
@@ -1476,12 +1477,14 @@ $('affBox').addEventListener('click',e=>{ e.stopPropagation(); if(!gameActive) o
 /* 場面の分かれ道は「範囲の終わりまで進んだときの値」で決める（段階4＝100も、場面は3と同じ） */
 /* 中1・中2の分かれ道（2026-12-27〜、教員の指示）。SV.flags.c1＝第二章の選択、c2＝第四章の選択。
    まだ選んでいない古いセーブは、もとの物語と同じ道（FLAG_DEF）として読む */
-const FLAG_DEF={c1:'damaru', c2:'somuku'};
+/* c0＝序章の分かれ道（本当の道を歩むか）。8つの道をすべて見たあとにだけ出る（2026-12-27〜、教員の指示「九つめの分岐を最初期に」） */
+const FLAG_DEF={c0:'hoka', c1:'damaru', c2:'somuku'};
 function flagOf(k){ return (SV.flags&&SV.flags[k])||FLAG_DEF[k]; }
 function condOk(it){ const c=it.cond; if(!c) return true;
   if(c.fl && Object.keys(c.fl).some(k=>flagOf(k)!==c.fl[k])) return false;
   if(c.route && !c.route.includes(SV.route)) return false;
   if(c.loop && !Object.keys(SV.ends).length) return false;
+  if(c.eight && branchSeen()<8) return false;
   if(c.g && Math.min(3,affTier(c.g,true))!==c.t) return false;
   return true; }
 const TIER_NAME={4:'かけがえのない絆',3:'深いきずな',2:'心がかよいはじめた',1:'まだ遠い'};
@@ -1497,7 +1500,7 @@ const SHIORI={wakare:{n:'千代丸のことば',d:'「わがすゑは、今も�
   utagai:{n:'玄道の巻物の続き',d:'「千代丸、都にて、わが祖の養ひ子となりぬ」'}};
 /* 結末は27通り（2026-12-27〜、教員の指示）。
    中1の分かれ道（c1）×中2の分かれ道（c2）×第七章の道（別れ・うたがい）＝8つの道、それぞれに愛情度で3段階＝24。
-   8つの道をすべて見ると「本当の道」が選べるようになり（2026-12-27〜、もとは5つ）、その3段階を足して27 */
+   8つの道をすべて見ると、序章で「本当の道」を選べるようになり（2026-12-27〜、もとは5つ見ると第七章で）、その3段階を足して27 */
 const BRANCH_END={
   'wakare.kiku.iu':{n:'問う弟子',3:'問う弟子、教える師',2:'窓辺の羽',1:'まだ見ぬ答え'},
   'wakare.kiku.somuku':{n:'背中の笛',3:'書庫の天狗',2:'はさまれた羽',1:'背中の笛'},
@@ -1651,7 +1654,7 @@ function endsHtml(newShiori){
   const lab=k=>{ if(k==='makoto') return '<b>本当の道</b>'; const [r,a,c]=k.split('.'); return '<b>'+(r==='wakare'?'別れ':'うたがい')+'</b><small>'+FL_NAME[a]+'・'+FL_NAME[c]+'</small>'; };
   const bs=branchSeen(), sh=Object.keys(SHIORI).filter(r=>SV.ends[r]);
   return '<div class="endScroll"><div class="esT">🖼️ 結末の絵巻　'+endsSeenN()+' / 27</div>'+
-    '<div class="esP">見た道 '+bs+' / 8'+(bs>=8?'　🔖 本当の道が開いた（この先の十二日は、ステータスがいちばん伸びやすい）':'　（あと '+(8-bs)+'つで、本当の道が開く）')+'</div>'+
+    '<div class="esP">見た道 '+bs+' / 8'+(bs>=8?'　🔖 本当の道が開いた（序章「はじめの夏の日から」で選べる。その十二日は、ステータスがいちばん伸びやすい）':'　（あと '+(8-bs)+'つで、本当の道が開く）')+'</div>'+
     '<table class="esTb"><tr><th>道（中1・中2の選択）</th><th>きずな深い</th><th>ふつう</th><th>まだ遠い</th></tr>'+
     BRANCH_KEYS.map(k=>'<tr><th>'+lab(k)+'</th>'+cell(k,3)+cell(k,2)+cell(k,1)+'</tr>').join('')+'</table>'+
     (sh.length?'<div class="esS">🔖 記憶の栞　'+sh.map(r=>'<span title="'+esc(SHIORI[r].d)+'">'+esc(SHIORI[r].n)+'</span>').join('・')+'</div>':'')+
@@ -1675,9 +1678,9 @@ function renderChoice(it,i){
       setTimeout(()=>{ if(pos<steps.length-1) pos++; render(true); },450); }; });
 }
 /* 分かれ道を選んだら、この先で伸びやすくなる力を知らせる（2026-12-27〜） */
-function bentToast(c,f){ const b=HB_BENT[c]&&HB_BENT[c][f]; if(!b) return;
+function bentToast(c,f){ const b=HB_BENT[c]&&HB_BENT[c][f]; if(!b&&!(c==='c0'&&f==='makoto')) return;
   const d=document.createElement('div'); d.className='bentToast';
-  d.innerHTML='📈 この道では、<b>'+Object.keys(b).map(k=>HB_NAME[k]+(b[k]>=1.25?'◎':'○')).join('・')+'</b> が伸びやすくなった<br><small>（'+HB_BENT_WHY[f]+'）</small>';
+  d.innerHTML=!b?'🔖 本当の道へ。<br><b>この十二日は、ステータスがいちばん伸びやすい</b><br><small>（伸び ×'+HB_MAKOTO_MUL+'・高くなっても上がりにくくなりにくい）</small>':'📈 この道では、<b>'+Object.keys(b).map(k=>HB_NAME[k]+(b[k]>=1.25?'◎':'○')).join('・')+'</b> が伸びやすくなった<br><small>（'+HB_BENT_WHY[f]+'）</small>';
   document.body.appendChild(d); setTimeout(()=>d.classList.add('out'),3600); setTimeout(()=>d.remove(),4300); }
 /* 物語の終わり：常世山がもう一度、満月の夜へ（第七章から／序章から） */
 function showEndMenu(){
@@ -2705,7 +2708,8 @@ const HB_CAP_MAKOTO=[[55,1,1],[75,.7,.95],[88,.45,.75],[95,.25,.55],[101,.08,.35
 const HB_BENT={c1:{kiku:{kizuki:1.25,chishiki:1.1}, damaru:{kiten:1.25,konki:1.1}},
                c2:{iu:{kokoro:1.25,kizuki:1.1}, somuku:{chishiki:1.25,konki:1.1}}};
 const HB_BENT_WHY={kiku:'うわさを聞いた ― 見ぬく力・知ろうとする心', damaru:'ごまかした ― とっさの頭の回転・がまん', iu:'思いを言った ― まっすぐな心・人を見る目', somuku:'背を向けた ― ひとりで書に向かう・ねばり'};
-function hbMakoto(){ return branchSeen()>=8; }
+/* 本当の道の周回＝序章で「本当の道を歩む」を選んだとき（8つの道をすべて見たあとにだけ選べる） */
+function hbMakoto(){ return !!(SV.flags&&SV.flags.c0==='makoto'); }
 /* まだ選んでいない分かれ道は、伸びやすさに入れない（flagOf の決まった道は使わない） */
 function hbBent(k){ let m=1; ['c1','c2'].forEach(c=>{ const f=SV.flags&&SV.flags[c], b=f&&HB_BENT[c][f]; if(b&&b[k]) m*=b[k]; }); return m; }
 function hbBentMark(k){ const m=hbBent(k); return m>=1.25?'◎':m>1?'○':''; }
