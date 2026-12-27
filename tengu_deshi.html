@@ -1560,42 +1560,8 @@ Object.assign(END_GIFTS,{
 });
 END_GIFTS['makoto']=END_GIFTS.makoto;
 function giftOf(g,t){ if(g!==4) return GIFTS[g][t]; const k=SV.gift4r||'wakare'; return (END_GIFTS[k]||END_GIFTS[k.split('.')[0]]||END_GIFTS.wakare)[t]; }
-/* ===================== 章のゲームオーバー =====================
-   章の終わりで先へ進むとき、その章の正答率（問いかけ・一文読み・ゲームの1問ずつ）が50%以下ならゲームオーバー。
-   その章のはじめからやり直す（その章で答えた分は、愛情度からも取り消す）。答えが一つもない章は判定しない。 */
-const PASS_RATE=0.5;
-let gatePassed=-1; /* 試遊版で「このまま進む」を選んだ章 */
-function chapterGate(){
-  const cur=items[steps[pos]]; if(!cur || cur.k==='gift' || cur.k==='end') return false;
-  let p=pos+1; while(p<steps.length-1 && !condOk(items[steps[p]])) p++;
-  if(p>=steps.length) return false;
-  const nx=items[steps[p]]; if(nx.ch===cur.ch && nx.k!=='gift') return false;
-  const c=SV.chs[cur.ch]; if(!c) return false; const n=c.ok+c.ng;
-  if(!n || c.ok/n>PASS_RATE || gatePassed===cur.ch) return false;
-  showGameOver(cur.ch,c,p); return true;
-}
-const OVER_LINES=['たわけ者め！　言の葉ひとつ覚えられぬ弟子など、山の外へ放り出してくれるわ！','……これでは、先へは進めぬ。もう一度、やり直せ。','そなたなら、できるはずじゃ。……もう一度、ともに。'];
-function showGameOver(ch,c,nextP){
-  const n=c.ok+c.ng, r=Math.round(c.ok/n*100), name=chapters[ch].title.split('　')[0], phase=ch<=2?0:ch<=4?1:2;
-  gameActive=true; G={type:'over', it:{k:'over',g:{},title:''}, at:steps[pos], free:false}; document.body.classList.add('gaming'); $('game').classList.add('show'); $('gSkip').style.display='none';
-  gHead(name+'　ゲームオーバー','');
-  $('gBody').innerHTML='<div class="gIntro overBox"><img class="overImg" src="'+spr(phase===2?'ub06_defense':'ub06_attack')+'" alt="">'+
-    '<p class="overTitle">ゲームオーバー</p>'+
-    '<p>颯「'+esc(OVER_LINES[phase])+'」</p>'+
-    '<p style="font-size:15px">'+esc(name)+'の正答率　<b>'+r+'%</b>（○'+c.ok+'　×'+c.ng+'）<br><small style="opacity:.85">正答率が50%をこえると、次へ進める。</small></p>'+
-    '<button class="gBtn" id="gGo">'+esc(name)+'をやり直す</button>'+(TRIAL?'<button class="gBtn sub" id="gNext">（試遊版）このまま進む</button>':'')+'</div>';
-  const close=()=>{ gameActive=false; G=null; document.body.classList.remove('gaming'); $('game').classList.remove('show'); $('gBody').innerHTML=''; };
-  $('gGo').onclick=()=>{ close(); retryChapter(ch); };
-  if($('gNext')) $('gNext').onclick=()=>{ close(); gatePassed=ch; pos=nextP; render(true); };
-}
-function retryChapter(ch){
-  const c=SV.chs[ch]||{ok:0,ng:0}, g=rangeOfCh(ch), a=SV.aff[g];
-  if(a){ a.ok=Math.max(0,a.ok-c.ok); a.ng=Math.max(0,a.ng-c.ng); a.f=rangeProg(g); }
-  delete SV.chs[ch]; gatePassed=-1;
-  const from=chapters[ch].idx, to=chapters[ch+1]?chapters[ch+1].idx:items.length;
-  Object.keys(SV.ans).forEach(i=>{ if(+i>=from && +i<to) delete SV.ans[i]; });
-  persist(); pos=steps.indexOf(from); render(false);
-}
+/* 章のゲームオーバー（正答率50%以下でその章をやり直す）は、2026-12-27〜、教員の指示「やり直しできると緊迫感がない」でなくした。
+   正答率が低いと、愛情度が上がらずステータスも伸びないので、その分は結末に響く */
 
 /* プチエンディング：中1・中2・中3の範囲を終えたときの「〜の巻　完」 */
 const PETIT={1:{t:'中1の巻　完',s:'山賊の言葉ひとつわからなかったソラが、<br>師匠の言葉を、半分は聞き取れるようになった。'},
@@ -1973,7 +1939,6 @@ function next(){
   if(askPending){ if(typing&&finishTyping) finishTyping(); return; }
   if(typing&&finishTyping){ finishTyping(); return; }
   if(items[steps[pos]].k==='end') return;
-  if(chapterGate()) return;
   if(pos<steps.length-1) pos++;
   render(true);
 }
@@ -2551,7 +2516,7 @@ function rangeText(it,i){
 function gHead(title,stat){ $('gTitle').innerHTML=(G&&G.it&&G.it.k==='game'?'<span class="gGr">'+gradeText(G.it,G.at)+'</span>':'')+esc(title); $('gStat').innerHTML=stat||''; }
 /* 物語の修行の途中で更新（読み込み直し）しても、まちがいのない状態からやり直せないように（2026-12-27〜、教員の指示）。
    はじめたときに SV.gip を書き、終わったら消す。読み込んだときに残っていたら、その回は「失敗」として記録する */
-if(SV.gip){ const k=SV.gip.key; SV.fail[k]=(SV.fail[k]||0)+1; SV.gipNote=k; delete SV.gip; persist(); }
+if(SV.gip){ const k=SV.gip.key; SV.fail[k]=(SV.fail[k]||0)+1; SV.gipNote=k; if(SV.gip.at!=null&&SV.hibi){ (SV.hibi.sg||(SV.hibi.sg={}))[SV.gip.at]=1; } /* 途中でやめた修行も、ステータスは1回目の分だけ */ delete SV.gip; persist(); }
 /* はじめて出る問題の形なら、「出題内容（考え方）」を、はじめる前に見せる（2026-12-27〜、教員の指示）。
    物語の修行は一度遊ぶまで、夕刻の修行・出来事のミニゲームは、その形をはじめて遊ぶときに出す。文法道場は、問う文法ごとに */
 const GAME_HOW={
@@ -2586,7 +2551,7 @@ function startGame(it, at, free){
   if(!free && hintOn()){ B.querySelector('#gGo').insertAdjacentHTML('beforebegin','<label class="hintChk"><input type="checkbox" id="gHint"> 💡 ヒントありで挑む<small>（やさしくなるが、ステータスが上がりにくい）</small></label>'); }
   { if(!SV.howSeen) SV.howSeen={}; const hk=gameHowKey(it), isNew=free?!SV.howSeen[hk]:!SV.played[G.at]&&it.g.set!=='letter';
     if(isNew){ B.querySelector('.gIntro > p').insertAdjacentHTML('afterend', gameHowHtml(it)); } }
-  $('gGo').onclick=()=>{ SV.howSeen[gameHowKey(it)]=1; persist(); if(!G.free){ SV.gip={key:it.title}; persist(); if($('gHint')&&$('gHint').checked){ G.hint=true; G.assist=Math.max(G.assist,1); } } };
+  $('gGo').onclick=()=>{ SV.howSeen[gameHowKey(it)]=1; persist(); if(!G.free){ SV.gip={key:it.title, at:G.at}; persist(); if($('gHint')&&$('gHint').checked){ G.hint=true; G.assist=Math.max(G.assist,1); } } };
   $('gGo').addEventListener('click',()=>({nikki:gNikki, quiz:gQuiz, bakefuda:gFuda, kuchi:gKuchi, match:gMatch, run:gRun, bunpo:gBunpo, yomu:gBunpo, toro:gToro}[it.g.type]||endGame)(it));
 }
 /* ===================== 満月までの十二日（2026-12-26〜、教員の指示） =====================
@@ -2736,7 +2701,9 @@ function hbDayCard(it,i){
   card.classList.add('show'); $('box').style.visibility='hidden'; $('letter').classList.remove('show');
 }
 /* 物語の中の修行・問いかけで上がる分 */
-function hbStoryAns(type){ if(!G||G.free||G.succ||!G.it||G.it.k!=='game'||!(DAY_AT[G.at]||DAY_AT[steps[pos]])) return; const s=HB_TYPE_STAT[type]||['chishiki','konki']; G.hbc=(G.hbc||0)+1; if(G.hint&&G.hbc%2) return; /* ヒントありは半分 */ /* 正解2つで主＋1、4つで副＋1（物語だけで上がりきらないように） */ const g={}; if(G.hbc%2===0) g[s[0]]=1; if(G.hbc%4===0) g[s[1]]=(g[s[1]]||0)+1; if(Object.keys(g).length) hbGain(g); }
+function hbStoryAns(type){ if(!G||G.free||G.succ||!G.it||G.it.k!=='game'||!(DAY_AT[G.at]||DAY_AT[steps[pos]])) return;
+  /* 物語の修行は、その周回の1回目だけステータスが上がる（失敗して「もう一度」挑んだ分は上がらない。2026-12-27〜） */
+  if(G.hbRep==null) G.hbRep=!!(hbSV().sg&&hbSV().sg[G.at]); if(G.hbRep) return; const s=HB_TYPE_STAT[type]||['chishiki','konki']; G.hbc=(G.hbc||0)+1; if(G.hint&&G.hbc%2) return; /* ヒントありは半分 */ /* 正解2つで主＋1、4つで副＋1（物語だけで上がりきらないように） */ const g={}; if(G.hbc%2===0) g[s[0]]=1; if(G.hbc%4===0) g[s[1]]=(g[s[1]]||0)+1; if(Object.keys(g).length) hbGain(g); }
 /* ヒント（2026-12-27〜、教員の指示）。はじめは中2・中3の範囲だけ「💡 ヒント」を出す。メニューで中1にもつけられる。
    ヒントを使った問いでは、ステータスが上がらない（物語の修行は「ヒントあり」を選ぶと、上がり方が半分以下になる） */
 function hintKey(){ const i=steps[Math.max(0,Math.min(pos,steps.length-1))]; return Math.min(3, rangeOfCh(items[i].ch)); }
@@ -3147,7 +3114,6 @@ function endGame(skipped){
   gameActive=false; G=null; document.body.classList.remove('gaming'); $('game').classList.remove('show'); $('gBody').innerHTML='';
   if(succ){ succAfterTrain(); return; }
   if(free){ openMenu('games'); return; }
-  if(chapterGate()) return;
   if(pos<steps.length-1){ pos++; render(true); }
 }
 function gResult(ok, line, retryFn){
@@ -3159,14 +3125,14 @@ function gResult(ok, line, retryFn){
     $('gBody').innerHTML='<div class="gIntro"><img src="'+spr('ub06_pose2')+'" style="width:130px;opacity:.85"><p style="font-size:20px;color:#ffe9b0">……読めた。</p><p>颯の手紙を、さいごまで自分の力で読んだ。</p><button class="gBtn" id="gNext">'+(G.free?'一覧へもどる':'手紙を、もう一度ながめる')+'</button></div>';
     $('gNext').onclick=()=>endGame(false); return; }
   const key=G.it.title; if(ok){ SV.best[key]=Math.max(SV.best[key]||0, G.score||0); delete SV.fail[key]; } else SV.fail[key]=(SV.fail[key]||0)+1;
-  SV.played[G.at]=1; persist(); G.assist=Math.min(3, SV.fail[key]||0);
+  SV.played[G.at]=1; if(!G.free&&SV.hibi){ (SV.hibi.sg||(SV.hibi.sg={}))[G.at]=1; } persist(); G.assist=Math.min(3, SV.fail[key]||0);
   const canGo = ok || G.free || TRIAL || (SV.fail[key]||0)>=2;
   const B=$('gBody');
   B.innerHTML='<div class="gIntro"><img src="'+spr(ok?'ub06_pose2':'ub06_attack')+'" style="width:130px"><p style="font-size:20px" class="'+(ok?'ok':'ng')+'">'+(ok?'見事！':'まだまだ！')+'</p><p>'+line+'</p>'+(G.lvUp?'<p class="lvSum">📈 ジャンル「'+MG_CAT_NAME[mgCat()]+'」　レベル <b>＋'+G.lvUp+'</b></p>':'')+
-    (ok?'':'<p style="font-size:14px;opacity:.85">次は少しやさしくなるぞ。'+(canGo?'':'もう一度、挑んでみよ。')+'</p>')+
-    (ok? '<button class="gBtn" id="gNext">'+(G.free?'一覧へもどる':'物語を進める')+'</button><button class="gBtn sub" id="gRetry">もう一度</button>'
+    (ok?'':'<p style="font-size:14px;opacity:.85">次は少しやさしくなるぞ。'+(canGo?'':'もう一度、挑んでみよ。')+(G.free?'':'<br><small>（もう一度挑んでも、ステータスは上がらない）</small>')+'</p>')+
+    (ok? '<button class="gBtn" id="gNext">'+(G.free?'一覧へもどる':'物語を進める')+'</button>'+(G.free?'<button class="gBtn sub" id="gRetry">もう一度</button>':'') /* 物語の中では、成功したらもう一度はない（2026-12-27〜） */
        : '<button class="gBtn" id="gRetry">もう一度（やさしく）</button>'+(canGo?'<button class="gBtn sub" id="gNext">'+(G.free?'一覧へもどる':'このまま進む')+'</button>':''))+'</div>';
-  if($('gNext')) $('gNext').onclick=()=>endGame(false); $('gRetry').onclick=()=>retryFn(G.it);
+  if($('gNext')) $('gNext').onclick=()=>endGame(false); if($('gRetry')) $('gRetry').onclick=()=>retryFn(G.it);
 }
 
 /* --- ソラの日記（2026-12-18、教員の指摘「新出の語句が続いて置いてけぼりになる」）---
