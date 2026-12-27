@@ -727,6 +727,7 @@ body.hibi:not(.gaming):not(.titling) #letter{top:calc(var(--hbH,56px) + 48px);he
 .eSay{font-size:19px;margin-bottom:26px}.eSay b{display:block;font-size:14px;color:#ffd98a;margin-bottom:4px}.eSay.mono{font-style:normal;opacity:.9}
 .eH{font-size:20px;color:#ffe9b0;letter-spacing:.15em;margin:6px 0 10px;text-align:center}
 .eSub{text-align:center;font-size:14px;opacity:.85;margin-bottom:20px}
+.eFl{font-size:15px;opacity:.9;margin:6px 0}
 .eTop{margin-top:14px;font-size:14px;opacity:.9}
 .eScroll{width:100%;max-width:440px;height:min(62vh,520px);overflow:hidden;position:relative;-webkit-mask-image:linear-gradient(transparent,#000 12%,#000 88%,transparent);mask-image:linear-gradient(transparent,#000 12%,#000 88%,transparent)}
 .eRollIn{position:absolute;left:0;right:0;top:100%;animation:eRoll 26s linear forwards}
@@ -1259,7 +1260,7 @@ body.gaming .topbtn{display:none}
 <script src="tengu_yomu_data.js?v=14.73"></script>
 <script src="tengu_toro_data.js?v=14.73"></script>
 <script src="tengu_more_q.js?v=14.73"></script>
-<script src="tengu_story_script.js?v=15.10"></script>
+<script src="tengu_story_script.js?v=15.12"></script>
 <script>
 /* ===================== 背景 ===================== */
 const BG = {
@@ -1305,12 +1306,13 @@ SCRIPT.split('\n').forEach(raw=>{
     if(cmd==='if'){ const c={}; arg.trim().split(/\s+/).forEach(tk=>{ let m;
         if((m=/^(g[123]|all)=([123])$/.exec(tk))){ c.g=m[1]==='all'?4:+m[1][1]; c.t=+m[2]; }
         else if((m=/^route=([a-z,]+)$/.exec(tk))) c.route=m[1].split(',');
+        else if((m=/^(c[0-9])=([a-z]+)$/.exec(tk))) (c.fl||(c.fl={}))[m[1]]=m[2];
         else if(tk==='loop') c.loop=true;
         else throw new Error('@if の書き方：'+line); });
       curCond=c; return; }
     /* 物語の分かれ道（2026-12-20）：@choice｜問い｜選択肢→道｜選択肢→道 need=道,道 */
     if(cmd==='choice'){ const parts=arg.split('｜').slice(1); const q=parts.shift()||'';
-      const opts=parts.map(x=>{ const m=/^(.*?)→([a-z]+)(?:\s+need=([a-z,]+))?$/.exec(x.trim()); if(!m) throw new Error('@choice の書き方：'+line); return {t:m[1], route:m[2], need:m[3]?m[3].split(','):null}; });
+      const opts=parts.map(x=>{ const m=/^(.*?)→(?:(c[0-9])=)?([a-z]+)(?:\s+need=([a-z,]+))?$/.exec(x.trim()); if(!m) throw new Error('@choice の書き方：'+line); return {t:m[1], fk:m[2]||null, route:m[3], need:m[4]?m[4].split(','):null}; });
       items.push({k:'choice', q, opts, ch}); return; }
     if(cmd==='fi'){ curCond=null; return; }
     if(cmd==='gift'){ items.push({k:'gift', g:+arg.trim(), ch}); return; }
@@ -1351,10 +1353,10 @@ if(!SV.played) SV.played={}; if(!SV.fc) SV.fc={}; if(!SV.myDecks) SV.myDecks=[];
 function persist(){ try{ localStorage.setItem(SAVE_KEY, JSON.stringify(SV)); }catch(e){} }
 let pos=0;
 function chapterOf(p){ const i=steps[p]; return chapters[items[i].ch]?chapters[items[i].ch].title:''; }
-function snap(){ return {pos, aff:JSON.parse(JSON.stringify(SV.aff)), gifts:Object.assign({},SV.gifts), chs:JSON.parse(JSON.stringify(SV.chs)), route:SV.route||'', time:new Date().toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}), ch:chapterOf(pos)}; }
+function snap(){ return {pos, aff:JSON.parse(JSON.stringify(SV.aff)), gifts:Object.assign({},SV.gifts), chs:JSON.parse(JSON.stringify(SV.chs)), route:SV.route||'', flags:Object.assign({},SV.flags||{}), time:new Date().toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}), ch:chapterOf(pos)}; }
 function autosave(){ SV.auto=snap(); if(pos>SV.maxPos) SV.maxPos=pos; persist(); }
 /* セーブ枠・つづきから：その時点の愛情度と贈り物も一緒にもどす */
-function restoreSnap(sn){ pos=Math.min(sn.pos,steps.length-1); if(sn.aff){ SV.aff=JSON.parse(JSON.stringify(sn.aff)); SV.gifts=Object.assign({},sn.gifts||{}); SV.chs=JSON.parse(JSON.stringify(sn.chs||{})); SV.route=sn.route||''; persist(); } }
+function restoreSnap(sn){ pos=Math.min(sn.pos,steps.length-1); if(sn.aff){ SV.aff=JSON.parse(JSON.stringify(sn.aff)); SV.gifts=Object.assign({},sn.gifts||{}); SV.chs=JSON.parse(JSON.stringify(sn.chs||{})); SV.route=sn.route||''; SV.flags=Object.assign({},sn.flags||{}); persist(); } }
 
 /* ===================== 愛情度 =====================
    範囲：1＝序章〜第二章（中1）、2＝第三章〜第四章（中2）、3＝第五章〜第六章（中3）、4＝第七章〜終章（しめくくり）
@@ -1376,7 +1378,7 @@ function rangeSpan(g){
 }
 /* 範囲の問題数のめやす：問いかけ・一文読み＝1、ゲーム＝出題数（なければ5） */
 let RANGE_N=null;
-function rangeN(g){ if(!RANGE_N){ RANGE_N={}; for(let k=1;k<=4;k++){ const [s0,e]=rangeSpan(k); let n=0; for(let i=s0;i<e;i++){ const it=items[i]; if(it.cond&&it.cond.route&&!it.cond.route.includes('wakare')) continue; if(it.k==='ask'||it.k==='yomu') n++; else if(it.k==='game'&&!(it.g.type==='yomu'&&it.g.set)) n+=(+it.g.n||5); } RANGE_N[k]=Math.max(1,n); } } return RANGE_N[g]; }
+function rangeN(g){ if(!RANGE_N){ RANGE_N={}; for(let k=1;k<=4;k++){ const [s0,e]=rangeSpan(k); let n=0; for(let i=s0;i<e;i++){ const it=items[i]; if(it.cond&&it.cond.route&&!it.cond.route.includes('wakare')) continue; if(it.cond&&it.cond.fl&&Object.keys(it.cond.fl).some(k=>it.cond.fl[k]!==FLAG_DEF[k])) continue; if(it.k==='ask'||it.k==='yomu') n++; else if(it.k==='game'&&!(it.g.type==='yomu'&&it.g.set)) n+=(+it.g.n||5); } RANGE_N[k]=Math.max(1,n); } } return RANGE_N[g]; }
 function rangeProg(g){ const a=SV.aff[g]; return a?Math.min(1,(a.ok+a.ng)/rangeN(g)):0; }
 /* final=true のときは、範囲の終わりまで進んだとき（f=1）の値＝場面の分かれ道・贈り物の判定に使う */
 const AFF_FULL_ACC=90;
@@ -1461,7 +1463,12 @@ function openAff(){
 }
 $('affBox').addEventListener('click',e=>{ e.stopPropagation(); if(!gameActive) openAff(); });
 /* 場面の分かれ道は「範囲の終わりまで進んだときの値」で決める（段階4＝100も、場面は3と同じ） */
+/* 中1・中2の分かれ道（2026-12-27〜、教員の指示）。SV.flags.c1＝第二章の選択、c2＝第四章の選択。
+   まだ選んでいない古いセーブは、もとの物語と同じ道（FLAG_DEF）として読む */
+const FLAG_DEF={c1:'damaru', c2:'somuku'};
+function flagOf(k){ return (SV.flags&&SV.flags[k])||FLAG_DEF[k]; }
 function condOk(it){ const c=it.cond; if(!c) return true;
+  if(c.fl && Object.keys(c.fl).some(k=>flagOf(k)!==c.fl[k])) return false;
   if(c.route && !c.route.includes(SV.route)) return false;
   if(c.loop && !Object.keys(SV.ends).length) return false;
   if(c.g && Math.min(3,affTier(c.g,true))!==c.t) return false;
@@ -1511,6 +1518,7 @@ function retryRange(g){
   for(let k=g;k<=4;k++){ if(SV.aff[k]) SV.aff[k]={start:AFF_FIRST, ok:0, ng:0, f:0}; delete SV.gifts[k]; }
   for(let k=g+1;k<=4;k++) delete SV.aff[k];
   SV.route=''; /* 分かれ道は第七章なので、どの範囲からやり直しても選び直す */
+  if(!SV.flags) SV.flags={}; if(g<=1) delete SV.flags.c1; if(g<=2) delete SV.flags.c2; /* 中1・中2の分かれ道は、その範囲からやり直すときだけ選び直す */
   Object.keys(SV.chs).forEach(c=>{ if(+c>=RANGE_CH[g]) delete SV.chs[c]; });
   const from=chapters[RANGE_CH[g]].idx; Object.keys(SV.ans).forEach(i=>{ if(+i>=from) delete SV.ans[i]; });
   persist(); pos=steps.indexOf(from); render(false);
@@ -1612,7 +1620,7 @@ function renderChoice(it,i){
   box.className='show'; numberize(box.querySelectorAll('button'));
   box.querySelectorAll('button').forEach((b,k)=>{ setTimeout(()=>fitText(b,17,11),0);
     b.onclick=e=>{ e.stopPropagation(); if(!askPending||b.disabled) return;
-      askPending=false; SV.route=opts[k].route; persist(); b.classList.add('right'); box.classList.add('answered'); updBack();
+      askPending=false; if(opts[k].fk){ (SV.flags||(SV.flags={}))[opts[k].fk]=opts[k].route; } else SV.route=opts[k].route; persist(); b.classList.add('right'); box.classList.add('answered'); updBack();
       if(finishTyping) finishTyping();
       setTimeout(()=>{ if(pos<steps.length-1) pos++; render(true); },450); }; });
 }
@@ -1622,7 +1630,7 @@ function showEndMenu(){
   box.innerHTML='<button type="button" id="eLoop7">⛰️ もう一度、満月の夜へ（第七章から）</button><button type="button" id="eLoop0">🌅 はじめの夏の日から（序章から）</button><button type="button" id="eTitle">タイトルへ</button>';
   box.className='show';
   $('eLoop7').onclick=e=>{ e.stopPropagation(); retryRange(4); };
-  $('eLoop0').onclick=e=>{ e.stopPropagation(); SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; SV.route=''; SV.hibi=null; SV.maxPos=0; persist(); pos=0; render(false); };
+  $('eLoop0').onclick=e=>{ e.stopPropagation(); SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; SV.route=''; SV.flags={}; SV.hibi=null; SV.maxPos=0; persist(); pos=0; render(false); };
   $('eTitle').onclick=e=>{ e.stopPropagation(); showTitle(); };
   box.insertAdjacentHTML('afterbegin','<button type="button" id="eRoll">🎞️ エンディングをもう一度見る</button>');
   $('eRoll').onclick=e=>{ e.stopPropagation(); showEnding(); };
@@ -1642,6 +1650,9 @@ const END_EPI={
   kiten:{t:'風読みの弟子',s:'{n}は、こまったときほど、すばやく頭が回るようになった。迷ったときは、まず一歩。山の風を読んだあの十二日間が、{n}の足を軽くした。'},
   konki:{t:'不屈の弟子',s:'{n}は、あきらめない子になった。むずかしい古文も、一文ずつ、何度でも。……地獄の薪割りに比べれば、なんでもない。'},
   kokoro:{t:'心正しき弟子',s:'{n}は、何かを始める前に、すっと背すじをのばすようになった。山で覚えた言の葉は、今も、{n}の胸の中で、静かに灯っている。'}};
+/* 中1・中2の分かれ道で、その後の文が少し変わる */
+const END_FL={c1:{kiku:'うわさより、自分の目で読む。最初の夜に天狗へ問いかけたあの勇気は、{n}の中に、ずっと残った。',damaru:'聞けなかった最初の夜を、{n}はときどき思い出す。そのたびに、知りたいことは、ちゃんと聞こうと決めている。'},
+  c2:{iu:'「知りたい」と言えたあの夜から、{n}は、人の心に、まっすぐ向き合えるようになった。',somuku:'背中で聞いた、さびしい笛の音。{n}は今も、ときどき、あの音を思い出す。'}};
 const END_RANKT={S:'伝説の',A:'天狗も認める',B:'一人前の',C:'見習いの',D:'修行中の',E:'駆け出しの',F:'駆け出しの',G:'駆け出しの'};
 function endTop(st){ return HB_KEYS.reduce((a,k)=>st[k]>st[a]?k:a, HB_KEYS[0]); }
 function endRadar(st){
@@ -1668,7 +1679,7 @@ function showEnding(){
         '<div class="eT tierName t'+t+'">颯とのきずな：'+TIER_NAME[t]+'</div></div>'+tapNext(); bind(); },
     ()=>{ const L=END_LAST[r][t], top=endTop(st), E=END_EPI[top];
       IN.innerHTML='<div class="eEpi">'+(L[0]?'<div class="eSay"><b>'+esc(L[0])+'</b>「'+esc(L[1])+'」</div>':'<div class="eSay mono">'+esc(L[1])+'</div>')+
-        '<div class="eH">― '+esc(n)+'のその後 ―</div><p>'+esc(E.s.split('{n}').join(n))+'</p>'+
+        '<div class="eH">― '+esc(n)+'のその後 ―</div><p>'+esc(E.s.split('{n}').join(n))+'</p>'+['c1','c2'].map(k=>'<p class="eFl">'+esc(END_FL[k][flagOf(k)].split('{n}').join(n))+'</p>').join('')+
         '<div class="eTop">いちばん伸びた力：<b>'+HB_NAME[top]+'</b>（'+hbRank(st[top])+'）</div></div>'+tapNext(); bind(); },
     ()=>{ const rows=chapters.map((c,ci)=>{ const x=SV.chs[ci]; const nn=x?x.ok+x.ng:0; return '<div class="eRow"><span>'+esc(c.title)+'</span><b>'+(nn?Math.round(x.ok/nn*100)+'%':'―')+'</b></div>'; }).join('');
       const gifts=[1,2,3,4].map(g=>{ const tt=SV.gifts[g]; if(!tt) return ''; const G0=giftOf(g,tt); return '<div class="eRow"><span>'+G0.i+' '+esc(G0.n)+'</span></div>'; }).join('');
@@ -2400,8 +2411,8 @@ function hideTitle(){ $('title').classList.remove('show'); document.body.classLi
 let tNewSure=false;
 function _tNewOld(){ /* タイトルの「はじめから」は2026-12-27になくした（教員の指示）。記録がないときは「つづきから」で最初から始まる */
   if(SV.auto && !tNewSure){ tNewSure=true; $('tNew').textContent='本当に？（愛情度・贈り物も最初から）'; return; }
-  askHeroName(()=>{ SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; SV.route=''; SV.hibi=null; persist(); pos=0; hideTitle(); render(false); }, showTitle); };
-$('tCont').onclick=()=>{ if(!SV.auto){ askHeroName(()=>{ SV.maxPos=0; SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; SV.route=''; SV.hibi=null; persist(); pos=0; hideTitle(); render(false); }, showTitle); return; } restoreSnap(SV.auto); hideTitle(); render(false); };
+  askHeroName(()=>{ SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; SV.route=''; SV.flags={}; SV.hibi=null; persist(); pos=0; hideTitle(); render(false); }, showTitle); };
+$('tCont').onclick=()=>{ if(!SV.auto){ askHeroName(()=>{ SV.maxPos=0; SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; SV.route=''; SV.flags={}; SV.hibi=null; persist(); pos=0; hideTitle(); render(false); }, showTitle); return; } restoreSnap(SV.auto); hideTitle(); render(false); };
 $('tLoad').onclick=()=>{ openMenu('load'); };
 $('tGames').onclick=()=>{ openMenu('games'); };
 $('hbBar').onclick=e=>{ e.stopPropagation(); hbStatusOpen(); };
