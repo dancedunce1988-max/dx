@@ -1560,16 +1560,6 @@ Object.assign(END_GIFTS,{
 });
 END_GIFTS['makoto']=END_GIFTS.makoto;
 function giftOf(g,t){ if(g!==4) return GIFTS[g][t]; const k=SV.gift4r||'wakare'; return (END_GIFTS[k]||END_GIFTS[k.split('.')[0]]||END_GIFTS.wakare)[t]; }
-/* 範囲をやり直す：その範囲（とそれより後）の愛情度・贈り物・問いかけの記録を消して、範囲のはじめの章へ */
-function retryRange(g){
-  for(let k=g;k<=4;k++){ if(SV.aff[k]) SV.aff[k]={start:AFF_FIRST, ok:0, ng:0, f:0}; delete SV.gifts[k]; }
-  for(let k=g+1;k<=4;k++) delete SV.aff[k];
-  SV.route=''; /* 分かれ道は第七章なので、どの範囲からやり直しても選び直す */
-  if(!SV.flags) SV.flags={}; if(g<=1) delete SV.flags.c1; if(g<=2) delete SV.flags.c2; /* 中1・中2の分かれ道は、その範囲からやり直すときだけ選び直す */
-  Object.keys(SV.chs).forEach(c=>{ if(+c>=RANGE_CH[g]) delete SV.chs[c]; });
-  const from=chapters[RANGE_CH[g]].idx; Object.keys(SV.ans).forEach(i=>{ if(+i>=from) delete SV.ans[i]; });
-  persist(); pos=steps.indexOf(from); render(false);
-}
 /* ===================== 章のゲームオーバー =====================
    章の終わりで先へ進むとき、その章の正答率（問いかけ・一文読み・ゲームの1問ずつ）が50%以下ならゲームオーバー。
    その章のはじめからやり直す（その章で答えた分は、愛情度からも取り消す）。答えが一つもない章は判定しない。 */
@@ -1618,7 +1608,8 @@ function petitHtml(g){
   return '<div class="petit"><div class="pt">〜 '+P.t+' 〜</div><div class="ps">'+P.s+'</div>'+
     '<div class="pn"><span>この巻で覚えた言の葉<b>'+inR+'</b></span>'+(g>1?'<span>言の葉帳の言葉（合計）<b>'+known.length+'</b></span>':'')+'</div></div>';
 }
-/* 学年の区切りの画面：愛情度の段階・正答率・贈り物。やり直しもここから */
+/* 学年の区切りの画面：愛情度の段階・正答率・贈り物。
+   2026-12-27〜、教員の指示「やり直しできると緊迫感がない」で、ここからのやり直し（範囲・第七章から）はなくした */
 function showGradeEnd(it){
   if(SV.aff[it.g]) SV.aff[it.g].f=1; /* 範囲の終わり＝ここで仕上がり */
   const g=it.g, t=affTier(g), v=Math.round(affVal(g)), a=SV.aff[g]||{ok:0,ng:0}, n=a.ok+a.ng, r=routeOf();
@@ -1640,12 +1631,10 @@ function showGradeEnd(it){
     '<div class="giftCard"><span class="gi">'+gift.i+'</span><div><small>颯からの贈り物</small><b>'+esc(gift.n)+'</b><small>'+esc(gift.d)+'</small></div></div>'+
     '<p style="font-size:14px;opacity:.85">'+hint+'</p>'+(g===4?endsHtml(newShiori):'')+
     (g>=3&&hbReached()?'<div style="background:rgba(255,255,255,.06);border-radius:10px;padding:8px;margin:8px 0">'+hbStatusHtml(true)+'</div>':'')+
-    '<button class="gBtn" id="gNext">'+(g===4?'次へ':'物語を進める')+'</button><button class="gBtn sub" id="gRetry">'+(g===4?'第七章から':RANGE_NAME[g]+'を')+'やり直す</button></div>';
+    '<button class="gBtn" id="gNext">'+(g===4?'次へ':'物語を進める')+'</button></div>';
   const close=()=>{ gameActive=false; G=null; document.body.classList.remove('gaming'); $('game').classList.remove('show'); $('gBody').innerHTML=''; };
   hbBindReg($('gBody'));
   $('gNext').onclick=()=>{ close(); next(); };
-  let sure=false;
-  $('gRetry').onclick=()=>{ if(!sure){ sure=true; $('gRetry').textContent='本当にやり直す？（愛情度と贈り物が、'+(g===4?'第七章':RANGE_NAME[g])+'のはじめにもどる）'; return; } close(); retryRange(g); };
 }
 
 /* 結末の絵巻：三つの道と、見た結末のうち一番よい段階。まだの道は題名を伏せる */
@@ -1682,13 +1671,11 @@ function bentToast(c,f){ const b=HB_BENT[c]&&HB_BENT[c][f]; if(!b&&!(c==='c0'&&f
   const d=document.createElement('div'); d.className='bentToast';
   d.innerHTML=!b?'🔖 本当の道へ。<br><b>この十二日は、ステータスがいちばん伸びやすい</b><br><small>（伸び ×'+HB_MAKOTO_MUL+'・高くなっても上がりにくくなりにくい）</small>':'📈 この道では、<b>'+Object.keys(b).map(k=>HB_NAME[k]+(b[k]>=1.25?'◎':'○')).join('・')+'</b> が伸びやすくなった<br><small>（'+HB_BENT_WHY[f]+'）</small>';
   document.body.appendChild(d); setTimeout(()=>d.classList.add('out'),3600); setTimeout(()=>d.remove(),4300); }
-/* 物語の終わり：常世山がもう一度、満月の夜へ（第七章から／序章から） */
+/* 物語の終わり：常世山がもう一度、満月の夜へ（序章からだけ。2026-12-27〜、章だけのくり返しはなくした） */
 function showEndMenu(){
   const box=$('askBox'), all=ROUTES.every(r=>SV.ends[r]);
-  box.innerHTML='<button type="button" id="eLoop7">⛰️ もう一度、満月の夜へ（第七章から）</button><button type="button" id="eLoop3">🍂 中2の分かれ道から（第三章から）</button><button type="button" id="eLoop0">🌅 はじめの夏の日から（序章から）</button><button type="button" id="eTitle">タイトルへ</button>';
+  box.innerHTML='<button type="button" id="eLoop0">🌅 はじめの夏の日から（序章から）</button><button type="button" id="eTitle">タイトルへ</button>';
   box.className='show';
-  $('eLoop7').onclick=e=>{ e.stopPropagation(); retryRange(4); };
-  $('eLoop3').onclick=e=>{ e.stopPropagation(); retryRange(2); };
   $('eLoop0').onclick=e=>{ e.stopPropagation(); SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; SV.route=''; SV.flags={}; SV.hibi=null; SV.maxPos=0; persist(); pos=0; render(false); };
   $('eTitle').onclick=e=>{ e.stopPropagation(); showTitle(); };
   box.insertAdjacentHTML('afterbegin','<button type="button" id="eRoll">🎞️ エンディングをもう一度見る</button>');
@@ -3173,7 +3160,7 @@ function gResult(ok, line, retryFn){
     $('gNext').onclick=()=>endGame(false); return; }
   const key=G.it.title; if(ok){ SV.best[key]=Math.max(SV.best[key]||0, G.score||0); delete SV.fail[key]; } else SV.fail[key]=(SV.fail[key]||0)+1;
   SV.played[G.at]=1; persist(); G.assist=Math.min(3, SV.fail[key]||0);
-  const canGo = ok || G.free || 試練発生 || (SV.fail[key]||0)>=2;
+  const canGo = ok || G.free || TRIAL || (SV.fail[key]||0)>=2;
   const B=$('gBody');
   B.innerHTML='<div class="gIntro"><img src="'+spr(ok?'ub06_pose2':'ub06_attack')+'" style="width:130px"><p style="font-size:20px" class="'+(ok?'ok':'ng')+'">'+(ok?'見事！':'まだまだ！')+'</p><p>'+line+'</p>'+(G.lvUp?'<p class="lvSum">📈 ジャンル「'+MG_CAT_NAME[mgCat()]+'」　レベル <b>＋'+G.lvUp+'</b></p>':'')+
     (ok?'':'<p style="font-size:14px;opacity:.85">次は少しやさしくなるぞ。'+(canGo?'':'もう一度、挑んでみよ。')+'</p>')+
