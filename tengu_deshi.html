@@ -2747,13 +2747,13 @@ function hbFreeOpen(n, msg){
   S.querySelector('[data-c="rest"]').onclick=()=>hbStartEvent(n, hbPick(HB_REST.concat(HB_AFF_EV.rest),HB_REL.rest,'rest'), '🍵 休む', HB_REST_KI);
 }
 /* 話を一行ずつ流す（タップで次へ） */
-function hbScene(n, head, lines, img, done){
+function hbScene(n, head, lines, img, done, last){
   let k=0;
   const fmtL=t=>{ const m=/^([^：（「]{1,6})：(.*)$/.exec(t); if(m) return '<b>'+esc(m[1]==='ソラ'?heroName():m[1])+'</b>：'+esc(m[2]); if(t.startsWith('＞')) return '<span class="hbOld">'+esc(t.slice(1))+'</span>'; return esc(t); };
   const show=()=>{
     hbScreen(n, /^颯：/.test(lines[k])||lines.slice(0,k+1).some(x=>/^颯：/.test(x))?(img||'ub06_pose1'):null,
       '<div class="hbHead">'+esc(head)+'</div>'+lines.slice(0,k+1).map((t,i)=>'<div class="hbLn'+(i===k?' nw':'')+'">'+fmtL(t)+'</div>').join(''),
-      '<button class="sBtn" id="hbNx">'+(k<lines.length-1?'▼ つぎへ':'▶ 結果へ')+'</button>');
+      '<button class="sBtn" id="hbNx">'+(k<lines.length-1?'▼ つぎへ':(last||'▶ 結果へ'))+'</button>');
     $('hbNx').onclick=()=>{ if(k<lines.length-1){ k++; show(); } else done(); };
   };
   if(!lines.length) return done(); show();
@@ -2801,7 +2801,7 @@ function hbRunEvent(n, ev, head, baseKi){
       const rows=hbApply(ev, ok); const note=ok?'（○ 思い出せた！）':'（× 思い出せなかった……）'; H.pend={n, kind:'res', tier:ok?ev.tier:'bad', head, rows, note}; persist();
       return ()=>hbOutcome(n, ok?ev.tier:'bad', head, rows, note); });
     hbOutcome(n, ev.tier, head, hbApply(ev));
-  });
+  }, ev.mg?'▶ はじめる':null); /* ミニゲーム・修行に入るときは「はじめる」 */
 }
 function hbFreeDone(n){
   const H=hbSV(); H.done[n]=1; delete H.pend; persist();
