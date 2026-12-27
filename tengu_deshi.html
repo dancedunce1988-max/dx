@@ -1507,7 +1507,8 @@ const FL_NAME={kiku:'うわさを聞いた',damaru:'ごまかした',iu:'思い�
 function endKey(r){ r=r||routeOf(); return r==='makoto'?'makoto':r+'.'+flagOf('c1')+'.'+flagOf('c2'); }
 function endName(r,t){ return BRANCH_END[endKey(r)][Math.min(3,t)]; }
 function branchSeen(){ return BRANCH_KEYS.filter(k=>k!=='makoto'&&SV.endB&&SV.endB[k]).length; }
-function endsSeenN(){ return Object.keys(SV.endSeen||{}).length; }
+function endGot(k,t){ return !!((SV.endSeen&&SV.endSeen[k+':'+t])||(SV.endB&&(SV.endB[k]||0)>=t)); }
+function endsSeenN(){ let n=0; BRANCH_KEYS.forEach(k=>{ for(let t=1;t<=3;t++) if(endGot(k,t)) n++; }); return n; }
 function routeOf(){ return ROUTES.includes(SV.route)?SV.route:'wakare'; }
 const GIFTS={
   1:{4:{i:'📜',n:'颯の手製の言の葉帳',d:'颯が夜なべして書いた、ソラのための言葉の帳。「いと」「をかし」……一つ一つに、小さな絵がそえてある。'},
@@ -1536,7 +1537,20 @@ const END_GIFTS={wakare:GIFTS[4],
           3:{i:'🪶',n:'黒い羽と白い羽',d:'師匠と千代丸の羽。風に乗って、ならんで落ちてきた。'},
           2:{i:'🔔',n:'鈴の音',d:'どこかで鳴った、ちりん、という音。たしかに聞こえた。'},
           1:{i:'📜',n:'山伏玄道記',d:'玄道が、本当のことをぜんぶ書き残した記録。'}}};
-function giftOf(g,t){ return g===4 ? END_GIFTS[SV.gift4r||'wakare'][t] : GIFTS[g][t]; }
+/* 結末でもらえる品は、9つの道ごとにちがう（2026-12-27〜、教員の指示）。4＝かけがえのない絆、3＝深い、2＝ふつう、1＝まだ遠い */
+const G9=(a,b,c,d)=>({4:a,3:b,2:c,1:d}), gI=(i,n,d)=>({i,n,d});
+Object.assign(END_GIFTS,{
+ 'wakare.kiku.iu':G9(gI('✉️','師の文をそえた黒羽','「よう教へよ。問ふ心こそ、言の葉の種なり」。窓わくに残されていた。'),gI('🪶','窓わくの黒羽','教室の窓にとまった羽。授業のあいだ、ずっとそこにあった。'),gI('🪶','教卓の黒羽','放課後、教卓の上にのっていた羽。だれが置いたのかは、わかっている。'),gI('📓','生徒の問いのノート','生徒たちが書いた「なぜ？」が、びっしり。いつか、師匠にも見せたい。')),
+ 'wakare.kiku.somuku':G9(gI('🎶','颯の笛','あの夜の笛。「次は、背を向けずに聞け」と、結び文がそえてある。'),gI('📒','颯の帳面の写し','「背を向けられしも、去らざりき」。颯が書き残した、あの夜のこと。'),gI('🪶','帳面にはさまれた黒羽','書庫の帳面のあいだにあった羽。ほんのり、あたたかい。'),gI('🎫','書庫の閲覧票','何度も通った書庫の札。……今度は、ちゃんと聞くと決めた日の。')),
+ 'wakare.damaru.iu':G9(gI('📕','朱の入った『天狗の弟子』','自分の本に、赤い字で古語の直しがびっしり。「字が、まだ汚い」とも。'),gI('🪶','黒羽のサイン','サイン会の机に残っていた羽。帽子の男は、もういなかった。'),gI('🔖','黒羽のしおり','返ってきた本に、しおりのようにはさまっていた。'),gI('📄','白いままの最後のページ','続きは、また師匠に会えたら書く。')),
+ 'wakare.damaru.somuku':G9(gI('📗','颯の昔語りの帳','祠で聞かせてもらった、師匠の三百年の話を書きとめた帳面。'),gI('🔔','夏の祠の鈴','毎年の夏、祠の前で鳴らす鈴。今年は、返事があった。'),gI('🎐','風鈴','あの夜と同じ曲が、風の中に聞こえた日に買った風鈴。'),gI('🌼','祠の押し花','毎年そなえた花を、一輪ずつ押し花にしたもの。')),
+ 'utagai.kiku.iu':G9(gI('💎','光のもれる石のかけら','石像のひびからこぼれた、ほんのりあたたかいかけら。'),gI('📜','写本の続きの一枚','「千代丸、都にて、わが祖の養ひ子となりぬ」。紐で結ばれていた続き。'),gI('🌸','苔の白い花','石像の足もとに咲いた花を、押し花にしたもの。'),gI('📚','読みこんだ写本','何年もかけて読んだ、ぼろぼろの写本。')),
+ 'utagai.kiku.somuku':G9(gI('🏷️','「守り天狗」の名札','祭りで像にかけられた、新しい名札の写し。'),gI('📰','記事の初版','『常世山の天狗は、子をさらったのか』。最初に書いた記事。'),gI('✂️','子どもたちの切りぬき','祠の柱にはられていた、記事の切りぬき。'),gI('🗒️','取材メモ','うわさではなく、確かめたことだけを書いたメモ。')),
+ 'utagai.damaru.iu':G9(gI('🎼','石がくちずさんだ譜','石の中から聞こえた旋律を、急いで書きとめた譜面。'),gI('🎶','習いたての竹笛','あの夜の曲を、一年かけて吹けるようにした笛。'),gI('🪶','祠に集った鳥の羽','曲のあと、木々に集まった鳥たちが落としていった羽。'),gI('📃','とぎれた譜面','途中で止まった曲。続きは、もっと練習してから。')),
+ 'utagai.damaru.somuku':G9(gI('✉️','石の中の文','「よに恨まじ。弟子よ、そなたの道をゆけ」。像の中から出てきた。'),gI('🪨','つくろった像のかけら','直すときに残った、小さな石のかけら。'),gI('🔨','雨にぬれた鑿','像をつくろいおえた日、やわらかい雨にぬれた道具。'),gI('🍃','苔むした小石','苔に沈んでいく像の、足もとの石。'))
+});
+END_GIFTS['makoto']=END_GIFTS.makoto;
+function giftOf(g,t){ if(g!==4) return GIFTS[g][t]; const k=SV.gift4r||'wakare'; return (END_GIFTS[k]||END_GIFTS[k.split('.')[0]]||END_GIFTS.wakare)[t]; }
 /* 範囲をやり直す：その範囲（とそれより後）の愛情度・贈り物・問いかけの記録を消して、範囲のはじめの章へ */
 function retryRange(g){
   for(let k=g;k<=4;k++){ if(SV.aff[k]) SV.aff[k]={start:AFF_FIRST, ok:0, ng:0, f:0}; delete SV.gifts[k]; }
@@ -1600,8 +1614,8 @@ function showGradeEnd(it){
   if(SV.aff[it.g]) SV.aff[it.g].f=1; /* 範囲の終わり＝ここで仕上がり */
   const g=it.g, t=affTier(g), v=Math.round(affVal(g)), a=SV.aff[g]||{ok:0,ng:0}, n=a.ok+a.ng, r=routeOf();
   let newShiori=null;
-  if(g===4){ SV.gift4r=r; if(!SV.ends[r]&&SHIORI[r]) newShiori=SHIORI[r]; SV.ends[r]=Math.max(SV.ends[r]||0,t);
-    const ek=endKey(r); if(!SV.endB) SV.endB={}; if(!SV.endSeen) SV.endSeen={}; SV.endB[ek]=Math.max(SV.endB[ek]||0,t); SV.endSeen[ek+':'+Math.min(3,t)]=1; }
+  if(g===4){ SV.gift4r=endKey(r); if(!SV.ends[r]&&SHIORI[r]) newShiori=SHIORI[r]; SV.ends[r]=Math.max(SV.ends[r]||0,t);
+    const ek=endKey(r); if(!SV.endB) SV.endB={}; if(!SV.endSeen) SV.endSeen={}; SV.endB[ek]=Math.max(SV.endB[ek]||0,t); for(let x=1;x<=Math.min(3,t);x++) SV.endSeen[ek+':'+x]=1; /* 強い絆を見たら、下の段階も見たことにする */ }
   const gift=giftOf(g,t);
   SV.gifts[g]=t; persist();
   gameActive=true; G={type:'grade', it, at:steps[pos], free:false}; document.body.classList.add('gaming'); $('game').classList.add('show'); $('gSkip').style.display='none';
@@ -1627,7 +1641,7 @@ function showGradeEnd(it){
 
 /* 結末の絵巻：三つの道と、見た結末のうち一番よい段階。まだの道は題名を伏せる */
 function endsHtml(newShiori){
-  const cell=(k,t)=>{ const got=SV.endSeen&&SV.endSeen[k+':'+t]; return '<td class="'+(got?'got':'')+'">'+(got?esc(BRANCH_END[k][t]):'？？？')+'</td>'; };
+  const cell=(k,t)=>{ const got=endGot(k,t); return '<td class="'+(got?'got':'')+'">'+(got?esc(BRANCH_END[k][t]):'？？？')+'</td>'; };
   const lab=k=>{ if(k==='makoto') return '<b>本当の道</b>'; const [r,a,c]=k.split('.'); return '<b>'+(r==='wakare'?'別れ':'うたがい')+'</b><small>'+FL_NAME[a]+'・'+FL_NAME[c]+'</small>'; };
   const bs=branchSeen(), sh=Object.keys(SHIORI).filter(r=>SV.ends[r]);
   return '<div class="endScroll"><div class="esT">🖼️ 結末の絵巻　'+endsSeenN()+' / 27</div>'+
