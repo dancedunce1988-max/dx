@@ -1580,7 +1580,7 @@ function showEndMenu(){
   box.innerHTML='<button type="button" id="eLoop7">⛰️ もう一度、満月の夜へ（第七章から）</button><button type="button" id="eLoop0">🌅 はじめの夏の日から（序章から）</button><button type="button" id="eTitle">タイトルへ</button>';
   box.className='show';
   $('eLoop7').onclick=e=>{ e.stopPropagation(); retryRange(4); };
-  $('eLoop0').onclick=e=>{ e.stopPropagation(); SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; SV.route=''; SV.hibi=null; persist(); pos=0; render(false); };
+  $('eLoop0').onclick=e=>{ e.stopPropagation(); SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; SV.route=''; SV.hibi=null; SV.maxPos=0; persist(); pos=0; render(false); };
   $('eTitle').onclick=e=>{ e.stopPropagation(); showTitle(); };
   box.insertAdjacentHTML('afterbegin','<button type="button" id="eRoll">🎞️ エンディングをもう一度見る</button>');
   $('eRoll').onclick=e=>{ e.stopPropagation(); showEnding(); };
@@ -1732,6 +1732,8 @@ function render(forward){
   else finishTyping=typeText(fmt(it.t));
   showChips(it);
   autosave();
+  /* 最後まで読んだら、その回の物語はおしまい。「つづきから」の記録を消し、タイトルは「はじめから」になる（2026-12-27〜、教員の指示）。結末の絵巻・栞は残す */
+  if(it.k==='end'){ SV.auto=null; persist(); }
 }
 let askPending=false;
 const ASK_OK=[['……そうじゃ。','……合うておる。次じゃ。','ほう。少しは覚えたか。'],['うむ。よう覚えておった。','よし。','……悪くない。'],['さすが、わが弟子よ。','見事じゃ。','ふふ。もう、わしが教えることもないのう。']];
@@ -2347,7 +2349,7 @@ $('bookBtn').addEventListener('click',e=>{ e.stopPropagation(); if(!gameActive) 
 function showTitle(){
   $('titleImg').src=spr('ub06_pose1');
   $('tCont').disabled=false; $('tLoad').disabled=!SV.slots.some(s=>s);
-  $('tCont').textContent=SV.auto?('つづきから（'+SV.auto.ch+'）'):'つづきから';
+  $('tCont').textContent=SV.auto?('つづきから（'+SV.auto.ch+'）'):'はじめから';
   $('title').classList.add('show'); document.body.classList.add('titling');
 }
 function hideTitle(){ $('title').classList.remove('show'); document.body.classList.remove('titling'); }
@@ -2356,7 +2358,7 @@ let tNewSure=false;
 function _tNewOld(){ /* タイトルの「はじめから」は2026-12-27になくした（教員の指示）。記録がないときは「つづきから」で最初から始まる */
   if(SV.auto && !tNewSure){ tNewSure=true; $('tNew').textContent='本当に？（愛情度・贈り物も最初から）'; return; }
   askHeroName(()=>{ SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; SV.route=''; SV.hibi=null; persist(); pos=0; hideTitle(); render(false); }, showTitle); };
-$('tCont').onclick=()=>{ if(!SV.auto){ askHeroName(()=>{ SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; SV.route=''; SV.hibi=null; persist(); pos=0; hideTitle(); render(false); }, showTitle); return; } restoreSnap(SV.auto); hideTitle(); render(false); };
+$('tCont').onclick=()=>{ if(!SV.auto){ askHeroName(()=>{ SV.maxPos=0; SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; SV.route=''; SV.hibi=null; persist(); pos=0; hideTitle(); render(false); }, showTitle); return; } restoreSnap(SV.auto); hideTitle(); render(false); };
 $('tLoad').onclick=()=>{ openMenu('load'); };
 $('tGames').onclick=()=>{ openMenu('games'); };
 $('hbBar').onclick=e=>{ e.stopPropagation(); hbStatusOpen(); };
