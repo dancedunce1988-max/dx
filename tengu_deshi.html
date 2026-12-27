@@ -606,6 +606,15 @@ body.hibi:not(.gaming):not(.titling) #letter{top:calc(var(--hbH,56px) + 48px);he
 .hbStP{font-size:14px;margin:10px 0}
 .sTrain button.spOn{border-color:#ffd24a!important;box-shadow:0 0 12px rgba(255,210,74,.6);position:relative}
 .spB{display:block;font-size:12px;color:#ffd24a;font-weight:bold;animation:moonP 1.6s ease-in-out infinite}
+.dIntro{margin:auto;text-align:center;padding:30px 16px;color:#f5ead2;font-family:"Hiragino Mincho ProN","Yu Mincho",serif}
+.dIntro .dI1{font-size:16px;letter-spacing:.3em;color:#c9a46a;opacity:0;animation:eUp .8s .1s forwards}
+.dIntro .dI2{font-size:22px;margin-top:22px;opacity:0;animation:eUp .8s .5s forwards}
+.dIntro .dI3{font-size:26px;margin:6px 0 18px;opacity:0;animation:dPop .9s .9s forwards}
+.dIntro .dI3 .moonN{font-size:4em;margin:0 8px}
+.dIntro .dI4{font-size:16px;opacity:0;animation:eUp .8s 1.6s forwards}
+.dIntro .sBtn{margin-top:26px;opacity:0;animation:eUp .6s 1.9s forwards}
+@keyframes dPop{0%{opacity:0;transform:scale(.4)}70%{opacity:1;transform:scale(1.12)}100%{opacity:1;transform:scale(1)}}
+.askDo{font-size:20px;font-weight:bold;color:#7a3a00;margin-top:10px;text-align:center}
 .sTrain small.cst{display:flex;gap:8px;margin-top:4px;flex-wrap:wrap}
 .kiT{background:#1d3b6e;color:#fff;border-radius:4px;padding:0 6px;font-weight:bold}.kiT.up{background:#2a6a3a}
 .fu{background:#3a3a4a;color:#cfe0ff;border-radius:4px;padding:0 6px}.fu.hi{background:#8a1a2a;color:#fff;font-weight:bold}
@@ -2714,7 +2723,12 @@ function hbChallenge(n, gm, head){
   HB_CH_TIMER=setInterval(()=>{ if(over) return; left--; tick(); if(left<=0) end(false); },100);
 }
 /* ---------- 夕刻の自由時間 ---------- */
-let HB_FREE=0, HB_PEND=null;
+let HB_FREE=0, HB_PEND=null, HB_INTRO=0;
+function hbDayIntro(n, go){
+  const d=HB_DAYS-n, S=$('succ');
+  S.innerHTML='<div class="dIntro"><div class="dI1">'+HB_KAN[n]+'日目　夕刻</div><div class="dI2">🌙 満月まで</div><div class="dI3"><span>あと</span><b class="moonN '+(d<=3?'d1':d<=6?'d2':'d3')+'">'+d+'</b><span>日</span></div><div class="dI4">'+(d<=1?'明日は、満月の夜――。':d<=3?'満月が、すぐそこまで近づいている。':'夕餉まで、好きに過ごしてよい時間だ。')+'</div><button class="sBtn" id="dIgo">▶ つぎへ</button></div>';
+  S.classList.add('show'); S.scrollTop=0; $('dIgo').onclick=go;
+}
 function hbScreen(n, sayImg, sayHtml, body){
   const H=hbSV(), up=HB_UP; HB_UP={};
   $('succ').innerHTML='<div class="sTop"><div class="sRow1"><span class="sDay">'+HB_KAN[n]+'日目　夕刻</span><span class="sName">'+hbMoonHtml(n)+'</span><span class="sKi">気力 <i><b style="width:'+H.ki+'%"></b></i> '+H.ki+'</span></div><div class="sStats">'+hbCells(H.st,up)+'</div></div>'+
@@ -2740,12 +2754,14 @@ function hbPick(list, rel, act){ list=hbW(list, rel, act); let r=Math.random()*l
 function hbFreeOpen(n, msg){
   HB_FREE=n; const H=hbSV(), first=!Object.keys(H.done).length;
   if(H.pend&&H.pend.n===n&&!msg) return hbResume(n);
+  /* 選ぶ前に、まず「満月まで あと○日」を大きく見せる（2026-12-27〜、教員の指示）。もどるボタンで来たときは出さない */
+  if(!msg && HB_INTRO!==n){ HB_INTRO=n; return hbDayIntro(n, ()=>hbFreeOpen(n)); }
   if(!H.gam) H.gam={};
   if(!msg){ if(!(n in H.gam)){ const c=HB_GAMBLE.filter(hbAffOk); H.gam[n]=(!first&&c.length&&Math.random()<HB_GAMBLE_RATE)?HB_GAMBLE.indexOf(pick(c))+1:0; persist(); }
     if(H.gam[n]>0) return hbGambleOpen(n, HB_GAMBLE[H.gam[n]-1]); }
   const lead = msg || (first ? '（夕刻。颯は「夕餉までは、好きに過ごせ」と言った。）<br>（何をしよう。……一日に、できるのは一つだけだ。）' : ['（夕刻。夕餉まで、まだ時間がある。）','（日がかたむいてきた。何をしようか。）','（夕焼けが、山を赤く染めている。）'][n%3]);
   const spToday=HB_PLACE.some(p=>hbSpKey(n,p.k));
-  hbScreen(n, null, lead+(spToday?'<br><b style="color:#b07a00">✨（今日は、どこかへ出かけると、何か特別なことが起こりそうな気がする……）</b>':'')+(H.ki<30?'<br><b style="color:#a01a1a">（体が重い……。今日は、何をしても、うまくいかない気がする。）</b>':''),
+  hbScreen(n, null, lead+(spToday?'<br><b style="color:#b07a00">✨（今日は、どこかへ出かけると、何か特別なことが起こりそうな気がする……）</b>':'')+(H.ki<30?'<br><b style="color:#a01a1a">（体が重い……。今日は、何をしても、うまくいかない気がする。）</b>':'')+'<div class="askDo">― 何をする？ ―</div>',
     '<div class="sTrain cmd">'+
       '<button data-c="train">🥋 修行する<small>気力を大きく使う。正解が多いほど、えらんだ力が大きく伸びる</small><small class="cst">'+hbKiTag('−25〜35')+hbFu(hbTrainBad())+'</small></button>'+
       '<button data-c="out">🚶 出かける<small>山や村を歩く。不運は起こりやすいが、うまくいけば大きく伸びる</small><small class="cst">'+hbKiTag('−10〜20')+(()=>{ const ps=HB_PLACE.map(p=>hbBadPct(p.ev.concat(HB_AFF_EV[p.k]||[]),p.rel,'out')), lo=Math.min(...ps), hi=Math.max(...ps); return '<span class="fu'+(hi>=30?' hi':'')+'">☔ 不運 '+lo+'〜'+hi+'%</span>'; })()+'</small></button>'+
@@ -2818,7 +2834,7 @@ function hbRunEvent(n, ev, head, baseKi){
   }, ev.mg?'▶ はじめる':null); /* ミニゲーム・修行に入るときは「はじめる」 */
 }
 function hbFreeDone(n){
-  const H=hbSV(); H.done[n]=1; delete H.pend; persist();
+  HB_INTRO=0; const H=hbSV(); H.done[n]=1; delete H.pend; persist();
   $('succ').classList.remove('show'); $('succ').innerHTML=''; HB_FREE=0;
   if(pos<steps.length-1) pos++; render(true);
 }
