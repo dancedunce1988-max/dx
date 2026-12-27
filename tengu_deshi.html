@@ -2795,6 +2795,8 @@ function hbOutcome(n, tier, head, rows, note){
 function hbRunEvent(n, ev, head, baseKi){
   /* baseKi＝その行動で、もとから増減する気力。出来事のkiは、それに足し引きする */
   if(baseKi!=null) ev=Object.assign({}, ev, {ki:baseKi+(ev.ki||0)});
+  /* 修行は、前置きの画面を出さずに、そのまま修行の説明（はじめる）へ。その日の調子は説明の中に出す */
+  if(ev.trainK) return hbMini(n, ev, head);
   hbScene(n, head, ev.L||[], null, ()=>{
     if(ev.mg) return hbMini(n, ev, head);
     if(ev.q) return hbAskWord(n, head, ok=>{ const H=hbSV(); if(H.pend&&H.pend.kind==='ev'){ H.pend.qok=ok; persist(); }
@@ -2826,9 +2828,9 @@ function hbAskWord(n, head, cb){
 /* ミニゲーム（出来事から始まるもの・修行） */
 function hbMini(n, ev, head, train){
   const m=ev.mg;
-  const it={k:'game', title:m.title, desc:train?train.desc:'正解するほど、よい結果になる。', g:{type:m.type, n:m.n, lv:m.lv||0, sora:!!m.sora}};
-  $('succ').classList.remove('show');
   train=train||HB_TRAIN.find(x=>x.k===ev.trainK);
+  const it={k:'game', title:m.title, desc:train?((ev.mult&&ev.mult!==1?(ev.mult>1?'🔥 ':'💧 ')+ev.L.join('')+(ev.mult>1?'（今日は伸びが2倍！）':'（今日は伸びが0.6倍……）')+'　':'')+train.desc+'。正解率が高いほど、大きく伸びる'):'正解するほど、よい結果になる。', g:{type:m.type, n:m.n, lv:m.lv||0, sora:!!m.sora}};
+  $('succ').classList.remove('show');
   startGame(it, steps[pos], true);
   G.succ={ev, head, n, train, ok:0, ng:0};
   { const H=hbSV(); H.pend={n, kind:'mini', ev, head, train:train?train.k:null, ok:0, ng:0}; persist(); }
