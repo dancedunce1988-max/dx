@@ -437,6 +437,7 @@ function pracKaeri(it){
       onNext:()=>{ if(drill&&run>=2){ step++; run=0; return go(true); } go(false); } });
   }
   function bunpo(x){
+    if(x.kb) return kbOrderQ(x,{ head, top:bar(), foot:pracStopBtn(), bind:stop, onRead:(perfect)=>{ t.n++; if(perfect) t.ok++; head(); }, onNext:()=>go(false) });
     const B=$('gBody'), order=shuffle(x.c.map((c,k)=>k)), P=BUNPO_POINTS[x.t];
     B.innerHTML='<div class="bnBox">'+bar()+'<div class="bnTop"><img src="'+spr('ub06_pose2')+'"><div class="bnScroll"><span class="bnTag">'+esc(P.name+'　…'+P.m)+'</span><br>'+bnSentHtml(x)+'</div></div>'+
       '<div class="bnQ">'+esc(x.qq||'傍線部の意味は？')+'</div><div class="choices">'+order.map(k=>'<button data-i="'+k+'">'+esc(x.c[k])+'</button>').join('')+'</div><div id="bnOut"></div>'+pracStopBtn()+'</div>';
@@ -453,3 +454,10 @@ function pracKaeri(it){
 .kpSteps span{padding:2px 8px;border-radius:999px;border:1px solid #5a4a30;color:#9a8a70;background:rgba(0,0,0,.25)}
 .kpSteps span.done{color:#a8e0b0;border-color:#4a7a52}
 .kpSteps span.cur{color:#1b1712;background:#e8c06a;border-color:#e8c06a;font-weight:bold}`; document.head.appendChild(st); })();
+
+/* 文法道場の「どの順に読む？」は、選ぶのではなく、巻物で読む順をたたく（2026-12-28、教員の指示） */
+function kbOrderQ(x,o){
+  const P=BUNPO_POINTS[x.t];
+  kbBoard({t:x.kb, src:P?P.name:'漢文の訓読'}, Object.assign({ meaning:false, say0:esc(x.qq||'どの順に読む？')+'<small>読む順に、字をたたけ。</small>',
+    afterRead:'書き下し文「'+esc(x.kd||'')+'」<br>'+esc(x.e||''), nextLabel:()=>'次へ' }, o));
+}
