@@ -820,7 +820,7 @@ body.gaming .topbtn{display:none}
 #gHead .gt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:clamp(17px,2.8vh,24px);color:#ffd56b;letter-spacing:.08em;flex:1}
 #gHead .gs{font-size:15px;color:#cfe;white-space:nowrap}
 #gSkip{background:transparent;color:#aaa;border:1px solid #555;border-radius:6px;padding:4px 10px;cursor:pointer;font-size:12px}
-#gSkip.stopP{color:#ffe0a8;border-color:#c9a46a;background:rgba(80,50,20,.5);font-size:13px;padding:5px 12px}
+#gSkip.stopP{white-space:nowrap;flex:none;color:#ffe0a8;border-color:#c9a46a;background:rgba(80,50,20,.5);font-size:13px;padding:5px 12px}
 #gBody{flex:1;width:min(900px,96vw);position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden}
 /* 区切り・結果の画面は、長いときにスクロールできるように（2026-12-27〜） */
 /* 問題・解説・結果の画面が画面より長いとき（スマホ）にスクロールできるように（2026-12-27〜）。
@@ -2482,7 +2482,7 @@ function askHeroName(after,back){
 /* ===================== ミニゲーム ===================== */
 let gameActive=false, G=null;
 /* ゲームを抜けたあとに古い待ち時間の処理が動かないようにする */
-function later(fn,ms){ const g=G; setTimeout(()=>{ if(G&&G===g) fn(); },ms); }
+function later(fn,ms){ const g=G; setTimeout(()=>{ if(G&&G===g&&!g.over) fn(); },ms); }
 const shuffle=a=>{ a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 /* 出題する語：その場面までに言の葉帳に記した語（学年の指定があればその学年） */
@@ -3145,13 +3145,24 @@ function hbStatusOpen(){
   const P=$('menuPanel'); P.innerHTML='<h3>📊 ステータス</h3>'+hbStatusHtml()+'<button class="row" id="hbClose" type="button">とじる</button>';
   $('menu').classList.add('show'); hbBindReg(P); $('hbClose').onclick=()=>closeOverlays();
 }
-$('gSkip').onclick=()=>endGame(true);
+function freeTally(){ const p=(G&&G.pt)||{ok:0,ng:0}, n=p.ok+p.ng; return '答えた数 <b>'+n+'</b>　正解 <b>'+p.ok+'</b>'+(n?'　正答率 <b>'+Math.round(p.ok/n*100)+'%</b>':''); }
+$('gSkip').onclick=()=>{
+  if(!(G&&G.free&&!G.succ)) return endGame(true);
+  /* 練習をやめる：ここまでのまとめを見せる */
+  if(G.timer) clearInterval(G.timer); if(G.raf) cancelAnimationFrame(G.raf); G.over=true;
+  $('gSkip').style.display='none';
+  $('gBody').innerHTML='<div class="gIntro"><img src="'+spr('ub06_pose2')+'" style="width:120px"><p style="font-size:20px;color:#ffe9b0">練習のまとめ</p>'+
+    '<p style="font-size:16px">'+freeTally()+'</p>'+(G.fr?'<p style="font-size:13px;opacity:.8">（区切り '+G.fr+' 回）</p>':'')+
+    '<button class="gBtn" id="gNext">一覧へもどる</button></div>';
+  $('gNext').onclick=()=>endGame(false);
+};
 /* 練習：同じ分け方（遊ぶ／ドリル）で遊べる修行から、今のもの以外をおまかせで選び、説明をとばして始める */
 function freeOther(){
+  if(G.timer) clearInterval(G.timer); if(G.raf) cancelAnimationFrame(G.raf);
   const cur=G.at, kind=gameKind(G.it), fr=G.fr||0;
   const L=items.map((x,i)=>({x,i})).filter(o=>o.x.k==='game'&&o.x.g.set!=='letter'&&(TRIAL||SV.played[o.i])&&gameKind(o.x)===kind&&o.i!==cur);
   if(!L.length) return endGame(false);
-  const o=pick(L); startGame(o.x, o.i, true); G.fr=fr; $('gGo').click();
+  const pt=G.pt; const o=pick(L); startGame(o.x, o.i, true); G.fr=fr; G.pt=pt; $('gGo').click();
 }
 function endGame(skipped){
   if(G&&G.timer) clearInterval(G.timer); if(G&&G.raf) cancelAnimationFrame(G.raf);
@@ -3170,6 +3181,14 @@ function gResult(ok, line, retryFn){
     $('gBody').innerHTML='<div class="gIntro"><img src="'+spr('ub06_pose2')+'" style="width:130px;opacity:.85"><p style="font-size:20px;color:#ffe9b0">……読めた。</p><p>颯の手紙を、さいごまで自分の力で読んだ。</p><button class="gBtn" id="gNext">'+(G.free?'一覧へもどる':'手紙を、もう一度ながめる')+'</button></div>';
     $('gNext').onclick=()=>endGame(false); return; }
   const key=G.it.title; if(ok){ SV.best[key]=Math.max(SV.best[key]||0, G.score||0); delete SV.fail[key]; } else SV.fail[key]=(SV.fail[key]||0)+1;
+  /* 天狗の修行（練習のコーナー）は、区切りで止めずに、ずっとつづけて出題する。やめるのは上の「練習をやめる」から（2026-12-28〜、教員の指示） */
+  if(G.free){ persist(); G.fr=(G.fr||0)+1; G.assist=Math.min(3, SV.fail[key]||0);
+    $('gBody').innerHTML='<div class="gIntro frGo"><p style="font-size:18px" class="'+(ok?'ok':'ng')+'">'+(ok?'✔ ひと区切り！':'△ ひと区切り')+'</p><p style="font-size:14px">'+line+'</p>'+
+      '<p style="font-size:13px;opacity:.85">ここまで　'+freeTally()+'</p><p style="font-size:15px;color:#ffe9b0">つづけて出題するぞ……</p>'+
+      '<button class="gBtn sub" id="gOther">🎲 ほかの修行にかえる</button></div>';
+    const t=setTimeout(()=>{ if(G&&G.free&&!G.over) retryFn(G.it); },1400);
+    $('gOther').onclick=()=>{ clearTimeout(t); freeOther(); };
+    return; }
   SV.played[G.at]=1; if(!G.free&&SV.hibi){ (SV.hibi.sg||(SV.hibi.sg={}))[G.at]=1; } persist(); G.assist=Math.min(3, SV.fail[key]||0);
   const canGo = ok || G.free || TRIAL || (SV.fail[key]||0)>=2;
   const B=$('gBody'), AR=affResult();
@@ -3179,16 +3198,6 @@ function gResult(ok, line, retryFn){
        : '<button class="gBtn" id="gRetry">もう一度（やさしく）</button>'+(canGo?'<button class="gBtn sub" id="gNext">'+(G.free?'一覧へもどる':'このまま進む')+'</button>':''))+'</div>';
   if($('gNext')) $('gNext').onclick=()=>endGame(false); if($('gRetry')) $('gRetry').onclick=()=>retryFn(G.it);
   if(AR){ const hs=B.querySelector('.affRes .hs'); fillHeart(hs,AR.a0); setTimeout(()=>fillHeart(hs,AR.a1),350); }
-  /* 天狗の修行（練習のコーナー）では、次々に練習できるように（2026-12-28〜、教員の指示）。
-     結果のあとは「つづけて練習」（同じ修行の、新しい問題）か「ほかの修行」（同じ分け方の中から、おまかせ）。やめるときは「練習をやめる」 */
-  if(G.free){ G.fr=(G.fr||0)+1;
-    B.querySelectorAll('#gNext,#gRetry').forEach(b=>b.remove());
-    B.querySelector('.gIntro').insertAdjacentHTML('beforeend','<p style="font-size:13px;opacity:.8">（この練習 '+G.fr+'回目）</p>'+
-      '<button class="gBtn" id="gMore">▶ つづけて練習する'+(ok?'':'（やさしく）')+'</button><button class="gBtn sub" id="gOther">🎲 ほかの修行へ</button><button class="gBtn sub" id="gStop">✋ 練習をやめる</button>');
-    $('gMore').onclick=()=>retryFn(G.it);
-    $('gOther').onclick=()=>freeOther();
-    $('gStop').onclick=()=>endGame(false);
-  }
 }
 
 /* --- ソラの日記（2026-12-18、教員の指摘「新出の語句が続いて置いてけぼりになる」）---
@@ -3293,7 +3302,7 @@ function mgLvUp(){
   clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove('show'),2000);
 }
 /* ゲームの1問ごとの正解・まちがい：愛情度（物語の中だけ）＋本体のジャンルレベル（正解のとき） */
-function gameAns(ok){ if(G&&G.succ){ G.succ[ok?'ok':'ng']++; if(!ok) hbMiss(); const H=hbSV(); if(H.pend&&H.pend.kind==='mini'){ H.pend[ok?'ok':'ng']++; persist(); } } else if(ok&&G) hbStoryAns(G.type); affAns(ok); if(ok) mgLvUp(); }
+function gameAns(ok){ if(G&&G.free&&!G.succ){ G.pt=G.pt||{ok:0,ng:0}; G.pt[ok?'ok':'ng']++; } if(G&&G.succ){ G.succ[ok?'ok':'ng']++; if(!ok) hbMiss(); const H=hbSV(); if(H.pend&&H.pend.kind==='mini'){ H.pend[ok?'ok':'ng']++; persist(); } } else if(ok&&G) hbStoryAns(G.type); affAns(ok); if(ok) mgLvUp(); }
 function gQuiz(it){
   const pool=wordPool(it); const qs=shuffle(pool.filter(h=>ITEMS.some(x=>x.h===h))).map(h=>pickVariant(h)).filter(Boolean);
   const chain=it.g.chain && G.assist<2;
