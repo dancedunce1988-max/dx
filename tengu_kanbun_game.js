@@ -52,6 +52,7 @@ const css=`
 .kbBot{width:min(640px,94vw);min-height:0}
 .kbBot .choices{margin-top:6px}
 .kbFude{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%) rotate(-8deg);font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","IPAMincho",serif;font-size:54px;font-weight:bold;color:#c0392b;border:5px solid #c0392b;border-radius:12px;padding:2px 14px;background:rgba(248,240,220,.85);animation:kbHanko .5s cubic-bezier(.2,1.6,.4,1) both,kbHankoOut .5s 1.1s ease-in forwards;pointer-events:none;z-index:5;letter-spacing:.1em}
+.kbFude.v{writing-mode:vertical-rl;font-size:30px;padding:8px 2px;border-width:3px;border-radius:8px;letter-spacing:.1em;line-height:1.1}
 .kbStreak{display:inline-block;margin-left:8px;padding:0 8px;border-radius:999px;background:linear-gradient(90deg,#ff7a2e,#ffd56b);color:#3a1a00;font-weight:bold;font-size:13px}
 /* 韻をたたけ */
 .ksBox{width:min(680px,96vw);display:flex;flex-direction:column;align-items:center;gap:8px}
@@ -262,7 +263,9 @@ function kbBoard(q,o){
   function done(){
     T.forEach((t,j)=>{ if(t.oki){ const o2=paper.querySelector('.kt[data-i="'+j+'"]'); if(o2) o2.classList.add('gone'); } });
     const perfect=miss===0; if(o.onRead) o.onRead(perfect,miss);
-    if(perfect){ const pp=$('kbPaper').getBoundingClientRect(), ff=$('kbField').getBoundingClientRect(); $('kbField').insertAdjacentHTML('beforeend','<div class="kbFude" style="top:'+(pp.top-ff.top+pp.height/2)+'px;left:'+(pp.left-ff.left+pp.width/2)+'px">一筆</div>'); }
+    /* 一筆の判：巻物の右の余白に、縦の小さな判で（字や書き下し文に重ならないように） */
+    if(perfect){ const sc=paper.parentNode.getBoundingClientRect(), ff=$('kbField').getBoundingClientRect(), room=ff.right-sc.right;
+      const x=room>=52?sc.right-ff.left+room/2:sc.right-ff.left-4; $('kbField').insertAdjacentHTML('beforeend','<div class="kbFude v" style="top:'+(sc.top-ff.top+Math.min(110,sc.height*.3))+'px;left:'+x+'px">一筆</div>'); }
     $('kbImg').src=spr(perfect?'ub06_pose1':'ub06_pose2');
     if(o.meaning===false){ kbSay((perfect?'<b>一筆</b>で読めた！':'読めた。'+(miss?'（つまずき '+miss+'）':''))+(o.afterRead?'<small>'+o.afterRead+'</small>':'')); later(()=>{ const f=$('kbField')&&$('kbField').querySelector('.kbFude'); if(f) f.remove(); },1200); nextBtn(); return; }
     kbSay(perfect?'<b>一筆</b>で読みきった！　……して、意味は？':'読めた。'+(miss?'（つまずき '+miss+'）':'')+'　……して、意味は？');
