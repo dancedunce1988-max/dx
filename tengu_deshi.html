@@ -1813,7 +1813,7 @@ function render(forward){
   if(it.k==='game'){ text.className='mono'; finishTyping=typeText(esc('――'+KIND[gameKind(it)].icon+' '+KIND[gameKind(it)].name+'【'+gradeText(it,steps[pos])+'】'+it.title+'――')); autosave(); startGame(it); return; }
   if(it.k==='end'){ text.className='big'; finishTyping=typeText('― 完 ―'); showEndMenu(); if(forward) showEnding(); }
   else if(it.k==='letter'){ if(it.yaku) finishTyping=typeText(fmt(it.yaku)); else { text.className='mono'; finishTyping=typeText('（……読めない。）'); } }
-  else if(it.k==='say'){ name.textContent=it.who; name.className=nameClass(it.who); name.style.display='block'; finishTyping=typeText(fmt(it.t)); if(it.yaku&&(it.force||SV.opt.yaku)){ yaku.textContent='訳：'+it.yaku; yaku.className='show'; } }
+  else if(it.k==='say'){ name.textContent=it.who; name.className=nameClass(it.who); name.style.display='block'; finishTyping=typeText(fmt(it.t)); if(it.yaku&&it.force){ /* 「いつも訳をつける（2周目モード）」は、2026-12-28〜なくした。訳は「名前!：」のセリフだけ */ yaku.textContent='訳：'+it.yaku; yaku.className='show'; } }
   else if(it.k==='mono'){ text.className='mono'; finishTyping=typeText(fmt(it.t)); }
   else finishTyping=typeText(fmt(it.t));
   showChips(it);
@@ -2071,12 +2071,10 @@ function openMenu(view){
       '<div class="row hintRow">💡 ヒントのボタン　'+[1,2,3].map(k=>'<button type="button" data-hk="'+k+'" class="'+(hintCfg()[k]?'on':'')+'">中'+k+(hintCfg()[k]?'：あり':'：なし')+'</button>').join('')+'<small>物語の修行で「ヒントありで挑む」を選べる（やさしくなるが、ステータスの伸びは半分）</small></div>'+
       '<div class="row" style="cursor:default">👤 主人公の名前：「'+esc(heroName())+'」<small>（はじめに決めた名前は、物語の間は変えられない）</small></div>'+
       '<button class="row" data-v="title">🏯 タイトルにもどる</button>'+
-      '<h2 style="margin-top:14px">表示</h2><label><input type="checkbox" id="optYaku"'+(SV.opt.yaku?' checked':'')+'> 天狗のセリフにいつも訳をつける（2周目モード）</label>'+
       '<div class="note">読み進めた場所は自動で保存されます（タイトルの「つづきから」）。</div>'+
       '<button class="close" type="button">閉じる</button>';
     P.querySelector('#mDeshi').onclick=()=>{ hbStatusOpen(); };
     P.querySelectorAll('[data-hk]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); const c=hintCfg(); c[b.dataset.hk]=!c[b.dataset.hk]; persist(); openMenu('top'); });
-    P.querySelector('#optYaku').onchange=e=>{ SV.opt.yaku=e.target.checked; persist(); render(false); };
   } else if(view==='chap'){
     P.innerHTML='<h2>📖 章を選ぶ</h2>'+chapters.map((c,n)=>'<button class="row" data-ch="'+n+'">'+esc(c.title)+'</button>').join('')+'<div class="note">試作のため、まだ読んでいない章も選べます。</div><button class="row" data-v="top">← もどる</button>';
     P.querySelectorAll('[data-ch]').forEach(b=>b.onclick=()=>{ pos=steps.indexOf(chapters[+b.dataset.ch].idx); closeOverlays(); hideTitle(); render(true); });
