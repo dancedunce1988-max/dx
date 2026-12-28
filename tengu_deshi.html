@@ -577,6 +577,9 @@ body.gaming #grBadge,body.titling #grBadge{display:none}
 #title button{width:min(300px,80vw);padding:11px;font-size:17px;background:#2a241c;color:#fff;border:1px solid #c9a46a;border-radius:8px;cursor:pointer;letter-spacing:.1em}
 #title button:disabled{opacity:.35;cursor:default}
 #tNew{font-size:15px!important;padding:9px!important;background:#1d1914!important;border-color:#8a7350!important}
+.recBtn{border-color:#c9a46a!important}
+.recNote{font-size:12.5px;opacity:.85;line-height:1.6;margin:6px 0 0}
+.recNote b{color:#ff9a8a}
 #tNewAsk{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.72);animation:tnaIn .2s ease-out}
 #tNewAsk .box{width:min(360px,88vw);background:#241e17;border:2px solid #c9a46a;border-radius:14px;padding:20px 18px 16px;color:#f3ead6;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.6)}
 #tNewAsk h3{margin:0 0 10px;font-size:19px;color:#ffe9b0;font-family:"Hiragino Mincho ProN","Yu Mincho",serif}
@@ -1702,12 +1705,49 @@ function showGradeEnd(it){
     '<div class="giftCard"><span class="gi">'+gift.i+'</span><div><small>颯からの贈り物</small><b>'+esc(gift.n)+'</b><small>'+esc(gift.d)+'</small></div></div>'+
     '<p style="font-size:14px;opacity:.85">'+hint+'</p>'+(g===4?endsHtml(newShiori):'')+
     (g>=3&&hbReached()?'<div style="background:rgba(255,255,255,.06);border-radius:10px;padding:8px;margin:8px 0">'+hbStatusHtml(true)+'</div>':'')+
-    '<button class="gBtn" id="gNext">'+(g===4?'次へ':'物語を進める')+'</button></div>';
+    (g<=2?'<button class="gBtn" id="gNext">▶ '+RANGE_NAME[g+1]+'へ進む</button>'+
+      '<button class="gBtn sub recBtn" id="gRec">🤝 ここまでの'+esc(heroName())+'を仲間にして、おわる</button>'+
+      '<p class="recNote">仲間にすると、知識ドリルDXの「ことのは」に力が加わる。<br>そのかわり、物語はここでおわり、<b>データは消えて、はじめから</b>になる。</p>'
+     :'<button class="gBtn" id="gNext">'+(g===4?'次へ':'物語を進める')+'</button>')+'</div>';
   const close=()=>{ gameActive=false; G=null; document.body.classList.remove('gaming'); $('game').classList.remove('show'); $('gBody').innerHTML=''; };
   hbBindReg($('gBody'));
   $('gNext').onclick=()=>{ close(); next(); };
+  if($('gRec')) $('gRec').onclick=()=>recruitAsk(g,()=>{ close(); recruitEnd(g); });
 }
 
+/* 中1・中2の巻のおわりで「ここまでの主人公を仲間にして、おわる」（2026-12-28、教員の指示）。
+   中1の生徒も、自分の範囲だけで、ことのはの仲間をつくれるように。中2で仲間にしたときは、中2だけをくり返さないよう、ここで物語をおえて最初から */
+function recruitAsk(g,yes){
+  let old=null; try{ old=JSON.parse(localStorage.getItem(HB_DESHI_LSKEY)||'null'); }catch(e){}
+  const d=document.createElement('div'); d.id='tNewAsk';
+  d.innerHTML='<div class="box"><h3>'+esc(heroName())+'を仲間にする？</h3><p>'+RANGE_NAME[g]+'までのステータスで、知識ドリルDXの「ことのは」の仲間にする。</p>'+
+    '<p class="del">物語はここでおわり、データは消えて、はじめからになる。<br>（物語の進み・愛情度・ステータス・選んだ道・贈り物）</p><p class="keep">残るもの：見た結末・鈴の道しるべ・修行の記録</p>'+
+    (old?'<p class="del" style="font-size:13px">いま仲間になっている「'+esc(old.name||'')+'」（総合 '+esc(old.rank||'')+'）は、この'+esc(heroName())+'に入れかわる。</p>':'')+
+    '<button class="yes" id="tnaYes">仲間にして、おわる</button><button class="no" id="tnaNo">やめる（物語にもどる）</button></div>';
+  document.body.appendChild(d);
+  const close=()=>d.remove(); d.onclick=e=>{ if(e.target===d) close(); }; $('tnaNo').onclick=close; $('tnaYes').onclick=()=>{ close(); yes(); };
+}
+function recruitEnd(g){
+  hbRegister();
+  const H=hbSV(), st=H.st, n=heroName(), tr=hbTotalRank(st), top=endTop(st), title=END_RANKT[tr]+END_EPI[top].t;
+  let ok=0,ng=0; for(let k=1;k<=g;k++){ const a=SV.aff[k]; if(a){ ok+=a.ok; ng+=a.ng; } }
+  const aff=[...Array(g)].map((_,k)=>{ const gg=k+1, v=Math.round(affVal(gg)), tt=affTier(gg); return '<div class="eAff"><span>'+RANGE_NAME[gg].replace('の範囲','')+'</span><i><b style="width:'+v+'%"></b></i><em>'+v+'</em><small class="eTn t'+tt+'">'+TIER_NAME[tt]+'</small></div>'; }).join('');
+  const known=learnedUpTo(steps[Math.max(0,Math.min(pos,steps.length-1))]).length;
+  let O=$('endRoll'); if(!O){ O=document.createElement('div'); O.id='endRoll'; document.body.appendChild(O); }
+  O.className='show eWak'; O.style.background='radial-gradient(ellipse at 50% 30%,#2a2440,#0a0c18 75%)'; O.innerHTML='<div class="eSky"></div><div class="eFx"></div><div class="eIn" id="eIn"></div>'; endFeathers(O.querySelector('.eFx'),10);
+  const IN=$('eIn');
+  IN.innerHTML='<div class="eCard"><div class="eCH">〜 '+esc(PETIT[g].t)+' 〜</div><div class="eName">'+esc(n)+'</div><div class="eTtl">称号「'+esc(title)+'」</div>'+
+    '<div class="eTot">総合ランク <span class="rk rk'+tr+'">'+tr+'</span></div>'+endRadar(st)+
+    '<div class="eBlk"><div class="eSec">❤ 颯の愛情度</div>'+aff+'</div>'+
+    '<div class="eNums"><div><small>正答率</small><b>'+(ok+ng?Math.round(ok/(ok+ng)*100):0)+'%</b><em>○'+ok+'　×'+ng+'</em></div><div><small>覚えた言の葉</small><b>'+known+'</b><em>語</em></div><div><small>おえた範囲</small><b>'+RANGE_NAME[g].replace('の範囲','')+'</b><em>まで</em></div></div>'+
+    '<p class="eReg">🤝 ことのはの仲間になった！<br>知識ドリルDXの「ことのは」に：'+esc(hbPctText(st))+'</p>'+
+    '<p style="font-size:13px;opacity:.85;margin:6px 0">颯「……達者でな。また、いつでも山へ来い。」</p>'+
+    '<div class="eFin">― 完 ―</div></div><button class="eNx" id="eNx">おわる（はじめから）</button>';
+  requestAnimationFrame(()=>IN.classList.add('on'));
+  $('eNx').onclick=e=>{ e.stopPropagation();
+    SV.auto=null; SV.gip=null; SV.maxPos=0; SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; SV.route=''; SV.flags={}; SV.hibi=null; persist(); pos=0;
+    O.classList.remove('show'); setTimeout(()=>{ O.innerHTML=''; O.style.background=''; },600); showTitle(); };
+}
 /* 結末の絵巻：三つの道と、見た結末のうち一番よい段階。まだの道は題名を伏せる */
 function endsHtml(newShiori){
   const cell=(k,t)=>{ const got=endGot(k,t); return '<td class="'+(got?'got':'')+'">'+(got?esc(BRANCH_END[k][t]):'？？？')+'</td>'; };
