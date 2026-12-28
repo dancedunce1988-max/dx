@@ -609,6 +609,13 @@ body.hibi:not(.gaming):not(.titling) #letter{top:calc(var(--hbH,56px) + 48px);he
 .hbR{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
 .hbClue{margin:8px 0 2px;padding:6px 10px 6px 8px;border-left:3px solid #c9a46a;background:rgba(201,164,106,.12);border-radius:0 8px 8px 0;font-family:"Hiragino Mincho ProN","Yu Mincho","IPAMincho",serif;font-size:15px;line-height:1.6;text-align:left}
 .hbClue span{display:inline-block;font:bold 11px sans-serif;color:#fff;background:#7a2a1a;border-radius:4px;padding:1px 6px;margin-right:6px;vertical-align:2px}
+.hbClue.pop{animation:clueP .3s ease-out}
+@keyframes clueP{from{opacity:0;transform:translateY(4px)}}
+.sSay img.tapTen{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.sSay img.hop{animation:tenHop .35s ease-out}
+@keyframes tenHop{40%{transform:translateY(-8px) rotate(-3deg)}}
+.tenTip{position:absolute;left:62px;top:-4px;font-size:16px;animation:tenTip 1.6s ease-in-out infinite;pointer-events:none}
+@keyframes tenTip{50%{transform:translateY(-4px)}}
 .hbClue b{color:#a0461e;border-bottom:1px dotted #a0461e}
 .hbName{align-self:flex-start;font-size:12px;font-weight:bold;color:#ffe9b0;letter-spacing:.08em;padding:0 8px;border-radius:999px;background:rgba(0,0,0,.28);border:1px solid rgba(240,192,64,.45);line-height:1.5}
 .hbName::before{content:"👤 ";font-size:10px}
@@ -2910,7 +2917,19 @@ const HB_CLUE={
   9:{w:'川',m:'友を見送った長江のような、流れる水',L:'友を送った<b>川</b>の面にも、今宵の月は映っておろうか。'},
   10:{w:'つま木',m:'たきぎにする小枝',L:'<b>つま木</b>が、心もとなうなってきたのう。'},
   11:{w:'ともしび',m:'あかり',L:'明日は満月。<b>ともしび</b>のひとつも、ともしてやりたいものよ。'}};
-function hbClueHtml(n){ const c=HB_CLUE[n]; return c?'<div class="hbClue"><span>颯</span>'+c.L+'</div>':''; }
+/* 行動を選ぶ画面の颯：押すと、いろいろしゃべる（2026-12-28、教員の指示）。その画面で最初にしゃべる一言が、鈴の道の手がかり。
+   二度目からは、ハートを押したときと同じ、愛情度に合ったひとことをランダムに */
+function hbTenguTap(n){
+  const S=$('succ'), img=S.querySelector('.sSay img'), bb=S.querySelector('.sSay .bb'); if(!img||!bb) return;
+  img.classList.add('tapTen'); img.title='颯に話しかける';
+  const tip=document.createElement('span'); tip.className='tenTip'; tip.textContent='💬'; img.parentNode.style.position='relative'; img.parentNode.insertBefore(tip,img.nextSibling);
+  let said=0;
+  img.onclick=e=>{ e.stopPropagation(); tip.remove();
+    const c=HB_CLUE[n], line=(!said&&c)?c.L:esc(affLine(curRange(),Math.max(1,Math.min(3,hbAff())))); said++;
+    let t=bb.querySelector('.hbClue'); if(!t){ t=document.createElement('div'); t.className='hbClue'; bb.appendChild(t); }
+    t.innerHTML='<span>颯</span>'+line; t.classList.remove('pop'); void t.offsetWidth; t.classList.add('pop');
+    img.classList.remove('hop'); void img.offsetWidth; img.classList.add('hop'); };
+}
 function hbActName(key){ if(!key) return '？？？'; const [a,b]=key.split(':');
   if(a==='talk') return '💬 颯と話す'; if(a==='rest') return '🍵 休む';
   if(a==='train'){ const t=HB_TRAIN.find(x=>x.k===b); return '🥋 修行「'+(t?t.name:b)+'」'; }
@@ -3149,7 +3168,7 @@ function hbFreeOpen(n, msg){
     if(H.gam[n]>0) return hbGambleOpen(n, HB_GAMBLE[H.gam[n]-1]); }
   const lead = msg || (first ? '（夕刻。颯は「夕餉までは、好きに過ごせ」と言った。）<br>（何をしよう。……一日に、できるのは一つだけだ。）' : ['（夕刻。夕餉まで、まだ時間がある。）','（日がかたむいてきた。何をしようか。）','（夕焼けが、山を赤く染めている。）'][n%3]);
   const spToday=HB_PLACE.some(p=>hbSpKey(n,p.k));
-  hbScreen(n, null, lead+(msg?'':hbClueHtml(n))+(spToday?'<br><b style="color:#b07a00">✨（今日は、どこかへ出かけると、何か特別なことが起こりそうな気がする……）</b>':'')+(hbMakoto()?'<div class="mkRun">🔖 本当の道の十二日 ― ステータスが、いちばん伸びやすい</div>':'')+(hbBentText()?'<div class="hbBent">📈 伸びやすい力：'+hbBentText()+'</div>':'')+(H.ki<30?'<br><b style="color:#a01a1a">（体が重い……。今日は、何をしても、うまくいかない気がする。）</b>':'')+'<div class="askDo">― 何をする？ ―</div>',
+  hbScreen(n, 'ub06_pose1', lead+(spToday?'<br><b style="color:#b07a00">✨（今日は、どこかへ出かけると、何か特別なことが起こりそうな気がする……）</b>':'')+(hbMakoto()?'<div class="mkRun">🔖 本当の道の十二日 ― ステータスが、いちばん伸びやすい</div>':'')+(hbBentText()?'<div class="hbBent">📈 伸びやすい力：'+hbBentText()+'</div>':'')+(H.ki<30?'<br><b style="color:#a01a1a">（体が重い……。今日は、何をしても、うまくいかない気がする。）</b>':'')+'<div class="askDo">― 何をする？ ―</div>',
     '<div class="sTrain cmd">'+
       '<button data-c="train">🥋 修行する<small>気力を大きく使う。正解が多いほど、えらんだ力が大きく伸びる</small><small class="cst">'+hbKiTag('−25〜35')+hbFu(hbTrainBad())+'</small></button>'+
       '<button data-c="out">🚶 出かける<small>山や村を歩く。不運は起こりやすいが、うまくいけば大きく伸びる</small><small class="cst">'+hbKiTag('−10〜20')+(()=>{ const ps=HB_PLACE.map(p=>hbBadPct(p.ev.concat(HB_AFF_EV[p.k]||[]),p.rel,'out')), lo=Math.min(...ps), hi=Math.max(...ps); return '<span class="fu'+(hi>=30?' hi':'')+'">☔ 不運 '+lo+'〜'+hi+'%</span>'; })()+'</small></button>'+
@@ -3160,6 +3179,7 @@ function hbFreeOpen(n, msg){
   S.querySelector('[data-c="train"]').onclick=()=>hbTrainMenu(n);
   S.querySelector('[data-c="out"]').onclick=()=>hbOutMenu(n);
   S.querySelector('[data-c="talk"]').onclick=()=>hbTalk(n);
+  hbTenguTap(n);
   S.querySelector('[data-c="rest"]').onclick=()=>{ hbAct(n,'rest'); return hbStartEvent(n, hbPick(HB_REST.concat(HB_AFF_EV.rest),HB_REL.rest,'rest'), '🍵 休む', HB_REST_KI); };
 }
 /* 話を一行ずつ流す（タップで次へ） */
