@@ -576,6 +576,17 @@ body.gaming #grBadge,body.titling #grBadge{display:none}
 #title img{width:min(34vh,50vw);filter:drop-shadow(0 0 20px rgba(255,120,80,.4))}
 #title button{width:min(300px,80vw);padding:11px;font-size:17px;background:#2a241c;color:#fff;border:1px solid #c9a46a;border-radius:8px;cursor:pointer;letter-spacing:.1em}
 #title button:disabled{opacity:.35;cursor:default}
+#tNew{font-size:15px!important;padding:9px!important;background:#1d1914!important;border-color:#8a7350!important}
+#tNewAsk{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.72);animation:tnaIn .2s ease-out}
+#tNewAsk .box{width:min(360px,88vw);background:#241e17;border:2px solid #c9a46a;border-radius:14px;padding:20px 18px 16px;color:#f3ead6;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.6)}
+#tNewAsk h3{margin:0 0 10px;font-size:19px;color:#ffe9b0;font-family:"Hiragino Mincho ProN","Yu Mincho",serif}
+#tNewAsk p{margin:6px 0;font-size:14.5px;line-height:1.65}
+#tNewAsk .del{color:#ff9a8a}
+#tNewAsk .keep{color:#a8d8b0;font-size:13px}
+#tNewAsk button{display:block;width:100%;margin:10px 0 0;padding:11px;font-size:16px;border-radius:8px;cursor:pointer;border:1px solid #c9a46a;letter-spacing:.08em}
+#tNewAsk .yes{background:#8a2b20;color:#fff;border-color:#e0705f}
+#tNewAsk .no{background:#2a241c;color:#fff}
+@keyframes tnaIn{from{opacity:0}to{opacity:1}}
 
 /* ミニゲーム */
 #hbBar{position:fixed;top:0;left:0;right:0;z-index:19;display:flex;gap:8px;align-items:stretch;padding:4px 8px 5px;background:linear-gradient(rgba(29,59,110,.95),rgba(19,42,82,.92));border-bottom:2px solid #f0c040;font-family:sans-serif;color:#fff;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.5)}
@@ -1280,6 +1291,7 @@ body.gaming .topbtn{display:none}
   <div class="tt">常世山の天狗</div>
   <div class="st">とこよやまのてんぐ</div>
   <button type="button" id="tCont">つづきから</button>
+  <button type="button" id="tNew" hidden>はじめから</button>
   <button type="button" id="tGames">⛰️ 天狗の修行</button>
   <button type="button" id="tBackApp" onclick="location.href='kokugo_app.html'" style="opacity:.7;font-size:14px">◀ 知識ドリルDXへもどる</button>
 </div>
@@ -2452,15 +2464,26 @@ function showTitle(){
   $('titleImg').src=spr('ub06_pose1');
   $('tCont').disabled=false;
   $('tCont').textContent=SV.auto?('つづきから（'+SV.auto.ch+'）'):'はじめから';
+  $('tNew').hidden=!SV.auto; /* 途中の記録があるときだけ「はじめから」を出す（2026-12-28、教員の指示で復活） */
   $('title').classList.add('show'); document.body.classList.add('titling');
 }
 function hideTitle(){ $('title').classList.remove('show'); document.body.classList.remove('titling'); }
-/* はじめから：愛情度・贈り物・問いかけの記録も最初にもどす（遊んだゲームの記録や言の葉帳の「読めた文」は残す） */
-let tNewSure=false;
-function _tNewOld(){ /* タイトルの「はじめから」は2026-12-27になくした（教員の指示）。記録がないときは「つづきから」で最初から始まる */
-  if(SV.auto && !tNewSure){ tNewSure=true; $('tNew').textContent='本当に？（愛情度・贈り物も最初から）'; return; }
-  askHeroName(()=>{ SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; SV.route=''; SV.flags={}; SV.hibi=null; persist(); pos=0; hideTitle(); render(false); }, showTitle); };
-$('tCont').onclick=()=>{ if(!SV.auto){ askHeroName(()=>{ SV.maxPos=0; SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; SV.route=''; SV.flags={}; SV.hibi=null; persist(); pos=0; hideTitle(); render(false); }, showTitle); return; } restoreSnap(SV.auto); hideTitle(); render(false); };
+/* はじめから（2026-12-28、教員の指示で復活）：途中のデータを消して最初から始めるか、たずねる。
+   消すのは、物語の進み・愛情度・贈り物・問いかけ・選んだ道・ステータス。見た結末・鈴の道しるべ・修行の記録は残す。
+   名前を決める画面でやめたときは、何も消さずにタイトルへもどる */
+function newGameReset(){ SV.auto=null; SV.gip=null; SV.maxPos=0; SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; SV.route=''; SV.flags={}; SV.hibi=null; persist(); pos=0; hideTitle(); render(false); }
+$('tNew').onclick=()=>{
+  const d=document.createElement('div'); d.id='tNewAsk';
+  d.innerHTML='<div class="box"><h3>はじめから始める？</h3><p>途中のデータ（<b>'+esc(SV.auto&&SV.auto.ch||'')+'</b>）を消して、物語を最初から始める。</p>'+
+    '<p class="del">消えるもの：物語の進み・愛情度・ステータス・選んだ道・颯からの贈り物</p><p class="keep">残るもの：見た結末・鈴の道しるべ・修行の記録</p>'+
+    '<button class="yes" id="tnaYes">消して、はじめから</button><button class="no" id="tnaNo">やめる</button></div>';
+  document.body.appendChild(d);
+  const close=()=>d.remove();
+  d.onclick=e=>{ if(e.target===d) close(); };
+  $('tnaNo').onclick=close;
+  $('tnaYes').onclick=()=>{ close(); askHeroName(newGameReset, showTitle); };
+};
+$('tCont').onclick=()=>{ if(!SV.auto){ askHeroName(newGameReset, showTitle); return; } restoreSnap(SV.auto); hideTitle(); render(false); };
 $('tGames').onclick=()=>{ openMenu('games'); };
 $('hbBar').onclick=e=>{ e.stopPropagation(); hbStatusOpen(); };
 
