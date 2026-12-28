@@ -851,6 +851,20 @@ body.gaming .topbtn{display:none}
 @keyframes overIn{from{opacity:0;transform:scale(1.6)}to{opacity:1;transform:none}}
 @keyframes overShake{0%,100%{transform:none}20%{transform:translateX(-8px) rotate(-2deg)}40%{transform:translateX(8px) rotate(2deg)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}
 .gIntro p{margin:10px 0 18px;font-size:16px;color:#eee}
+.prBox{max-width:620px;width:100%}
+.prTitle{font-size:20px!important;color:#ffe9b0!important;margin:4px 0 2px!important}
+.prSub{font-size:14px!important;margin:2px 0 8px!important}
+.prList{max-height:42vh;overflow-y:auto;text-align:left;border:1px solid #6a5434;border-radius:10px;background:rgba(40,28,14,.55);padding:4px 10px;margin:0 auto 6px;line-height:1.5}
+.prRow{display:grid;grid-template-columns:8.5em 1fr;gap:2px 10px;padding:6px 2px;border-bottom:1px dashed rgba(201,164,106,.35);font-size:15px}
+.prRow:last-child{border-bottom:0}
+.prRow b{color:#ffe9b0;font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:17px}
+.prRow small{grid-column:1/-1;font-size:12.5px;color:#e8c99a}
+.prRow.bn{grid-template-columns:1fr}
+.prNew{font-style:normal;font-size:11px;background:#c0392b;color:#fff;border-radius:4px;padding:0 4px;margin-left:4px;vertical-align:2px}
+.prNote{font-size:13px!important;margin:4px 0!important;color:#e8dcc0!important}
+.prWord{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:40px;color:#ffe9b0;text-align:center;margin:10px 0 0;text-shadow:0 0 12px rgba(255,210,120,.5)}
+.prQ .choices{grid-template-columns:1fr}
+@media (max-width:560px){.prRow{grid-template-columns:6.5em 1fr;font-size:14px}.prWord{font-size:32px}}
 .gTags{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:8px 0 0}
 .gk{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;font-weight:bold;font-size:15px}
 .gk small{font-size:11px;font-weight:normal;opacity:.85}
@@ -2566,8 +2580,99 @@ function startGame(it, at, free){
   if(!free && hintOn()){ B.querySelector('#gGo').insertAdjacentHTML('beforebegin','<label class="hintChk"><input type="checkbox" id="gHint"> 💡 ヒントありで挑む<small>（やさしくなるが、ステータスが上がりにくい）</small></label>'); }
   { if(!SV.howSeen) SV.howSeen={}; const hk=gameHowKey(it), isNew=free?!SV.howSeen[hk]:!SV.played[G.at]&&it.g.set!=='letter';
     if(isNew){ B.querySelector('.gIntro > p').insertAdjacentHTML('afterend', gameHowHtml(it)); } }
-  $('gGo').onclick=()=>{ SV.howSeen[gameHowKey(it)]=1; persist(); if(!G.free){ SV.gip={key:it.title, at:G.at}; persist(); if($('gHint')&&$('gHint').checked){ hbMiss(); G.hint=true; G.assist=Math.max(G.assist,1); } } };
-  $('gGo').addEventListener('click',()=>({nikki:gNikki, quiz:gQuiz, bakefuda:gFuda, kuchi:gKuchi, match:gMatch, run:gRun, bunpo:gBunpo, yomu:gBunpo, toro:gToro}[it.g.type]||endGame)(it));
+  if(it.g.set!=='letter') B.querySelector('#gGo').insertAdjacentHTML('afterend','<button class="gBtn sub" id="gPrac">📖 先に練習する</button>'); /* 2026-12-21 練習（2026-12-28 ver15.18へ移しなおし） */
+  $('gGo').onclick=()=>gBegin(it);
+  if($('gPrac')) $('gPrac').onclick=()=>{ G.hintWant=!!($('gHint')&&$('gHint').checked); pracOpen(it); };
+}
+/* 本番を始める：導入画面からでも、練習のあとからでも同じ。ヒントの選択は導入画面で選んだものを使う */
+function gBegin(it){
+  if(!SV.howSeen) SV.howSeen={}; SV.howSeen[gameHowKey(it)]=1; persist();
+  const hw=$('gHint')?$('gHint').checked:!!G.hintWant;
+  if(!G.free){ SV.gip={key:it.title, at:G.at}; persist(); if(hw){ hbMiss(); G.hint=true; G.assist=Math.max(G.assist,1); } }
+  gPlay(it);
+}
+function gPlay(it){ if(G.prac) gHead(it.title,''); G.prac=false; ({nikki:gNikki, quiz:gQuiz, bakefuda:gFuda, kuchi:gKuchi, match:gMatch, run:gRun, bunpo:gBunpo, yomu:gBunpo, toro:gToro}[it.g.type]||endGame)(it); }
+
+/* --- 本番の前の「練習」（2026-12-21、教員の提案「問題の範囲を練習してから臨めるとよい」）---
+   ① 見る：本番で出る範囲の言葉（文法は要点）を一覧で確かめる
+   ② ためす：その中から少しだけ3択で答える。まちがえた語は少しあとにもう一度。全部1回正解したら終わり
+   ③ 準備ができた → 本番へ。練習の答えは、愛情度・章の正答率・ジャンルレベルに数えない（失敗のない場所）。
+   ためし問題の語は「練習でまちがえた語（SV.pw）」「最近習った語」を先にえらぶ */
+const PRAC_N=8;
+function pracWords(it){
+  let w;
+  if(it.g.type==='nikki'){ const r=nikkiWords(it,G.at); w=r.recent.concat(r.older.slice(0,Math.max(0,(it.g.n||5)-r.recent.length))); }
+  else if(it.g.type==='toro'){ const set=new Set(); toroPool(it,G.at).forEach(q=>q.w.forEach(h=>set.add(h))); w=[...set]; if(w.length<4) w=w.concat(wordPool(it).filter(h=>!set.has(h))); }
+  else w=wordPool(it);
+  return w.filter(h=>DICT[h]);
+}
+function pracQs(it){ /* 文法・読解：本番と同じ種類の問題を少しだけ（本番では、なるべく別の問題が出る） */
+  const yomu=it.g.type==='yomu', key=q=>(yomu?'yomu:':'bunpo:')+q.s;
+  if(yomu) return freshFirst(YOMU_Q.filter(q=>!q.set && q.lv===(it.g.lv||1)),key).slice(0,3);
+  const tags=it.g.tags||Object.keys(BUNPO_POINTS);
+  return tags.map(t=>freshFirst(BUNPO_Q.filter(q=>q.t===t),key)[0]).filter(Boolean);
+}
+function pracOpen(it){
+  G.prac=true; const B=$('gBody'), grammar=it.g.type==='bunpo'||it.g.type==='yomu';
+  gHead(it.title,'📖 練習');
+  let list;
+  if(it.g.type==='bunpo'){ list=(it.g.tags||Object.keys(BUNPO_POINTS)).filter(t=>BUNPO_POINTS[t]).map(t=>{ const P=BUNPO_POINTS[t];
+      return '<div class="prRow bn"><b>'+esc(P.name)+'</b><span>'+esc(P.m)+'</span><small>'+esc(P.note)+'</small></div>'; }).join(''); }
+  else { const at=G.at, w=pracWords(it).sort((a,b)=>(learnAt[b]||0)-(learnAt[a]||0));
+    const nw=h=>{ let prev=-1; for(let i=at-1;i>=0;i--){ if(['game','gift','card'].includes(items[i].k)){ prev=i; break; } } return (learnAt[h]||-1)>prev; };
+    list=w.map(h=>{ const nd=nowNote(h); return '<div class="prRow" data-h="'+esc(h)+'"><b>'+esc(h)+(nw(h)?'<i class="prNew">新</i>':'')+'</b><span>'+esc(DICT[h].m)+'</span>'+(nd?'<small>⚠ '+esc(nd)+'</small>':'')+'</div>'; }).join('');
+    if(it.g.type==='yomu') list='<p class="prNote">短い古文を読む問題。ここまでに習った言葉が出てくる。</p>'+list; }
+  const nq=grammar?pracQs(it).length:Math.min(PRAC_N,pracWords(it).length);
+  B.innerHTML='<div class="gIntro prBox"><p class="prTitle">📖 練習 ― 本番の前に</p><p class="prSub">本番の範囲：<b>'+esc(rangeText(it,G.at))+'</b><br><small>ここでの答えは、愛情度には数えない。気楽にやってみよう。</small></p>'+
+    '<div class="prList">'+list+'</div>'+
+    (nq?'<button class="gBtn" id="prTry">✏️ ためしに答えてみる（'+nq+'問）</button>':'')+'<button class="gBtn sub" id="gGo">本番をはじめる</button></div>';
+  if($('prTry')) $('prTry').onclick=()=>grammar?pracGrammar(it):pracTry(it);
+  $('gGo').onclick=()=>gBegin(it);
+}
+function pracTry(it){
+  const all=pracWords(it), pw=SV.pw||(SV.pw={});
+  const q=all.slice().sort((a,b)=>((pw[b]||0)-(pw[a]||0))||((learnAt[b]||0)-(learnAt[a]||0))).slice(0,PRAC_N);
+  const queue=shuffle(q), total=q.length, B=$('gBody'); let done=0;
+  function ask(){
+    if(!queue.length) return pracDone(it,total);
+    const h=queue.shift(), ch=askChoices(h);
+    gHead(it.title,'📖 練習　'+done+' / '+total);
+    B.innerHTML='<div class="qbox prQ"><div class="prWord">'+esc(h)+'</div><div class="bnQ">意味は？</div><div class="choices">'+ch.map(m=>'<button>'+esc(m)+'</button>').join('')+'</div><div id="prOut"></div></div>';
+    const bs=B.querySelectorAll('.choices button'); numberize(bs);
+    bs.forEach((b,k)=>b.onclick=()=>{ if(b.disabled) return; const ok=ch[k]===DICT[h].m;
+      bs.forEach((x,j)=>{ x.disabled=true; if(ch[j]===DICT[h].m) x.classList.add('right'); });
+      if(ok){ done++; if(pw[h]) pw[h]=Math.max(0,pw[h]-1); persist(); gHead(it.title,'📖 練習　'+done+' / '+total); $('prOut').innerHTML='<div class="res ok">○ そのとおり</div>'; setTimeout(ask,650); return; }
+      b.classList.add('wrong'); pw[h]=(pw[h]||0)+1; persist(); queue.splice(Math.min(2,queue.length),0,h);
+      const nd=nowNote(h), wy=nd&&nowWhy(h);
+      $('prOut').innerHTML='<div class="bnExp"><div class="res ng">「'+esc(h)+'」は「'+esc(DICT[h].m)+'」</div>'+(nd?'⚠ '+esc(nd)+(wy?'<br><small>'+esc(wy)+'</small>':''):'')+'<br><small>あとで、もう一度出るぞ。</small></div><button class="gBtn" id="bNext">次へ</button>';
+      $('bNext').onclick=ask; });
+  }
+  ask();
+}
+function pracGrammar(it){
+  const yomu=it.g.type==='yomu', qs=pracQs(it), B=$('gBody'); let i=0, ok1=0;
+  qs.forEach(x=>markSeen((yomu?'yomu:':'bunpo:')+x.s)); /* 本番では、なるべく別の問題が出るように */
+  function ask(){
+    if(i>=qs.length) return pracDone(it,qs.length);
+    const x=qs[i], order=shuffle(x.c.map((c,k)=>k)); let tries=0;
+    gHead(it.title,'📖 練習　'+i+' / '+qs.length);
+    const tag=yomu?'読解の練習':BUNPO_POINTS[x.t].name+'　…'+BUNPO_POINTS[x.t].m;
+    B.innerHTML='<div class="bnBox"><div class="bnTop"><img src="'+spr('ub06_pose2')+'"><div class="bnScroll"><span class="bnTag">'+esc(tag)+'</span><br>'+esc(x.s).replace(/《(.+?)》/,'<u>$1</u>')+'</div></div>'+
+      '<div class="bnQ">'+esc(yomu?'この文の意味は？':(x.qq||'傍線部の意味は？'))+'</div><div class="choices'+(yomu?' yomu':'')+'">'+order.map(k=>'<button data-i="'+k+'">'+esc(x.c[k])+'</button>').join('')+'</div><div id="bnOut"></div></div>';
+    const bs=B.querySelectorAll('.choices button'); numberize(bs);
+    bs.forEach(b=>b.onclick=()=>{ if(b.disabled) return;
+      if(+b.dataset.i!==0){ tries++; b.disabled=true; b.classList.add('wrong'); $('bnOut').innerHTML='<div class="bnExp"><div class="res ng">ちがう。もう一度、選んでみよう。</div></div>'; return; }
+      bs.forEach(bb=>bb.disabled=true); b.classList.add('right'); if(!tries) ok1++; i++;
+      $('bnOut').innerHTML='<div class="bnExp"><div class="res ok">○ そのとおり</div>'+esc(x.e)+'</div><button class="gBtn" id="bNext">次へ</button>';
+      $('bNext').onclick=ask; });
+  }
+  ask();
+}
+function pracDone(it,n){
+  gHead(it.title,'📖 練習');
+  $('gBody').innerHTML='<div class="gIntro"><img src="'+spr('ub06_pose1')+'" style="width:110px"><p style="font-size:20px;color:#ffe9b0">準備ができた！</p>'+
+    '<p>颯「ふむ。……では、本番じゃ。」</p><button class="gBtn" id="gGo">本番をはじめる</button><button class="gBtn sub" id="prAgain">もう一度、練習する</button></div>';
+  $('gGo').onclick=()=>gBegin(it); $('prAgain').onclick=()=>pracOpen(it);
 }
 /* ===================== 満月までの十二日（2026-12-26〜、教員の指示） =====================
    物語を「一日目〜十二日目」に分け（台本の @day N）、ほとんどの日の夕刻に「自由時間」（台本の @yuu N）を置く。
@@ -3672,6 +3777,7 @@ function gameKey(e){
   const d=digitOf(e);
   if(d){
     e.preventDefault();
+    if(G.prac){ const el=$('gBody').querySelectorAll('.choices button')[d-1]; if(el&&!el.disabled) el.click(); return; }
     if(G.type==='run'){ if(d<=3){ G.lane=d-1; const a=$('runActor'); if(a) a.style.left=(G.lane*33.33)+'%'; } return; }
     const sel={quiz:'.choices button',kuchi:'.choices button',nikki:'.choices button',bunpo:'.choices button',yomu:'.choices button',bakefuda:'.fd',match:'.mc',toro:'.tz'}[G.type];
     const el=sel&&$('gBody').querySelectorAll(sel)[d-1];
