@@ -599,6 +599,11 @@ body.hibi:not(.gaming):not(.titling) #letter{top:calc(var(--hbH,56px) + 48px);he
 .hbC small .bnt{color:#ffd76a;font-weight:normal;margin-left:1px}
 .hbBent{font-size:13px;margin:4px 0;line-height:1.5}.hbBent small{opacity:.8}
 .mkRun{font-size:13px;color:#ffd76a;margin:2px 0}
+.hbBell{margin:8px auto 0;padding:6px 10px;border:1px solid #ffd76a;border-radius:8px;background:rgba(255,215,106,.12);color:#ffe9a8;font-size:15px;max-width:420px;animation:bellIn .8s ease-out}
+@keyframes bellIn{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
+.hbBell small{display:block;font-size:12px;opacity:.85}
+.eBless{margin:0 auto 10px;padding:8px 12px;border:2px solid #ffe08a;border-radius:10px;background:radial-gradient(circle,rgba(255,240,180,.35),rgba(255,215,106,.08));color:#fff4c8;font-size:20px;font-weight:bold;text-shadow:0 0 10px #ffd76a;text-align:center}
+.eBless small{display:block;font-size:13px;font-weight:normal;margin-top:4px}
 .bentToast{position:fixed;left:50%;top:18%;transform:translateX(-50%);z-index:9999;background:rgba(20,30,60,.95);color:#fff;border:2px solid #ffd76a;border-radius:10px;padding:10px 16px;font-size:16px;text-align:center;box-shadow:0 4px 18px rgba(0,0,0,.5);animation:btIn .4s ease-out;transition:opacity .6s;max-width:90vw}
 .bentToast small{font-size:12px;opacity:.85}.bentToast.out{opacity:0}
 @keyframes btIn{from{opacity:0;transform:translate(-50%,-14px)}to{opacity:1;transform:translate(-50%,0)}}
@@ -1418,6 +1423,7 @@ function curRange(){ const it=items[steps[Math.max(0,Math.min(pos,steps.length-1
 /* 正解・まちがい1回ごとに呼ぶ（遊びの間から遊んだときは数えない） */
 function affAns(ok){
   if(G&&G.free) return; const g=curRange();
+  if(!ok) hbMiss();
   if(G&&G.aff0==null){ G.aff0=affVal(g); G.affG=g; } /* 修行の結果画面で「愛情度がいくつ変わったか」を見せるため（2026-12-28〜） */
   const before=Math.round(affVal(g));
   if(!SV.aff[g]) SV.aff[g]={start:affStartOf(g), ok:0, ng:0, f:0};
@@ -1699,6 +1705,7 @@ function endRadar(st){
 }
 function endFeathers(box,n){ for(let k=0;k<n;k++){ const f=document.createElement('i'); f.className='eFe'; f.style.left=(Math.random()*100)+'%'; f.style.animationDelay=(Math.random()*6)+'s'; f.style.animationDuration=(6+Math.random()*5)+'s'; box.appendChild(f); } }
 function showEnding(){
+  const blessNow=hbBlessIfGolden(); /* 鈴の道を一つもまちがえずにたどったら、満月の加護 */
   const r=routeOf(), t=Math.min(3,affTier(4)), H=hbSV(), st=H.st, n=heroName();
   let O=$('endRoll'); if(!O){ O=document.createElement('div'); O.id='endRoll'; document.body.appendChild(O); }
   O.className='show '+END_THEME[r]; O.innerHTML='<div class="eSky"></div><div class="eFx"></div><div class="eIn" id="eIn"></div>';
@@ -1725,7 +1732,7 @@ function showEnding(){
     ()=>{ const tr=hbTotalRank(st), top=endTop(st), title=END_RANKT[tr]+END_EPI[top].t;
       let ok=0,ng=0; [1,2,3,4].forEach(g=>{ const a=SV.aff[g]; if(a){ ok+=a.ok; ng+=a.ng; } });
       const aff=[1,2,3,4].map(g=>{ const v=Math.round(affVal(g)), tt=affTier(g); return '<div class="eAff"><span>'+RANGE_NAME[g].replace('の範囲','')+'</span><i><b style="width:'+v+'%"></b></i><em>'+v+'</em><small class="eTn t'+tt+'">'+TIER_NAME[tt]+'</small></div>'; }).join('');
-      IN.innerHTML='<div class="eCard"><div class="eCH">最後のステータス</div><div class="eName">'+esc(n)+'</div><div class="eTtl">称号「'+esc(title)+'」</div>'+
+      IN.innerHTML='<div class="eCard">'+(H.blessed?'<div class="eBless">🌕 満月の加護<br><small>ただ一つの鈴の道をたどり、一つもまちがえなかった。'+esc(n)+'の五つの力が、満ちた。</small></div>':'')+'<div class="eCH">最後のステータス</div><div class="eName">'+esc(n)+'</div><div class="eTtl">称号「'+esc(title)+'」</div>'+
         '<div class="eTot">総合ランク <span class="rk rk'+tr+'">'+tr+'</span></div>'+endRadar(st)+
         '<div class="eBlk"><div class="eSec">❤ 颯の愛情度</div>'+aff+'</div>'+
         '<div class="eNums"><div><small>正答率</small><b>'+(ok+ng?Math.round(ok/(ok+ng)*100):0)+'%</b><em>○'+ok+'　×'+ng+'</em></div><div><small>覚えた言の葉</small><b>'+learnedUpTo(steps[steps.length-1]).length+'</b><em>語</em></div><div><small>見た結末</small><b>'+endsSeenN()+'/27</b><em>'+esc(endName(r,t))+'</em></div></div>'+
@@ -2557,7 +2564,7 @@ function startGame(it, at, free){
   if(!free && hintOn()){ B.querySelector('#gGo').insertAdjacentHTML('beforebegin','<label class="hintChk"><input type="checkbox" id="gHint"> 💡 ヒントありで挑む<small>（やさしくなるが、ステータスが上がりにくい）</small></label>'); }
   { if(!SV.howSeen) SV.howSeen={}; const hk=gameHowKey(it), isNew=free?!SV.howSeen[hk]:!SV.played[G.at]&&it.g.set!=='letter';
     if(isNew){ B.querySelector('.gIntro > p').insertAdjacentHTML('afterend', gameHowHtml(it)); } }
-  $('gGo').onclick=()=>{ SV.howSeen[gameHowKey(it)]=1; persist(); if(!G.free){ SV.gip={key:it.title, at:G.at}; persist(); if($('gHint')&&$('gHint').checked){ G.hint=true; G.assist=Math.max(G.assist,1); } } };
+  $('gGo').onclick=()=>{ SV.howSeen[gameHowKey(it)]=1; persist(); if(!G.free){ SV.gip={key:it.title, at:G.at}; persist(); if($('gHint')&&$('gHint').checked){ hbMiss(); G.hint=true; G.assist=Math.max(G.assist,1); } } };
   $('gGo').addEventListener('click',()=>({nikki:gNikki, quiz:gQuiz, bakefuda:gFuda, kuchi:gKuchi, match:gMatch, run:gRun, bunpo:gBunpo, yomu:gBunpo, toro:gToro}[it.g.type]||endGame)(it));
 }
 /* ===================== 満月までの十二日（2026-12-26〜、教員の指示） =====================
@@ -2662,6 +2669,25 @@ let HB_UP={};
    ・値が高いほど上がりにくいが、ある値から急に難しくなるのではなく、なだらかに（伸び＝1−0.6×(値/100)²：50で85％、70で71％、90で51％、99で41％）。
    ・強運（大成功・颯が直々・特別な出来事・試練の成功）は、伸び×1.3 */
 const HB_DIFF_A=.6, HB_EXP_STEP=.05, HB_MAKOTO_MUL=1.4, HB_LUCK_MUL=1.3;
+/* 鈴の道（2026-12-28〜、教員の指示「すべて100に届くのは、正しい日に正しい行動を選び、全問正解したときだけ。道筋は一つだけ」）。
+   三〜十一日目に、正しい行動が一つずつある。選ぶと鈴が鳴り、見つけた行動は周回をこえて「鈴の道しるべ」に残る。
+   本当の道（序章）・うわさを聞く（中1）・思いを言う（中2）を選び、九日すべてで正しい行動をし、一つもまちがえず（ヒントも使わず）に
+   満月の夜までたどりつくと、エンディングで「満月の加護」：五つの力がすべて100になる（必ず）。
+   それ以外では、四つが100でも、のこる一つは99で止まる */
+const HB_ROUTE={3:'talk',4:'out:mine',5:'out:hokora',6:'out:sawa',7:'out:hokora',8:'talk',9:'out:sawa',10:'train:maki',11:'out:hokora'};
+const HB_ROUTE_FL={c0:'makoto',c1:'kiku',c2:'iu'};
+function hbActName(key){ if(!key) return '？？？'; const [a,b]=key.split(':');
+  if(a==='talk') return '💬 颯と話す'; if(a==='rest') return '🍵 休む';
+  if(a==='train'){ const t=HB_TRAIN.find(x=>x.k===b); return '🥋 修行「'+(t?t.name:b)+'」'; }
+  if(a==='out'){ const p=HB_PLACE.find(x=>x.k===b); return '🚶 '+(p?p.name:b)+'へ'; } return '⚡ 試練'; }
+/* その日の行動を決めたとき（更新してもやり直せないよう、すぐ記録） */
+function hbAct(n,key){ const H=hbSV(); (H.act||(H.act={}))[n]=key; const ok=HB_ROUTE[n]===key; (H.rt||(H.rt={}))[n]=ok?1:0;
+  if(ok){ (SV.bell||(SV.bell={}))[n]=key; } persist(); return ok; }
+/* まちがえた・ヒントを使った（鈴の道の「全問正解」がとぎれる） */
+function hbMiss(){ if(!DAY_AT[steps[Math.max(0,Math.min(pos,steps.length-1))]]&&!HB_FREE) return; const H=hbSV(); H.miss=(H.miss||0)+1; persist(); }
+function hbRouteN(){ const H=hbSV(); return Object.keys(HB_ROUTE).filter(d=>H.rt&&H.rt[d]).length; }
+function hbGolden(){ const H=hbSV(); return Object.keys(HB_ROUTE_FL).every(c=>SV.flags&&SV.flags[c]===HB_ROUTE_FL[c]) && hbRouteN()===Object.keys(HB_ROUTE).length && !H.miss; }
+function hbBlessIfGolden(){ const H=hbSV(); if(H.blessed||!hbGolden()) return false; H.blessed=1; HB_KEYS.forEach(k=>H.st[k]=HB_MAX); persist(); return true; }
 function hbEase(v){ return Math.max(.05, 1-HB_DIFF_A*Math.pow(v/100,2)); }
 function hbExpMul(){ return 1+HB_EXP_STEP*Math.min(8,branchSeen()); }
 /* 中1・中2の分かれ道で、伸びやすいステータスが変わる（2026-12-27〜、教員の指示）。◎×1.25、○×1.1（二つ重なるとかけ算） */
@@ -2679,8 +2705,9 @@ function hbGrow(H,k,raw,lucky){
   if(!(raw>0)) return 0;
   if(!H.fr) H.fr={};
   let v=H.st[k], pts=raw*hbBent(k)*hbExpMul()*(hbMakoto()?HB_MAKOTO_MUL:1)*(lucky?HB_LUCK_MUL:1)+(H.fr[k]||0), got=0;
-  while(v<HB_MAX){ const c=1/hbEase(v); if(pts<c) break; pts-=c; v++; got++; }
-  H.fr[k]=v>=HB_MAX?0:pts; H.st[k]=v; return got;
+  const lim=(!H.blessed&&HB_KEYS.every(x=>x===k||H.st[x]>=HB_MAX))?HB_MAX-1:HB_MAX; /* 五つとも100は、満月の加護だけ */
+  while(v<lim){ const c=1/hbEase(v); if(pts<c) break; pts-=c; v++; got++; }
+  H.fr[k]=v>=lim?0:pts; H.st[k]=v; return got;
 }
 /* ステータスを上げる。上がった分を画面の上に「＋N」で見せる */
 function hbGain(g,lucky){ const H=hbSV(); const real={};
@@ -2716,7 +2743,7 @@ function hbStoryAns(type){ if(!G||G.free||G.succ||!G.it||G.it.k!=='game'||!(DAY_
 function hintKey(){ const i=steps[Math.max(0,Math.min(pos,steps.length-1))]; return Math.min(3, rangeOfCh(items[i].ch)); }
 function hintCfg(){ if(!SV.opt.hint) SV.opt.hint={1:false,2:true,3:true}; return SV.opt.hint; }
 function hintOn(){ return !!hintCfg()[hintKey()]; }
-function hbAskAns(it,ok){ if(it._hint) return; if(!ok||!DAY_AT[steps[pos]]) return; if(it.k==='yomu') hbGain({kokoro:1}); else hbGain(it.by==='颯'?{chishiki:1}:{kizuki:1}); }
+function hbAskAns(it,ok){ if(it._hint){ hbMiss(); return; } if(!ok||!DAY_AT[steps[pos]]) return; if(it.k==='yomu') hbGain({kokoro:1}); else hbGain(it.by==='颯'?{chishiki:1}:{kizuki:1}); }
 
 /* 愛情度で起こる・起こらない出来事（2026-12-27〜、教員の指示）。affMin＝颯の愛情度の段階がこれ以上のときだけ、affMax＝これ以下のときだけ起こる。
    段階：1＝まだ遠い　2＝心がかよいはじめた　3＝深いきずな　4＝かけがえのない絆（今いる範囲の愛情度で決まる） */
@@ -2804,7 +2831,7 @@ function hbGambleOpen(n, gm, shown){
       '<div class="sTrain cmd"><button id="hbGy">🔥 挑む</button><button id="hbGn" class="rest">🙅 やめておく</button></div>');
     $('succ').querySelector('.sMid').insertAdjacentHTML('afterbegin', hbChBanner(gm,0));
     $('hbGn').onclick=()=>{ hbSV().gam[n]=-1; persist(); hbFreeOpen(n,'（……やめておこう。危ないことは、しない。）<br>（さて、何をしよう。）'); };
-    $('hbGy').onclick=()=>{ const H=hbSV(); H.gam[n]=-1; H.pend={n, kind:'ch', k:gm.k}; persist(); hbChallenge(n, gm, head); };
+    $('hbGy').onclick=()=>{ hbAct(n,'ch:'+gm.k); const H=hbSV(); H.gam[n]=-1; H.pend={n, kind:'ch', k:gm.k}; persist(); hbChallenge(n, gm, head); };
   };
   scene();
 }
@@ -2823,7 +2850,7 @@ function hbChallenge(n, gm, head){
     $('chC').innerHTML=order.map(i=>'<button data-i="'+i+'">'+esc(x.c[i])+'</button>').join('');
     $('chC').querySelectorAll('button').forEach(b=>b.onclick=()=>{ if(over||lock) return; lock=true; const right=+b.dataset.i===x.a;
       $('chC').querySelectorAll('button').forEach(bb=>{ if(+bb.dataset.i===x.a) bb.classList.add('right'); }); if(!right) b.classList.add('wrong');
-      if(right) ok++; else ng++; draw();
+      if(right) ok++; else { ng++; hbMiss(); } draw();
       $('chB').querySelector('.chBan').classList.add(right?'hit':'miss');
       setTimeout(()=>{ lock=false; if(ok>=c.need) return end(true); if(ng>=c.miss) return end(false); if(!over) ask(); }, right?350:900); });
   };
@@ -2894,7 +2921,7 @@ function hbFreeOpen(n, msg){
   S.querySelector('[data-c="train"]').onclick=()=>hbTrainMenu(n);
   S.querySelector('[data-c="out"]').onclick=()=>hbOutMenu(n);
   S.querySelector('[data-c="talk"]').onclick=()=>hbTalk(n);
-  S.querySelector('[data-c="rest"]').onclick=()=>hbStartEvent(n, hbPick(HB_REST.concat(HB_AFF_EV.rest),HB_REL.rest,'rest'), '🍵 休む', HB_REST_KI);
+  S.querySelector('[data-c="rest"]').onclick=()=>{ hbAct(n,'rest'); return hbStartEvent(n, hbPick(HB_REST.concat(HB_AFF_EV.rest),HB_REL.rest,'rest'), '🍵 休む', HB_REST_KI); };
 }
 /* 話を一行ずつ流す（タップで次へ） */
 function hbScene(n, head, lines, img, done, last){
@@ -2940,8 +2967,9 @@ function hbOutcome(n, tier, head, rows, note){
   { const H=hbSV(); H.pend={n, kind:'res', tier, head, rows, note}; persist(); }
   const T=HB_TIER[tier]||HB_TIER.good;
   const list=rows.length?rows.map(([nm,v])=>v==null?'<div class="hbRes sp">'+esc(nm)+'</div>':'<div class="hbRes '+(v>0?'up':'dn')+'"><span>'+esc(nm)+'</span><b>'+(v>0?'↑ ＋'+v:'↓ −'+(-v))+'</b></div>').join(''):'<div class="hbRes sp">（何も変わらなかった）</div>';
+  const bell=hbSV().rt&&hbSV().rt[n]?'<div class="hbBell">🔔 ちりん……と、どこかで鈴の音がした。<small>（今日は、これが正しい道だった気がする）</small></div>':'';
   hbScreen(n, tier==='great'?'ub06_pose2':(tier==='bad'||tier==='fail')?'ub06_defense':null, '<div class="hbHead">'+esc(head)+'</div><div class="hbTier '+T.c+'">'+T.n+'</div>'+(note?'<div class="hbLn">'+note+'</div>':'')+'<div class="hbResL">'+list+'</div>',
-    '<button class="sBtn" id="hbGo">夜へ ▶</button>');
+    bell+'<button class="sBtn" id="hbGo">夜へ ▶</button>');
   $('hbGo').onclick=()=>hbFreeDone(n);
 }
 function hbRunEvent(n, ev, head, baseKi){
@@ -2973,7 +3001,7 @@ function hbAskWord(n, head, cb, want){
   hbScreen(n,null,'<div class="hbHead">'+esc(head)+'</div>「'+esc(x.q.replace(/《(.+?)》/,'「$1」'))+'」<br>……この「<b>'+esc(h)+'</b>」とは、どういう意味だっけ。',
     '<div class="choices" style="max-width:560px;width:100%">'+order.map(i=>'<button data-i="'+i+'">'+esc(x.c[i])+'</button>').join('')+'</div><div id="hbAk"></div>');
   $('succ').querySelectorAll('.choices button').forEach(b=>b.onclick=()=>{
-    const ok=+b.dataset.i===x.a; $('succ').querySelectorAll('.choices button').forEach(bb=>{ bb.disabled=true; if(+bb.dataset.i===x.a) bb.classList.add('right'); }); if(!ok) b.classList.add('wrong');
+    const ok=+b.dataset.i===x.a; if(!ok) hbMiss(); $('succ').querySelectorAll('.choices button').forEach(bb=>{ bb.disabled=true; if(+bb.dataset.i===x.a) bb.classList.add('right'); }); if(!ok) b.classList.add('wrong');
     $('hbAk').innerHTML='<p style="font-size:15px">'+(ok?'○ 「'+esc(h)+'」は「'+esc(x.c[x.a])+'」。':'× 「'+esc(h)+'」は「'+esc(x.c[x.a])+'」だった。')+'</p><button class="sBtn" id="hbAkGo">▶ 結果へ</button>';
     const show=cb(ok); $('hbAkGo').onclick=show; /* 答えた時点で結果を決めておく */
   });
@@ -3046,7 +3074,7 @@ function hbTrain(n,t){
            : r<gr+bad ? {mult:.6, L:['（昨日の疲れが、残っている……。体が重い。）']}
            : {mult:1, L:[pick(['（よし。今日も、やるぞ。）','颯：始めよ。','（集中、集中……。）'])]};
   ev.mg={type:t.type, n:t.n, rounds:t.rounds, lv:t.lv||0, sora:!!t.sora, main:t.main, sub:t.sub, title:'夕刻の修行「'+t.name+'」'};
-  const head=t.icon+' '+t.name; ev.trainK=t.k; ev.tier='good';
+  const head=t.icon+' '+t.name; ev.trainK=t.k; ev.tier='good'; hbAct(n,'train:'+t.k);
   hbStartEvent(n, ev, head, null);
 }
 
@@ -3071,7 +3099,7 @@ function hbOutMenu(n){
   hbScreen(n,null,'（どこへ行こう。……暗くなる前に、もどらないと。）',
     '<div class="sTrain">'+HB_PLACE.map(p=>'<button data-p="'+p.k+'"'+(hbSV().ki<p.cost?' disabled':'')+(hbSpKey(n,p.k)?' class="spOn"':'')+'>'+(hbSpKey(n,p.k)?'<span class="spB">✨ 何か起こりそう</span>':'')+p.icon+' '+p.name+'<small>'+p.hint+'</small><small class="cst">'+hbKiTag(-p.cost)+hbFu(hbBadPct(p.ev.concat(HB_AFF_EV[p.k]||[]),p.rel,'out'))+'</small></button>').join('')+'</div>'+
     '<button class="sBtn sub" id="hbBack">◀ もどる</button>');
-  $('succ').querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{ const p=HB_PLACE.find(x=>x.k===b.dataset.p); const spk=hbSpKey(n,p.k);
+  $('succ').querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{ const p=HB_PLACE.find(x=>x.k===b.dataset.p); const spk=hbSpKey(n,p.k); hbAct(n,'out:'+p.k);
     if(spk){ const H=hbSV(); (H.sp||(H.sp={}))[spk]=1; const e=HB_SP[spk]; return hbStartEvent(n, Object.assign({},e,{ki:e.ki||0, gmul:HB_ACT.out.g, sp:1}), '✨ '+p.icon+' '+p.name+'「'+e.name+'」', -p.cost); }
     const e=hbPick(p.ev.concat(HB_AFF_EV[p.k]||[]),p.rel,'out');
     /* 出かけた分の気力（p.cost）は必ず減る。不運のときだけ、さらに減ることがある */
@@ -3082,7 +3110,8 @@ function hbOutMenu(n){
 function hbTalk(n){
   const L=HB_TALK[n]; if(!L) return;
   const a=hbAff(); /* 愛情度が高いほど、颯の機嫌がよい */
-  const tier=hbPick(hbTalkList(),HB_REL.talk,'talk').tier;
+  const onRoute=hbAct(n,'talk');
+  const tier=onRoute?'great':hbPick(hbTalkList(),HB_REL.talk,'talk').tier; /* 鈴の道の日は、颯が言の葉を一つ教えてくれる */
   const X=HB_TALK_EXTRA[tier];
   const lines=(tier==='bad'?[]:L.map(([w,t])=>w?w+'：'+t:t)).concat(X.L||[]);
   hbStartEvent(n, Object.assign({tier:tier==='mini'?'good':tier}, X, {L:lines, gmul:HB_ACT.talk.g}), '💬 颯と話す', HB_TALK_KI);
@@ -3102,7 +3131,9 @@ function hbStatusHtml(compact){
     (compact?'<div class="sStats" style="margin:4px 0">'+hbCells(H.st)+'</div>':'')+(compact?[]:HB_KEYS).map(k=>{ const v=H.st[k], rk=hbRank(v); return '<div class="hbRow"><span class="nm">'+HB_NAME[k]+'</span><span class="rk rk'+rk+'">'+rk+'</span><i><b style="width:'+v+'%"></b></i><em>'+v+'</em><small>→ ことのはの'+HB_KOTONOHA_NAME[HB_TO_KOTONOHA[k]]+'　／　'+how[k]+'</small></div>'; }).join('')+
     (hbBentText()?'<div class="hbBent">📈 伸びやすい力（分かれ道で変わる）：<br>'+hbBentText()+'</div>':'<div class="hbBent">📈 伸びやすい力：中1・中2の分かれ道で選んだ道によって変わる</div>')+
     '<div class="mkRun">🧭 見とどけた道 '+Math.min(8,branchSeen())+' / 8：伸び ×'+hbExpMul().toFixed(2)+(hbMakoto()?'　🔖 本当の道：さらに ×'+HB_MAKOTO_MUL:'')+'</div>'+
-    '<p style="font-size:12px;margin:4px 0;opacity:.85">⛰️ 値が高くなるほど、少しずつ上がりにくくなる。はじめの周回では、満点で答えても5つとも100にはならない。いろいろな道を見とどけるほど伸びやすくなり、本当の道で満点をとりつづけて、ようやく5つとも100にとどく。</p>'+
+    '<p style="font-size:12px;margin:4px 0;opacity:.85">⛰️ 値が高くなるほど、少しずつ上がりにくくなる。はじめの周回では、満点で答えても5つとも100にはならない。いろいろな道を見とどけるほど伸びやすくなる。5つとも100になるのは、ただ一つの正しい道筋（鈴の道）をたどり、一つもまちがえずに満月の夜をむかえたときだけ。</p>'+
+    '<div class="hbBent">🔔 鈴の道しるべ（見つけた正しい行動）<br>'+Object.keys(HB_ROUTE).map(d=>'<small>'+HB_KAN[d]+'日目：'+(SV.bell&&SV.bell[d]?hbActName(SV.bell[d]):'？？？')+(H.rt&&H.rt[d]?' 🔔':'')+'</small>').join('<br>')+
+      '<br><small>この周回：鈴の音 '+hbRouteN()+' / 9　まちがい '+(H.miss||0)+'</small></div>'+
     '<p style="font-size:13px;margin:4px 0">✨ 特別な出来事　'+Object.keys(H.sp||{}).length+' / '+Object.keys(HB_SP).length+'</p>'+
     '<p class="hbStP">ことのはの仲間にすると：<b>'+esc(hbPctText(H.st))+'</b><br><small>（20ごとに＋1％、1つ5％まで）</small></p>'+
     (ok?'<button class="gBtn" id="hbReg">'+(H.reg?'今のステータスで、仲間を更新する':'ことのはの仲間にする')+'</button>'+(H.reg?'<p style="font-size:13px;opacity:.8">（いま仲間になっているのは、'+new Date(H.reg.ts).toLocaleDateString('ja-JP')+'のステータス）</p>':'')
@@ -3262,7 +3293,7 @@ function mgLvUp(){
   clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove('show'),2000);
 }
 /* ゲームの1問ごとの正解・まちがい：愛情度（物語の中だけ）＋本体のジャンルレベル（正解のとき） */
-function gameAns(ok){ if(G&&G.succ){ G.succ[ok?'ok':'ng']++; const H=hbSV(); if(H.pend&&H.pend.kind==='mini'){ H.pend[ok?'ok':'ng']++; persist(); } } else if(ok&&G) hbStoryAns(G.type); affAns(ok); if(ok) mgLvUp(); }
+function gameAns(ok){ if(G&&G.succ){ G.succ[ok?'ok':'ng']++; if(!ok) hbMiss(); const H=hbSV(); if(H.pend&&H.pend.kind==='mini'){ H.pend[ok?'ok':'ng']++; persist(); } } else if(ok&&G) hbStoryAns(G.type); affAns(ok); if(ok) mgLvUp(); }
 function gQuiz(it){
   const pool=wordPool(it); const qs=shuffle(pool.filter(h=>ITEMS.some(x=>x.h===h))).map(h=>pickVariant(h)).filter(Boolean);
   const chain=it.g.chain && G.assist<2;
