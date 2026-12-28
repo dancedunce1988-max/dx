@@ -1630,7 +1630,7 @@ function endsHtml(newShiori){
   const lab=k=>{ if(k==='makoto') return '<b>本当の道</b>'; const [r,a,c]=k.split('.'); return '<b>'+(r==='wakare'?'別れ':'うたがい')+'</b><small>'+FL_NAME[a]+'・'+FL_NAME[c]+'</small>'; };
   const bs=branchSeen(), sh=Object.keys(SHIORI).filter(r=>SV.ends[r]);
   return '<div class="endScroll"><div class="esT">🖼️ 結末の絵巻　'+endsSeenN()+' / 27</div>'+
-    '<div class="esP">見た道 '+bs+' / 8'+(bs>=8?'　🔖 本当の道が開いた（序章「はじめの夏の日から」で選べる。その十二日は、ステータスがいちばん伸びやすい）':'　（あと '+(8-bs)+'つで、本当の道が開く）')+'</div>'+
+    '<div class="esP">見た道 '+bs+' / 8'+(bs>=8?'　🔖 本当の道が開いた（序章「はじめの夏の日から」で選べる。その十二日は、ステータスがいちばん伸びやすい）':'　（あと '+(8-bs)+'つで、本当の道が開く）')+'<br><small>🧭 見とどけた道がふえるほど、十二日間のステータスが伸びやすくなる（いまは ×'+hbExpMul().toFixed(2)+'）</small>'+'</div>'+
     '<table class="esTb"><tr><th>道（中1・中2の選択）</th><th>きずな深い</th><th>ふつう</th><th>まだ遠い</th></tr>'+
     BRANCH_KEYS.map(k=>'<tr><th>'+lab(k)+'</th>'+cell(k,3)+cell(k,2)+cell(k,1)+'</tr>').join('')+'</table>'+
     (sh.length?'<div class="esS">🔖 記憶の栞　'+sh.map(r=>'<span title="'+esc(SHIORI[r].d)+'">'+esc(SHIORI[r].n)+'</span>').join('・')+'</div>':'')+
@@ -1656,7 +1656,7 @@ function renderChoice(it,i){
 /* 分かれ道を選んだら、この先で伸びやすくなる力を知らせる（2026-12-27〜） */
 function bentToast(c,f){ const b=HB_BENT[c]&&HB_BENT[c][f]; if(!b&&!(c==='c0'&&f==='makoto')) return;
   const d=document.createElement('div'); d.className='bentToast';
-  d.innerHTML=!b?'🔖 本当の道へ。<br><b>この十二日は、ステータスがいちばん伸びやすい</b><br><small>（伸び ×'+HB_MAKOTO_MUL+'・高くなっても上がりにくくなりにくい）</small>':'📈 この道では、<b>'+Object.keys(b).map(k=>HB_NAME[k]+(b[k]>=1.25?'◎':'○')).join('・')+'</b> が伸びやすくなった<br><small>（'+HB_BENT_WHY[f]+'）</small>';
+  d.innerHTML=!b?'🔖 本当の道へ。<br><b>この十二日は、ステータスがいちばん伸びやすい</b><br><small>（伸び ×'+HB_MAKOTO_MUL+'。満点をとりつづければ、5つとも100にとどく）</small>':'📈 この道では、<b>'+Object.keys(b).map(k=>HB_NAME[k]+(b[k]>=1.25?'◎':'○')).join('・')+'</b> が伸びやすくなった<br><small>（'+HB_BENT_WHY[f]+'）</small>';
   document.body.appendChild(d); setTimeout(()=>d.classList.add('out'),3600); setTimeout(()=>d.remove(),4300); }
 /* 物語の終わり：常世山がもう一度、満月の夜へ（序章からだけ。2026-12-27〜、章だけのくり返しはなくした） */
 function showEndMenu(){
@@ -2655,13 +2655,15 @@ function hbMoonText(n){ return n>=HB_DAYS?'🌕 満月の日':'🌙 満月まで
 function hbMoonHtml(n){ if(n>=HB_DAYS) return '<span class="moonL">🌕 <b class="moonN d0">満月の日</b></span>'; const d=HB_DAYS-n;
   return '<span class="moonL">🌙 満月まで あと<b class="moonN '+(d<=3?'d1':d<=6?'d2':'d3')+'">'+d+'</b>日</span>'; }
 let HB_UP={};
-/* ステータスの伸びにくさ（2026-12-27〜、教員の指示「かんたんに全部満点にはさせない。問題に答える実力と、強運の両方がいる。
-   ただし、一つに特化すれば100をねらえる」）。
-   値が高いほど、同じ伸びでも上がりにくい。［この値未満, ふつうの伸び, 強運の伸び］。強運＝大成功・颯が直々・特別な出来事・試練の成功。
-   95をこえると、ふつうの伸びではほとんど上がらず、強運がないと100には届かない */
-const HB_CAP=[[50,1,1],[70,.65,.9],[85,.4,.7],[95,.2,.5],[101,.05,.3]];
-/* 本当の道の周回（8つの道をすべて見たあと）は、いちばん伸びやすい：伸び×1.35、上がりにくくなるのも遅い */
-const HB_CAP_MAKOTO=[[55,1,1],[75,.7,.95],[88,.45,.75],[95,.25,.55],[101,.08,.35]], HB_MAKOTO_MUL=1.35;
+/* ステータスの伸び方（2026-12-28〜、教員の指示）。
+   ・はじめの周回は、満点で答えても全部が100にはならない（強い弟子は作りにくい）。
+   ・周回を重ね、見とどけた道（8つ）がふえるほど、少しずつ伸びやすくなる（1つにつき＋5％、8つで×1.4）。
+   ・8つの道を見たあと、序章で本当の道を選び、満点をとりつづけて、ようやく5つとも100（ことのはで全部＋5％）に届く。
+   ・値が高いほど上がりにくいが、ある値から急に難しくなるのではなく、なだらかに（伸び＝1−0.6×(値/100)²：50で85％、70で71％、90で51％、99で41％）。
+   ・強運（大成功・颯が直々・特別な出来事・試練の成功）は、伸び×1.3 */
+const HB_DIFF_A=.6, HB_EXP_STEP=.05, HB_MAKOTO_MUL=1.4, HB_LUCK_MUL=1.3;
+function hbEase(v){ return Math.max(.05, 1-HB_DIFF_A*Math.pow(v/100,2)); }
+function hbExpMul(){ return 1+HB_EXP_STEP*Math.min(8,branchSeen()); }
 /* 中1・中2の分かれ道で、伸びやすいステータスが変わる（2026-12-27〜、教員の指示）。◎×1.25、○×1.1（二つ重なるとかけ算） */
 const HB_BENT={c1:{kiku:{kizuki:1.25,chishiki:1.1}, damaru:{kiten:1.25,konki:1.1}},
                c2:{iu:{kokoro:1.25,kizuki:1.1}, somuku:{chishiki:1.25,konki:1.1}}};
@@ -2672,13 +2674,12 @@ function hbMakoto(){ return !!(SV.flags&&SV.flags.c0==='makoto'); }
 function hbBent(k){ let m=1; ['c1','c2'].forEach(c=>{ const f=SV.flags&&SV.flags[c], b=f&&HB_BENT[c][f]; if(b&&b[k]) m*=b[k]; }); return m; }
 function hbBentMark(k){ const m=hbBent(k); return m>=1.25?'◎':m>1?'○':''; }
 function hbBentText(){ const a=[]; ['c1','c2'].forEach(c=>{ const f=SV.flags&&SV.flags[c], b=f&&HB_BENT[c][f]; if(b) a.push(Object.keys(b).map(k=>HB_NAME[k]+(b[k]>=1.25?'◎':'○')).join('・')+'<small>（'+HB_BENT_WHY[f]+'）</small>'); }); return a.join('<br>'); }
-function hbCapF(v,lucky){ const T=hbMakoto()?HB_CAP_MAKOTO:HB_CAP; for(const c of T) if(v<c[0]) return c[lucky?2:1]; return T[T.length-1][lucky?2:1]; }
 /* 伸び（raw）を、分かれ道・周回・伸びにくさに通して、実際に上がる数を返す。はしたは H.fr にためておき、次に足す */
 function hbGrow(H,k,raw,lucky){
   if(!(raw>0)) return 0;
   if(!H.fr) H.fr={};
-  let v=H.st[k], pts=raw*hbBent(k)*(hbMakoto()?HB_MAKOTO_MUL:1)+(H.fr[k]||0), got=0;
-  while(v<HB_MAX){ const c=1/hbCapF(v,lucky); if(pts<c) break; pts-=c; v++; got++; }
+  let v=H.st[k], pts=raw*hbBent(k)*hbExpMul()*(hbMakoto()?HB_MAKOTO_MUL:1)*(lucky?HB_LUCK_MUL:1)+(H.fr[k]||0), got=0;
+  while(v<HB_MAX){ const c=1/hbEase(v); if(pts<c) break; pts-=c; v++; got++; }
   H.fr[k]=v>=HB_MAX?0:pts; H.st[k]=v; return got;
 }
 /* ステータスを上げる。上がった分を画面の上に「＋N」で見せる */
@@ -3008,7 +3009,7 @@ function hbMiniFinish(n, g, note0){
   const tier=net>=5?'great':net>=3?'good':net>=1?'meh':'bad';
   let mult=1, rows, note=note0||'';
   if(t){ const lv=hbTrainLv(t.k); const tot=g.ok+g.ng, acc=tot?g.ok/tot:0; /* 正解率が高いほど、報酬が大きい */
-    const accM=acc>=.9?1.6:acc>=.75?1.25:acc>=.6?1:acc>=.4?.7:.4;
+    const accM=acc>=.999?1.6:acc>=.9?1.4:acc>=.75?1.15:acc>=.6?.9:acc>=.4?.6:.3; /* 満点がいちばん大きい（2026-12-28〜） */
     if(tot) note=(note?note+'<br>':'')+'（正解率 '+Math.round(acc*100)+'%　→ 伸び ×'+accM+'）';
     /* 2026-12-27〜：全部満点にしにくくするため、1回の伸びを小さく（もとは 正解数×3×倍率）。全問正解・練度★1で、主が約9、副が約3（伸びにくさの前） */
     const comp=Math.min(1,net/Math.min(5,t.n));
@@ -3027,7 +3028,7 @@ function hbMiniFinish(n, g, note0){
   hbOutcome(n, tier, g.head, rows, note);
 }
 /* 修行：名前と練度だけを見せる。始める前に、その日の調子がランダムに決まる */
-const HB_TR_BASE=5.5, HB_TR_LV=.1; /* 修行の伸びのもと・練度★ごとの上乗せ */
+const HB_TR_BASE=9, HB_TR_LV=.1; /* 修行の伸びのもと・練度★ごとの上乗せ */
 function hbTrainLv(k){ return Math.min(5,1+(hbSV().uses[k]||0)); }
 function hbTrainMenu(n){
   const H=hbSV();
@@ -3100,8 +3101,8 @@ function hbStatusHtml(compact){
   return '<div class="hbStat"><div class="hbStT">'+esc(heroName())+'のステータス　総合 <span class="rk rk'+r+'">'+r+'</span></div>'+
     (compact?'<div class="sStats" style="margin:4px 0">'+hbCells(H.st)+'</div>':'')+(compact?[]:HB_KEYS).map(k=>{ const v=H.st[k], rk=hbRank(v); return '<div class="hbRow"><span class="nm">'+HB_NAME[k]+'</span><span class="rk rk'+rk+'">'+rk+'</span><i><b style="width:'+v+'%"></b></i><em>'+v+'</em><small>→ ことのはの'+HB_KOTONOHA_NAME[HB_TO_KOTONOHA[k]]+'　／　'+how[k]+'</small></div>'; }).join('')+
     (hbBentText()?'<div class="hbBent">📈 伸びやすい力（分かれ道で変わる）：<br>'+hbBentText()+'</div>':'<div class="hbBent">📈 伸びやすい力：中1・中2の分かれ道で選んだ道によって変わる</div>')+
-    (hbMakoto()?'<div class="mkRun">🔖 本当の道の十二日：伸び ×'+HB_MAKOTO_MUL+'、高くなっても上がりにくくなりにくい</div>':'')+
-    '<p style="font-size:12px;margin:4px 0;opacity:.85">⛰️ 値が高くなるほど上がりにくい。95をこえると、ふつうの伸びではほとんど上がらない。100にとどかせるには、正解を重ねる実力と、大成功・颯が直々・特別な出来事・試練の成功といった強運の、両方がいる。</p>'+
+    '<div class="mkRun">🧭 見とどけた道 '+Math.min(8,branchSeen())+' / 8：伸び ×'+hbExpMul().toFixed(2)+(hbMakoto()?'　🔖 本当の道：さらに ×'+HB_MAKOTO_MUL:'')+'</div>'+
+    '<p style="font-size:12px;margin:4px 0;opacity:.85">⛰️ 値が高くなるほど、少しずつ上がりにくくなる。はじめの周回では、満点で答えても5つとも100にはならない。いろいろな道を見とどけるほど伸びやすくなり、本当の道で満点をとりつづけて、ようやく5つとも100にとどく。</p>'+
     '<p style="font-size:13px;margin:4px 0">✨ 特別な出来事　'+Object.keys(H.sp||{}).length+' / '+Object.keys(HB_SP).length+'</p>'+
     '<p class="hbStP">ことのはの仲間にすると：<b>'+esc(hbPctText(H.st))+'</b><br><small>（20ごとに＋1％、1つ5％まで）</small></p>'+
     (ok?'<button class="gBtn" id="hbReg">'+(H.reg?'今のステータスで、仲間を更新する':'ことのはの仲間にする')+'</button>'+(H.reg?'<p style="font-size:13px;opacity:.8">（いま仲間になっているのは、'+new Date(H.reg.ts).toLocaleDateString('ja-JP')+'のステータス）</p>':'')
