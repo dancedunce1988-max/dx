@@ -1248,7 +1248,8 @@ body.gaming .topbtn{display:none}
 </div>
 <div id="pop"></div>
 <div id="affBox"><span class="ah">❤</span><span class="al">愛情度</span><i><b></b></i><span class="ad"></span></div>
-<button class="topbtn" id="bookBtn" type="button">📜 言の葉帳</button>
+<!-- 言の葉帳のボタンは、物語の中では出さない（2026-12-28〜、教員の指示） -->
+<button class="topbtn" id="bookBtn" type="button" hidden style="display:none">📜 言の葉帳</button>
 <button class="topbtn" id="menuBtn" type="button">≡ メニュー</button>
 <div id="hbBar" title="タップでステータスをくわしく"></div>
 
@@ -1257,7 +1258,6 @@ body.gaming .topbtn{display:none}
   <div class="tt">常世山の天狗</div>
   <div class="st">とこよやまのてんぐ</div>
   <button type="button" id="tCont">つづきから</button>
-  <button type="button" id="tLoad">セーブから読みこむ</button>
   <button type="button" id="tGames">⛰️ 天狗の修行</button>
   <button type="button" id="tBackApp" onclick="location.href='kokugo_app.html'" style="opacity:.7;font-size:14px">◀ 知識ドリルDXへもどる</button>
 </div>
@@ -1995,7 +1995,6 @@ document.addEventListener('keydown',e=>{
 /* ===================== メニュー・セーブ・言の葉帳 ===================== */
 function closeOverlays(){ document.querySelectorAll('.overlay').forEach(o=>o.classList.remove('show')); }
 document.querySelectorAll('.overlay').forEach(o=>o.addEventListener('click',e=>{ if(e.target===o) o.classList.remove('show'); }));
-function slotLabel(s,n){ return s?('枠'+(n+1)+'：'+esc(s.ch)+'<small>'+esc(s.time)+'</small>'):('枠'+(n+1)+'：（空き）'); }
 /* --- 遊びの間（ミニゲーム一覧）：カードを並べ、種類・学年で選べる --- */
 let hallTab='play', hallGr=0;
 const TYPE_NAME={toro:'灯籠訳し',run:'山越え',match:'言の葉あわせ',bakefuda:'化け札あらため',quiz:'連続問答',kuchi:'口車',nikki:'ソラの日記',bunpo:'文法道場',yomu:'読解道場'};
@@ -2066,28 +2065,18 @@ function openMenu(view){
   const P=$('menuPanel'); view=view||'top';
   if(view==='top'){
     P.innerHTML='<h2>メニュー</h2>'+
-      '<button class="row" data-v="save">💾 セーブする</button>'+
-      '<button class="row" data-v="load">📂 セーブから読みこむ</button>'+
       '<button class="row" data-v="gifts">🎁 颯からの贈り物</button>'+
       '<button class="row" data-v="games">⛰️ 天狗の修行を選ぶ</button>'+
       '<button class="row" id="mDeshi" type="button">📊 ステータス（満月までの十二日）</button>'+
       '<div class="row hintRow">💡 ヒントのボタン　'+[1,2,3].map(k=>'<button type="button" data-hk="'+k+'" class="'+(hintCfg()[k]?'on':'')+'">中'+k+(hintCfg()[k]?'：あり':'：なし')+'</button>').join('')+'<small>物語の修行で「ヒントありで挑む」を選べる（やさしくなるが、ステータスの伸びは半分）</small></div>'+
-      '<button class="row" id="heroChg" type="button">✏️ 主人公の名前を変える（いまは「'+esc(heroName())+'」）</button>'+
+      '<div class="row" style="cursor:default">👤 主人公の名前：「'+esc(heroName())+'」<small>（はじめに決めた名前は、物語の間は変えられない）</small></div>'+
       '<button class="row" data-v="title">🏯 タイトルにもどる</button>'+
       '<h2 style="margin-top:14px">表示</h2><label><input type="checkbox" id="optYaku"'+(SV.opt.yaku?' checked':'')+'> 天狗のセリフにいつも訳をつける（2周目モード）</label>'+
-      '<div class="note">読み進めた場所は自動で保存されます（タイトルの「つづきから」）。好きな場面を残したいときは「セーブする」で3つの枠に保存できます。</div>'+
+      '<div class="note">読み進めた場所は自動で保存されます（タイトルの「つづきから」）。</div>'+
       '<button class="close" type="button">閉じる</button>';
     P.querySelector('#mDeshi').onclick=()=>{ hbStatusOpen(); };
     P.querySelectorAll('[data-hk]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); const c=hintCfg(); c[b.dataset.hk]=!c[b.dataset.hk]; persist(); openMenu('top'); });
-    P.querySelector('#heroChg').onclick=()=>{ const wasT=$('title').classList.contains('show'); askHeroName(()=>{ if(wasT) showTitle(); else render(false); }, ()=>{ if(wasT) showTitle(); else openMenu('top'); $('menu').classList.add('show'); }); };
     P.querySelector('#optYaku').onchange=e=>{ SV.opt.yaku=e.target.checked; persist(); render(false); };
-  } else if(view==='save'||view==='load'){
-    P.innerHTML='<h2>'+(view==='save'?'💾 どの枠にセーブしますか':'📂 どの枠から読みこみますか')+'</h2>'+
-      SV.slots.map((s,n)=>'<button class="row" data-slot="'+n+'"'+(view==='load'&&!s?' disabled':'')+'>'+slotLabel(s,n)+'</button>').join('')+
-      '<button class="row" data-v="top">← もどる</button>';
-    P.querySelectorAll('[data-slot]').forEach(b=>b.onclick=()=>{ const n=+b.dataset.slot;
-      if(view==='save'){ SV.slots[n]=snap(); persist(); b.innerHTML=slotLabel(SV.slots[n],n)+'<small>✓ セーブしました</small>'; }
-      else if(SV.slots[n]){ restoreSnap(SV.slots[n]); closeOverlays(); hideTitle(); render(false); } });
   } else if(view==='chap'){
     P.innerHTML='<h2>📖 章を選ぶ</h2>'+chapters.map((c,n)=>'<button class="row" data-ch="'+n+'">'+esc(c.title)+'</button>').join('')+'<div class="note">試作のため、まだ読んでいない章も選べます。</div><button class="row" data-v="top">← もどる</button>';
     P.querySelectorAll('[data-ch]').forEach(b=>b.onclick=()=>{ pos=steps.indexOf(chapters[+b.dataset.ch].idx); closeOverlays(); hideTitle(); render(true); });
@@ -2434,7 +2423,7 @@ $('bookBtn').addEventListener('click',e=>{ e.stopPropagation(); if(!gameActive) 
 
 function showTitle(){
   $('titleImg').src=spr('ub06_pose1');
-  $('tCont').disabled=false; $('tLoad').disabled=!SV.slots.some(s=>s);
+  $('tCont').disabled=false;
   $('tCont').textContent=SV.auto?('つづきから（'+SV.auto.ch+'）'):'はじめから';
   $('title').classList.add('show'); document.body.classList.add('titling');
 }
@@ -2445,7 +2434,6 @@ function _tNewOld(){ /* タイトルの「はじめから」は2026-12-27にな�
   if(SV.auto && !tNewSure){ tNewSure=true; $('tNew').textContent='本当に？（愛情度・贈り物も最初から）'; return; }
   askHeroName(()=>{ SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; SV.route=''; SV.flags={}; SV.hibi=null; persist(); pos=0; hideTitle(); render(false); }, showTitle); };
 $('tCont').onclick=()=>{ if(!SV.auto){ askHeroName(()=>{ SV.maxPos=0; SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; SV.route=''; SV.flags={}; SV.hibi=null; persist(); pos=0; hideTitle(); render(false); }, showTitle); return; } restoreSnap(SV.auto); hideTitle(); render(false); };
-$('tLoad').onclick=()=>{ openMenu('load'); };
 $('tGames').onclick=()=>{ openMenu('games'); };
 $('hbBar').onclick=e=>{ e.stopPropagation(); hbStatusOpen(); };
 
