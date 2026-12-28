@@ -1231,6 +1231,13 @@ body.gaming .topbtn{display:none}
 #askBox.fate button.fNew.fCombo::after{animation:none;opacity:0}
 #askBox.fate button.fNew.fCombo .fNewTag{color:#e8cf90;text-shadow:none;opacity:.85}
 #askBox.fate{padding-bottom:30px}
+.gRetryMsg{background:rgba(255,255,255,.08);border:1px solid rgba(255,215,120,.35);border-radius:10px;padding:8px 10px;margin:0 0 8px;font-size:14px;line-height:1.6;color:#f3e2b8}
+.gRetryMsg.up{background:rgba(255,190,60,.16);border-color:#ffd76a}
+.retryBtn{margin-top:10px}
+#tNewAsk .gRcmp{display:flex;align-items:center;justify-content:center;gap:12px;font-size:14px}
+#tNewAsk .gRcmp span{display:flex;flex-direction:column;align-items:center}
+#tNewAsk .gRcmp b{font-size:24px}
+#tNewAsk .gRcmp .up b{color:#ffcf4a}
 #askBox.fate button.fatePick{background:linear-gradient(#7a1d14,#3e0d08);border-color:#ffd76a;box-shadow:0 0 26px rgba(255,120,60,.8)}
 #askBox.fate.answered button:not(.fatePick){opacity:.25!important;transition:opacity .4s}
 @keyframes fateBtn{from{opacity:0;transform:translateY(10px);filter:blur(3px)}to{opacity:1;transform:none;filter:none}}
@@ -1693,7 +1700,8 @@ function petitHtml(g){
 }
 /* 学年の区切りの画面：愛情度の段階・正答率・贈り物。
    2026-12-27〜、教員の指示「やり直しできると緊迫感がない」で、ここからのやり直し（範囲・第七章から）はなくした */
-function showGradeEnd(it){
+function showGradeEnd(it,msg){
+  if(!msg&&SV.gRetry&&SV.gRetry.g===it.g){ if(SV.aff[it.g]) SV.aff[it.g].f=1; return gRetryJudge(it.g,m=>showGradeEnd(it,m)); }
   if(SV.aff[it.g]) SV.aff[it.g].f=1; /* 範囲の終わり＝ここで仕上がり */
   const g=it.g, t=affTier(g), v=Math.round(affVal(g)), a=SV.aff[g]||{ok:0,ng:0}, n=a.ok+a.ng, r=routeOf();
   let newShiori=null;
@@ -1707,21 +1715,67 @@ function showGradeEnd(it){
   const hint = t===4 ? (g===4?'この道で、いちばんよい結末と、最高の贈り物！　愛情度100じゃ。':'愛情度100！　最高の贈り物を手に入れた！')
              : t===3 ? (g===4?'この道の、よい結末にたどり着いた！　……正答率9割をこえて進むと、さらに特別な贈り物が……？':'颯とのきずなが深まった！　正答率9割をこえて進むと、さらに特別な贈り物が……？')
              : t===2 ? 'もっと正解をふやすと、颯の態度が変わるかも……？' : '正答率を上げると、ちがう場面が見られるかもしれない。';
-  $('gBody').innerHTML='<div class="gIntro">'+petitHtml(g)+'<img src="'+spr(pose)+'" style="width:120px">'+
+  const perfect=n&&a.ng===0;
+  const retry=g<=3?'<button class="gBtn sub retryBtn" id="gRetry">🔁 '+RANGE_NAME[g].replace('の範囲','')+'を、もう一度やる</button>'+
+    '<p class="recNote">'+(perfect?'<b>🌟 満点達成！</b>　':'満点をめざして、何度でも。')+'<br>正答率が上がったら、その記録を採用できる。</p>':'';
+  $('gBody').innerHTML='<div class="gIntro">'+(msg||'')+petitHtml(g)+'<img src="'+spr(pose)+'" style="width:120px">'+
     (g===4?'<p style="font-size:14px;color:#c9a46a;margin:0">'+ROUTE_NAME[r]+'</p><p style="font-size:20px;color:#ffe9b0;margin-top:2px">「'+endName(r,t)+'」</p>':'<p style="font-size:20px;color:#ffe9b0">'+RANGE_NAME[g]+'を終えた！</p>')+
     '<div class="affMeter">❤ 颯の愛情度 <i><b style="width:'+v+'%"></b></i> <b>'+v+'</b></div><br><span class="tierName t'+t+'">'+TIER_NAME[t]+'</span>'+
     (n?'<p style="font-size:14px;opacity:.85;margin:4px 0">'+(g===4?'第七章から終章':'この範囲')+'の正答率　'+Math.round(a.ok/n*100)+'%（○'+a.ok+'　×'+a.ng+'）</p>':'')+
     '<div class="giftCard"><span class="gi">'+gift.i+'</span><div><small>颯からの贈り物</small><b>'+esc(gift.n)+'</b><small>'+esc(gift.d)+'</small></div></div>'+
     '<p style="font-size:14px;opacity:.85">'+hint+'</p>'+(g===4?endsHtml(newShiori):'')+
     (g>=3&&hbReached()?'<div style="background:rgba(255,255,255,.06);border-radius:10px;padding:8px;margin:8px 0">'+hbStatusHtml(true)+'</div>':'')+
-    (g<=2?'<button class="gBtn" id="gNext">▶ '+RANGE_NAME[g+1]+'へ進む</button>'+
+    (g<=2?'<button class="gBtn" id="gNext">▶ '+RANGE_NAME[g+1]+'へ進む</button>'+retry+
       '<button class="gBtn sub recBtn" id="gRec">🤝 ここまでの'+esc(heroName())+'を仲間にして、おわる</button>'+
       '<p class="recNote">仲間にすると、知識ドリルDXの「ことのは」に力が加わる。<br>そのかわり、物語はここでおわり、<b>データは消えて、はじめから</b>になる。</p>'
-     :'<button class="gBtn" id="gNext">'+(g===4?'次へ':'物語を進める')+'</button>')+'</div>';
+     :'<button class="gBtn" id="gNext">'+(g===4?'次へ':'物語を進める')+'</button>'+retry)+'</div>';
   const close=()=>{ gameActive=false; G=null; document.body.classList.remove('gaming'); $('game').classList.remove('show'); $('gBody').innerHTML=''; };
   hbBindReg($('gBody'));
   $('gNext').onclick=()=>{ close(); next(); };
   if($('gRec')) $('gRec').onclick=()=>recruitAsk(g,()=>{ close(); recruitEnd(g); });
+  if($('gRetry')) $('gRetry').onclick=()=>gRetryAsk(g,()=>{ close(); gRetryStart(g); });
+}
+
+/* 学年（範囲）のやり直し（2026-12-28、教員の指示）：中1・中2・中3の終わりに、その学年をもう一度。
+   正答率が上がったら、今回の記録を採用するか選べる（上がらなければ前の記録のまま）。何度でもでき、満点をめざす。
+   SV.gStart[g]＝その学年に入ったときの、この周の状態。SV.gRetry＝やり直し中の {g, best:前の記録の状態, rate, n}。はじめからにすると消える */
+function runSnap(){ return JSON.parse(JSON.stringify({pos, aff:SV.aff||{}, gifts:SV.gifts||{}, ans:SV.ans||{}, chs:SV.chs||{}, route:SV.route||'', flags:SV.flags||{}, hibi:SV.hibi||null, gip:SV.gip||null})); }
+function runLoad(sn){ const c=JSON.parse(JSON.stringify(sn)); ['aff','gifts','ans','chs','route','flags','hibi','gip'].forEach(k=>SV[k]=c[k]); pos=Math.min(c.pos,steps.length-1); }
+function gRate(g){ const a=(SV.aff||{})[g]; const n=a?a.ok+a.ng:0; return n?a.ok/n:0; }
+function pct(r){ return Math.round(r*1000)/10; }
+/* 学年に入ったときに、その時点の状態をとっておく（まだその学年の問題に答えていないときだけ） */
+function gStartMark(){ const g=curRange(); if(g<1||g>3) return; if(!SV.gStart) SV.gStart={}; if(SV.gStart[g]) return;
+  const a=(SV.aff||{})[g]; if(a&&(a.ok+a.ng)>0) return; SV.gStart[g]=runSnap(); persist(); }
+/* 前の版で途中まで進んでいたときなど、学年のはじめの記録がないときは、今の状態からその学年の分だけをのぞいて作る */
+function gStartOf(g){ if(SV.gStart&&SV.gStart[g]) return SV.gStart[g];
+  const sn=runSnap(); delete sn.aff[g]; delete sn.gifts[g]; sn.pos=Math.max(0,steps.findIndex(i=>rangeOfCh(items[i].ch)===g)); return sn; }
+function gRetryAsk(g,yes){
+  const d=document.createElement('div'); d.id='tNewAsk';
+  d.innerHTML='<div class="box"><h3>'+RANGE_NAME[g]+'を、もう一度？</h3><p>'+RANGE_NAME[g]+'のはじめにもどって、もう一度挑戦する。</p>'+
+    '<p class="keep">いまの記録（正答率 '+pct(gRate(g))+'%）は、とっておく。<br>今回のほうが正答率が上がったら、どちらの記録にするか選べる。<br>上がらなかったら、いまの記録のまま先へ進む。</p>'+
+    '<button class="yes" id="tnaYes">もう一度やる</button><button class="no" id="tnaNo">やめる</button></div>';
+  document.body.appendChild(d);
+  d.querySelector('#tnaYes').onclick=e=>{ e.stopPropagation(); d.remove(); yes(); };
+  d.querySelector('#tnaNo').onclick=e=>{ e.stopPropagation(); d.remove(); };
+}
+function gRetryStart(g){
+  if(!SV.gTry) SV.gTry={}; SV.gTry[g]=(SV.gTry[g]||1)+1; /* この学年の何回目の挑戦か */
+  SV.gRetry={g, best:runSnap(), rate:gRate(g), n:SV.gTry[g]};
+  const st=gStartOf(g); runLoad(st); if(!SV.gStart) SV.gStart={}; SV.gStart[g]=st; for(let k=g+1;k<=3;k++) delete SV.gStart[k]; /* 先の学年のはじめは、この学年の結果しだいなので、取りなおす */
+  SV.auto=null; persist(); autosave(); render(false);
+}
+/* やり直しの終わり：くらべて、採用するか決める。done(msg) で、学年の終わりの画面へ */
+function gRetryJudge(g,done){
+  const R0=SV.gRetry; SV.gRetry=null; const now=gRate(g), old=R0.rate;
+  if(now<=old+1e-9){ runLoad(R0.best); persist(); autosave();
+    return done('<div class="gRetryMsg">🔁 '+R0.n+'回目の挑戦は 正答率 '+pct(now)+'%。前の記録（'+pct(old)+'%）をこえなかったので、<b>前の記録のまま</b>にした。</div>'); }
+  const d=document.createElement('div'); d.id='tNewAsk';
+  d.innerHTML='<div class="box"><h3>🎉 正答率が上がった！</h3><p class="gRcmp"><span>前の記録<b>'+pct(old)+'%</b></span><i>→</i><span class="up">今回<b>'+pct(now)+'%</b></span></p>'+
+    '<p>今回の記録を採用する？<br><small>採用すると、この学年の愛情度・贈り物・ステータス・選んだ道は、今回のものになる。</small></p>'+
+    '<button class="yes" id="tnaYes">今回の記録を採用する</button><button class="no" id="tnaNo">前の記録のままにする</button></div>';
+  document.body.appendChild(d);
+  d.querySelector('#tnaYes').onclick=e=>{ e.stopPropagation(); d.remove(); persist(); done('<div class="gRetryMsg up">🔁 '+R0.n+'回目の挑戦の記録（'+pct(now)+'%）を<b>採用した</b>。</div>'); };
+  d.querySelector('#tnaNo').onclick=e=>{ e.stopPropagation(); d.remove(); runLoad(R0.best); persist(); autosave(); done('<div class="gRetryMsg">前の記録（'+pct(old)+'%）のままにした。</div>'); };
 }
 
 /* 中1・中2の巻のおわりで「ここまでの主人公を仲間にして、おわる」（2026-12-28、教員の指示）。
@@ -1754,7 +1808,7 @@ function recruitEnd(g){
     '<div class="eFin">― 完 ―</div></div><button class="eNx" id="eNx">おわる（はじめから）</button>';
   requestAnimationFrame(()=>IN.classList.add('on'));
   $('eNx').onclick=e=>{ e.stopPropagation();
-    SV.auto=null; SV.gip=null; SV.maxPos=0; SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; SV.route=''; SV.flags={}; SV.hibi=null; persist(); pos=0;
+    SV.auto=null; SV.gip=null; SV.maxPos=0; SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; SV.route=''; SV.flags={}; SV.hibi=null; SV.gStart=null; SV.gRetry=null; SV.gTry=null; persist(); pos=0;
     O.classList.remove('show'); setTimeout(()=>{ O.innerHTML=''; O.style.background=''; },600); showTitle(); };
 }
 /* 結末の絵巻：三つの道と、見た結末のうち一番よい段階。まだの道は題名を伏せる */
@@ -1826,7 +1880,7 @@ function showEndMenu(){
   const box=$('askBox'), all=ROUTES.every(r=>SV.ends[r]);
   box.innerHTML='<button type="button" id="eLoop0">🌅 はじめの夏の日から（序章から）</button><button type="button" id="eTitle">タイトルへ</button>';
   box.className='show';
-  $('eLoop0').onclick=e=>{ e.stopPropagation(); SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; SV.route=''; SV.flags={}; SV.hibi=null; SV.maxPos=0; persist(); pos=0; render(false); };
+  $('eLoop0').onclick=e=>{ e.stopPropagation(); SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; SV.route=''; SV.flags={}; SV.hibi=null; SV.gStart=null; SV.gRetry=null; SV.gTry=null; SV.maxPos=0; persist(); pos=0; render(false); };
   $('eTitle').onclick=e=>{ e.stopPropagation(); showTitle(); };
   box.insertAdjacentHTML('afterbegin','<button type="button" id="eRoll">🎞️ エンディングをもう一度見る</button>');
   $('eRoll').onclick=e=>{ e.stopPropagation(); showEnding(); };
@@ -1958,7 +2012,7 @@ function render(forward){
   hidePop(); askPending=false; renderSeq++; queueMicrotask(updBack);
   while(pos<steps.length-1 && !condOk(items[steps[pos]])) pos++;
   const i=steps[pos], it=items[i];
-  affUI(0); hbBar();
+  affUI(0); hbBar(); gStartMark();
   if(forward){ const prev=pos>0?steps[pos-1]:-1; for(let j=prev+1;j<i;j++){ const d=items[j]; if(d.k==='dir'&&d.cmd==='fx'&&d.arg!=='sepia'&&condOk(d)) fx(d.arg); } }
   const st=stateAt(i); applyBg(st.bg); applyTengu(st.tengu); $('stage').classList.toggle('sepia',st.sepia);
   const card=$('card');
@@ -2600,7 +2654,7 @@ function hideTitle(){ $('title').classList.remove('show'); document.body.classLi
 /* はじめから（2026-12-28、教員の指示で復活）：途中のデータを消して最初から始めるか、たずねる。
    消すのは、物語の進み・愛情度・贈り物・問いかけ・選んだ道・ステータス。見た結末・鈴の道しるべ・修行の記録は残す。
    名前を決める画面でやめたときは、何も消さずにタイトルへもどる */
-function newGameReset(){ SV.auto=null; SV.gip=null; SV.maxPos=0; SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; SV.route=''; SV.flags={}; SV.hibi=null; persist(); pos=0; hideTitle(); render(false); }
+function newGameReset(){ SV.auto=null; SV.gip=null; SV.maxPos=0; SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; SV.route=''; SV.flags={}; SV.hibi=null; SV.gStart=null; SV.gRetry=null; SV.gTry=null; persist(); pos=0; hideTitle(); render(false); }
 /* fromMenu＝メニューから（物語の途中）。記録がなくても、いま読んでいるところから消せるようにする */
 function askNewGame(fromMenu){
   if(fromMenu&&!gameActive) autosave();
