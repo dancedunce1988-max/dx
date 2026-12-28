@@ -1302,7 +1302,8 @@ body.gaming .topbtn{display:none}
 <script src="tengu_yomu_data.js?v=14.73"></script>
 <script src="tengu_toro_data.js?v=14.73"></script>
 <script src="tengu_more_q.js?v=14.73"></script>
-<script src="tengu_story_script.js?v=15.13"></script>
+<script src="tengu_kanbun_data.js?v=15.31"></script>
+<script src="tengu_story_script.js?v=15.31"></script>
 <script>
 /* ===================== 背景 ===================== */
 const BG = {
@@ -2021,19 +2022,21 @@ function closeOverlays(){ document.querySelectorAll('.overlay').forEach(o=>o.cla
 document.querySelectorAll('.overlay').forEach(o=>o.addEventListener('click',e=>{ if(e.target===o) o.classList.remove('show'); }));
 /* --- 遊びの間（ミニゲーム一覧）：カードを並べ、種類・学年で選べる --- */
 let hallTab='play', hallGr=0;
-const TYPE_NAME={toro:'灯籠訳し',run:'山越え',match:'言の葉あわせ',bakefuda:'化け札あらため',quiz:'連続問答',kuchi:'口車',nikki:'ソラの日記',bunpo:'文法道場',yomu:'読解道場'};
+const TYPE_NAME={kaeri:'返り点わたり',uta:'歌の短冊',toro:'灯籠訳し',run:'山越え',match:'言の葉あわせ',bakefuda:'化け札あらため',quiz:'連続問答',kuchi:'口車',nikki:'ソラの日記',bunpo:'文法道場',yomu:'読解道場'};
 /* 遊びの間：種類ごとの段（ならび順・アイコン・遊び方ひとこと） */
-const TYPE_ORDER={play:['run','match','bakefuda','toro'], drill:['quiz','kuchi','nikki','bunpo','yomu']};
-const TYPE_ICON={run:'⛰️',match:'🃏',bakefuda:'🦊',toro:'🏮',quiz:'🪓',kuchi:'👺',nikki:'📔',bunpo:'📜',yomu:'📖'};
-const TYPE_DESC={run:'正しい意味の道を選んで進む',match:'古語と意味の札を組にする',bakefuda:'うその意味の札を見破る',toro:'古文をまとまりごとに訳す',
+const TYPE_ORDER={play:['run','match','bakefuda','toro','kaeri','uta'], drill:['quiz','kuchi','nikki','bunpo','yomu']};
+const TYPE_ICON={kaeri:'🖌️',uta:'🎋',run:'⛰️',match:'🃏',bakefuda:'🦊',toro:'🏮',quiz:'🪓',kuchi:'👺',nikki:'📔',bunpo:'📜',yomu:'📖'};
+const TYPE_DESC={kaeri:'漢文を、返り点のとおりに読む順でたどる',uta:'和歌・俳句の句切れや季語を見つける',run:'正しい意味の道を選んで進む',match:'古語と意味の札を組にする',bakefuda:'うその意味の札を見破る',toro:'古文をまとまりごとに訳す',
   quiz:'4択で意味を答えつづける',kuchi:'言葉の意味が本当か、ちがうかを見破る',nikki:'場面のセリフを思い出し、意味から古語を選ぶ',bunpo:'文の形から意味を読みとる',yomu:'短い古文を丸ごと読んで訳を選ぶ'};
-const BUNPO_LABEL={kana:'歴史的仮名遣い',iwaku:'いはく',keri:'けり',zu:'ず',mu:'む',ji:'じ',kakari:'係り結び',ba:'ば',nu:'ぬ'};
+const BUNPO_LABEL={koji:'故事成語',kanbun:'漢文の訓読',kanshi:'漢詩',rongo:'論語',waka:'和歌の技法',kashu:'三大和歌集',haiku:'俳句',keigo:'敬語',kana:'歴史的仮名遣い',iwaku:'いはく',keri:'けり',zu:'ず',mu:'む',ji:'じ',kakari:'係り結び',ba:'ば',nu:'ぬ'};
 /* 出題範囲を一行で（何が・どの学年から・何問） */
 function hallRange(x,i){
   const g=x.g, gt=gradeText(x,i), n='';
   if(g.type==='bunpo') return gt+'の文法：'+(g.tags||[]).map(t=>BUNPO_LABEL[t]||t).join('・')+n;
   if(g.type==='yomu') return g.set==='letter'?'中1〜中3のまとめ：颯の手紙':gt+'の古文の短文'+n;
   if(g.type==='toro') return gt+'の古文';
+  if(g.type==='kaeri') return gt+'の漢文：'+({1:'故事成語',2:'漢詩',3:'論語'}[g.lv||1]);
+  if(g.type==='uta') return gt+'の和歌・俳句';
   if(g.type==='nikki') return 'すぐ前の場面で出会った古語';
   if(g.lv) return gt+'の古語だけ'+n;
   return gt+'の古語をまぜて'+n;
@@ -2043,6 +2046,8 @@ function hallScene(x){
   if(t==='run') return x.g.sora?(x.g.mix?['peak','🌕']:['river','🪨']):['sky','⚡'];
   if(t==='yomu'&&x.g.set==='letter') return ['letter','✉️'];
   if(t==='toro') return ['toro','🏮'];
+  if(t==='kaeri') return ['kaeri','🖌️'];
+  if(t==='uta') return ['uta','🎋'];
   return {match:['match','🃏'],bakefuda:['fuda','🦊'],quiz:['quiz','🪓'],kuchi:['kuchi','👺'],bunpo:['bunpo','📜'],yomu:['yomu','📖']}[t]||['quiz','📝'];
 }
 function drawHall(P){
@@ -2440,7 +2445,7 @@ function fcKey(e){
   return true;
 }
 /* 文法：その場面までに文法道場で習った（または試遊版で遊んだ）要点 */
-function grammarLearned(i){ const got=new Set(); items.forEach((x,k)=>{ if(x.k==='game'&&x.g.type==='bunpo'&&(k<=i||SV.played[k])) (x.g.tags||[]).forEach(t=>got.add(t)); }); return got; }
+function grammarLearned(i){ const got=new Set(); items.forEach((x,k)=>{ if(x.k==='game'&&['bunpo','kaeri','uta'].includes(x.g.type)&&(k<=i||SV.played[k])) (x.g.tags||[]).forEach(t=>got.add(t)); }); return got; }
 $('bookBtn').addEventListener('click',e=>{ e.stopPropagation(); if(!gameActive) openBook(); });
 
 function showTitle(){
@@ -2518,15 +2523,17 @@ function fakeMeaning(h, avoid){
   return DICT[pick(cand.length?cand:Object.keys(DICT).filter(k=>k!==h))].m;
 }
 /* ミニゲームの分け方：遊んで覚える「ミニゲーム」と、答えて確かめる「問答」 */
-const PLAY_TYPES={run:1,match:1,bakefuda:1,toro:1};
+const PLAY_TYPES={run:1,match:1,bakefuda:1,toro:1,kaeri:1,uta:1};
 function gameKind(it){ return PLAY_TYPES[it.g.type]?'play':'drill'; }
 const KIND={play:{icon:'🥋',name:'修行',sub:'体で覚える'}, /* 2026-12-26 「遊ぶ修行」→「修行」（教員の指示：かえってつまらなく感じる） */ drill:{icon:'📝',name:'問答',sub:'答えて確かめる'}}; /* 2026-12-27 「問答の修行」→「問答」（教員の指示） */ /* 2026-12-18 名前を「天狗の修行」に（知識ドリル本体のミニゲームと混同しないように） */
 /* 文法の項目ごとの学年（光村の教材で出会う時期に合わせる） */
-const BUNPO_GRADE={kana:1,iwaku:1,keri:1,zu:1,mu:2,ji:2,kakari:2,ba:3,nu:3};
+const BUNPO_GRADE={koji:1,kanbun:1,kanshi:2,rongo:3,waka:3,kashu:3,haiku:3,keigo:3,kana:1,iwaku:1,keri:1,zu:1,mu:2,ji:2,kakari:2,ba:3,nu:3};
 function gameGrades(it,i){
   let gs;
   if(it.g.type==='bunpo') gs=(it.g.tags||[]).map(t=>BUNPO_GRADE[t]||1);
   else if(it.g.type==='toro') gs=it.g.lv?[it.g.lv]:[2,3];
+  else if(it.g.type==='kaeri') gs=[it.g.lv||1];
+  else if(it.g.type==='uta') gs=[3];
   else if(it.g.type==='yomu') gs=it.g.set?[1,2,3]:[it.g.lv||1];
   else if(it.g.type==='nikki'){ const w=nikkiWords(it,i); gs=w.recent.map(h=>DICT[h]&&DICT[h].lv); }
   else if(it.g.lv) gs=[it.g.lv];
@@ -2538,6 +2545,8 @@ function rangeText(it,i){
   const g=gradeText(it,i);
   if(it.g.type==='bunpo') return g+'で習う文法';
   if(it.g.type==='toro') return g+'の古文を訳す';
+  if(it.g.type==='kaeri') return g+'の漢文を読む（'+({1:'故事成語',2:'漢詩',3:'論語'}[it.g.lv||1])+'）';
+  if(it.g.type==='uta') return g+'の和歌・俳句';
   if(it.g.type==='nikki') return 'すぐ前の場面で出会った古語';
   if(it.g.type==='yomu') return it.g.set?'中1〜中3で習ったことの総まとめ':g+'の古文を読む';
   return g+'の古語'+(it.g.lv?'':'（ここまでに習った言葉）');
@@ -2557,7 +2566,9 @@ const GAME_HOW={
   nikki:['古語を思い出す','日記の文の空らんに入る古語を選ぶ。','前後の文の意味から、どんな言葉が入るかを考える。'],
   yomu:['短い古文','古文の一文を読んで、正しい訳を選ぶ。','知っている古語と、文の終わりの小さな言葉（文法）を手がかりに。訳のちがいは、たいてい一か所だけ。'],
   toro:['古文のまとまり','古文を、まとまりごとに区切って、それぞれに合う訳の短冊を入れる。','まとまりの中の古語の意味から考える。'],
-  bunpo:['文法','傍線の小さな言葉の意味を、選ぶ。','傍線の言葉の「すぐ上の言葉の形」を見る。'] };
+  bunpo:['文法','傍線の小さな言葉の意味を、選ぶ。','傍線の言葉の「すぐ上の言葉の形」を見る。'],
+  kaeri:['漢文の読む順','縦に並んだ漢文の字を、読む順にたたく。読めたら、書き下し文ができあがる。そのあと意味を選ぶ。','返り点のない字は上から順に。レ点＝すぐ下の一字を読んでから返る。一・二点＝「一」の字まで読んでから「二」へ返る。「而・於・矣」は読まない置き字。'],
+  uta:['和歌・俳句','短冊の歌の、句切れ（意味の切れ目）・季語・切れ字・枕詞・掛詞を見つけて、たたく。','声に出して読んでみる。「けり」「らし」「ず」など言い切ったところが句切れ。季語は今と季節がずれるものに注意（五月雨＝夏、天の川＝秋）。'] };
 function gameHowKey(it){ return it.g.type+(it.g.type==='bunpo'?':'+(it.g.tags||[]).join(','):''); }
 function gameHowHtml(it){
   const H=GAME_HOW[it.g.type]; if(!H) return '';
@@ -2592,7 +2603,7 @@ function gBegin(it){
   if(!G.free){ SV.gip={key:it.title, at:G.at}; persist(); if(hw){ hbMiss(); G.hint=true; G.assist=Math.max(G.assist,1); } }
   gPlay(it);
 }
-function gPlay(it){ if(G.prac) gHead(it.title,''); G.prac=false; ({nikki:gNikki, quiz:gQuiz, bakefuda:gFuda, kuchi:gKuchi, match:gMatch, run:gRun, bunpo:gBunpo, yomu:gBunpo, toro:gToro}[it.g.type]||endGame)(it); }
+function gPlay(it){ if(G.prac) gHead(it.title,''); G.prac=false; ({nikki:gNikki, quiz:gQuiz, bakefuda:gFuda, kuchi:gKuchi, match:gMatch, run:gRun, bunpo:gBunpo, yomu:gBunpo, toro:gToro, kaeri:gKaeri, uta:gUta}[it.g.type]||endGame)(it); }
 
 /* --- 本番の前の「練習」（2026-12-21、教員の提案「問題の範囲を練習してから臨めるとよい」）---
    ① 見る：本番で出る範囲の言葉（文法は要点）を一覧で確かめる
@@ -2614,10 +2625,10 @@ function pracQs(it){ /* 文法・読解：本番と同じ種類の問題を少�
   return tags.map(t=>freshFirst(BUNPO_Q.filter(q=>q.t===t),key)[0]).filter(Boolean);
 }
 function pracOpen(it){
-  G.prac=true; const B=$('gBody'), grammar=it.g.type==='bunpo'||it.g.type==='yomu';
+  G.prac=true; const B=$('gBody'), grammar=['bunpo','yomu','kaeri','uta'].includes(it.g.type);
   gHead(it.title,'📖 練習');
   let list;
-  if(it.g.type==='bunpo'){ list=(it.g.tags||Object.keys(BUNPO_POINTS)).filter(t=>BUNPO_POINTS[t]).map(t=>{ const P=BUNPO_POINTS[t];
+  if(it.g.type==='bunpo'||it.g.type==='kaeri'||it.g.type==='uta'){ list=(it.g.tags||Object.keys(BUNPO_POINTS)).filter(t=>BUNPO_POINTS[t]).map(t=>{ const P=BUNPO_POINTS[t];
       return '<div class="prRow bn"><b>'+esc(P.name)+'</b><span>'+esc(P.m)+'</span><small>'+esc(P.note)+'</small></div>'; }).join(''); }
   else { const at=G.at, w=pracWords(it).sort((a,b)=>(learnAt[b]||0)-(learnAt[a]||0));
     const nw=h=>{ let prev=-1; for(let i=at-1;i>=0;i--){ if(['game','gift','card'].includes(items[i].k)){ prev=i; break; } } return (learnAt[h]||-1)>prev; };
@@ -2711,7 +2722,7 @@ const HB_DAYS=12, HB_START=10, HB_MAX=100, HB_PCT_STEP=20, HB_PCT_MAX=5;
 const HB_DESHI_LSKEY='kokugo_tengu_deshi_v1'; /* 本体（kokugo_app.html）への書き置き */
 const HB_KAN=['〇','一','二','三','四','五','六','七','八','九','十','十一','十二'];
 /* 物語の修行の種類ごとに、上がるステータス（主・副） */
-const HB_TYPE_STAT={quiz:['chishiki','konki'], bakefuda:['kizuki','chishiki'], kuchi:['kizuki','kokoro'], run:['kiten','konki'], match:['kiten','chishiki'], yomu:['kokoro','chishiki'], bunpo:['chishiki','kokoro'], toro:['kiten','kizuki'], nikki:['kokoro','kizuki']};
+const HB_TYPE_STAT={kaeri:['chishiki','kiten'], uta:['kokoro','kizuki'], quiz:['chishiki','konki'], bakefuda:['kizuki','chishiki'], kuchi:['kizuki','kokoro'], run:['kiten','konki'], match:['kiten','chishiki'], yomu:['kokoro','chishiki'], bunpo:['chishiki','kokoro'], toro:['kiten','kizuki'], nikki:['kokoro','kizuki']};
 const HB_TRAIN=[
   {k:'maki', hint:'頭と体をきたえる（知識・根気）', icon:'🪓', name:'薪割り', type:'quiz', n:5, main:'chishiki', sub:'konki', cost:30, rw:1, desc:'4択で古語の意味を答える'},
   {k:'fuda', hint:'見ぬく目をやしなう（気づき力・知識）', icon:'🦊', name:'化け札あらため', type:'bakefuda', n:6, rounds:5, main:'kizuki', sub:'chishiki', cost:30, rw:1, desc:'うその意味の札を見破る'},
@@ -3392,8 +3403,8 @@ function pickVariant(h,avoid){
    仮名遣い道場は「歴史的仮名遣い」（kanazukai）、ほかは「古文の言葉」（kobun）。
    書き置き kokugo_minigame_pending_lvups_v1 を本体が読んで反映する（本体の MG_LVUP_CATS に kobun・kanazukai を追加済み）。 */
 const MG_PENDING_LVUP_LSKEY='kokugo_minigame_pending_lvups_v1', MG_PLAYED_LSKEY='kokugo_mg_played_v1';
-const MG_CAT_NAME={kobun:'古文の言葉',kanazukai:'歴史的仮名遣い'};
-function mgCat(){ const g=G&&G.it&&G.it.g; return (g&&g.type==='bunpo'&&(g.tags||[]).length&&g.tags.every(t=>t==='kana'))?'kanazukai':'kobun'; }
+const MG_CAT_NAME={kobun:'古文の言葉',kanazukai:'歴史的仮名遣い',kanbun_yj:'漢文の読む順'};
+function mgCat(){ const g=G&&G.it&&G.it.g; if(g&&g.type==='kaeri') return 'kanbun_yj'; /* 返り点わたり → 本体の「読む順タップ」 */ return (g&&g.type==='bunpo'&&(g.tags||[]).length&&g.tags.every(t=>t==='kana'))?'kanazukai':'kobun'; }
 function mgLvUp(){
   if(!G||!G.it||G.it.k!=='game'||G.prac) return; /* 先に練習する では、ジャンルレベルは変わらない（2026-12-28〜、教員の指示） */
   const cat=mgCat(); let o={};
@@ -3775,7 +3786,7 @@ function gameKey(e){
     e.preventDefault();
     if(G.prac){ const el=$('gBody').querySelectorAll('.choices button')[d-1]; if(el&&!el.disabled) el.click(); return; }
     if(G.type==='run'){ if(d<=3){ G.lane=d-1; const a=$('runActor'); if(a) a.style.left=(G.lane*33.33)+'%'; } return; }
-    const sel={quiz:'.choices button',kuchi:'.choices button',nikki:'.choices button',bunpo:'.choices button',yomu:'.choices button',bakefuda:'.fd',match:'.mc',toro:'.tz'}[G.type];
+    const sel={quiz:'.choices button',kuchi:'.choices button',nikki:'.choices button',bunpo:'.choices button',yomu:'.choices button',bakefuda:'.fd',match:'.mc',toro:'.tz',kaeri:'.choices button',uta:'.choices button'}[G.type];
     const el=sel&&$('gBody').querySelectorAll(sel)[d-1];
     if(el && !el.disabled) el.click();
     return;
@@ -3787,5 +3798,6 @@ function gameKey(e){
 /* ===================== 開始 ===================== */
 showTitle();
 </script>
+<script src="tengu_kanbun_game.js?v=15.31"></script>
 </body>
 </html>
