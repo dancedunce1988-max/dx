@@ -7,7 +7,7 @@
 
 (function(){
 const css=`
-#kbField{position:relative;width:min(760px,96vw);height:100%;display:flex;flex-direction:column;align-items:center;gap:6px;padding-bottom:8px}
+#kbField{position:relative;width:min(760px,96vw);min-height:100%;flex-shrink:0;display:flex;flex-direction:column;align-items:center;gap:6px;padding-bottom:8px}
 .kbTop{display:flex;align-items:center;gap:8px;width:100%;max-width:640px;min-height:64px}
 .kbTop img{width:58px;height:58px;object-fit:contain;flex:none;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))}
 .kbSay{flex:1;background:#f6ecd4;color:#2a1c10;border-radius:12px;padding:8px 12px;font-size:14.5px;line-height:1.55;position:relative;box-shadow:0 2px 0 #b89a64}
@@ -51,7 +51,7 @@ const css=`
 .kbKd .lbl{font-size:11px;color:#bba;letter-spacing:.2em;text-shadow:none;margin-left:4px}
 .kbBot{width:min(640px,94vw);min-height:0}
 .kbBot .choices{margin-top:6px}
-.kbFude{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%) rotate(-8deg);font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","IPAMincho",serif;font-size:54px;font-weight:bold;color:#c0392b;border:5px solid #c0392b;border-radius:12px;padding:2px 14px;background:rgba(248,240,220,.85);animation:kbHanko .5s cubic-bezier(.2,1.6,.4,1) both;pointer-events:none;z-index:5;letter-spacing:.1em}
+.kbFude{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%) rotate(-8deg);font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","IPAMincho",serif;font-size:54px;font-weight:bold;color:#c0392b;border:5px solid #c0392b;border-radius:12px;padding:2px 14px;background:rgba(248,240,220,.85);animation:kbHanko .5s cubic-bezier(.2,1.6,.4,1) both,kbHankoOut .5s 1.1s ease-in forwards;pointer-events:none;z-index:5;letter-spacing:.1em}
 .kbStreak{display:inline-block;margin-left:8px;padding:0 8px;border-radius:999px;background:linear-gradient(90deg,#ff7a2e,#ffd56b);color:#3a1a00;font-weight:bold;font-size:13px}
 /* 韻をたたけ */
 .ksBox{width:min(680px,96vw);display:flex;flex-direction:column;align-items:center;gap:8px}
@@ -75,6 +75,7 @@ const css=`
 @keyframes kbStamp{0%{transform:scale(1.8);opacity:0}100%{transform:scale(1);opacity:1}}
 @keyframes kbHop{0%{transform:scale(1)}50%{transform:scale(1.7)}100%{transform:scale(1)}}
 @keyframes kbInk{from{opacity:0;filter:blur(3px)}to{opacity:1;filter:none}}
+@keyframes kbHankoOut{to{opacity:0;visibility:hidden}}
 @keyframes kbHanko{0%{transform:translate(-50%,-50%) rotate(-8deg) scale(2.4);opacity:0}100%{transform:translate(-50%,-50%) rotate(-8deg) scale(1);opacity:1}}
 @keyframes kbNo{0%,100%{transform:none}30%{transform:translateX(-4px)}60%{transform:translateX(4px)}}
 @keyframes ksRing{to{inset:-26px;opacity:0}}
@@ -256,17 +257,18 @@ function kbBoard(q,o){
     prev=i; pos++;
     if(pos>=ord.length) later(done,450);
   });
-  function nextBtn(){ $('kbBot').insertAdjacentHTML('beforeend','<button class="gBtn" id="kbNext" style="display:block;margin:10px auto 0">'+o.nextLabel()+'</button>'); $('kbNext').onclick=o.onNext; }
+  function nextBtn(){ $('kbBot').insertAdjacentHTML('beforeend','<button class="gBtn" id="kbNext" style="display:block;margin:10px auto 0">'+o.nextLabel()+'</button>'); $('kbNext').onclick=o.onNext; reveal(); }
+  function reveal(){ setTimeout(()=>{ const b=$('kbBot'); if(b) b.scrollIntoView({block:'nearest',behavior:'smooth'}); },60); }
   function done(){
     T.forEach((t,j)=>{ if(t.oki){ const o2=paper.querySelector('.kt[data-i="'+j+'"]'); if(o2) o2.classList.add('gone'); } });
     const perfect=miss===0; if(o.onRead) o.onRead(perfect,miss);
-    if(perfect){ $('kbField').insertAdjacentHTML('beforeend','<div class="kbFude">一筆</div>'); }
+    if(perfect){ const pp=$('kbPaper').getBoundingClientRect(), ff=$('kbField').getBoundingClientRect(); $('kbField').insertAdjacentHTML('beforeend','<div class="kbFude" style="top:'+(pp.top-ff.top+pp.height/2)+'px;left:'+(pp.left-ff.left+pp.width/2)+'px">一筆</div>'); }
     $('kbImg').src=spr(perfect?'ub06_pose1':'ub06_pose2');
     if(o.meaning===false){ kbSay((perfect?'<b>一筆</b>で読めた！':'読めた。'+(miss?'（つまずき '+miss+'）':''))+(o.afterRead?'<small>'+o.afterRead+'</small>':'')); later(()=>{ const f=$('kbField')&&$('kbField').querySelector('.kbFude'); if(f) f.remove(); },1200); nextBtn(); return; }
     kbSay(perfect?'<b>一筆</b>で読みきった！　……して、意味は？':'読めた。'+(miss?'（つまずき '+miss+'）':'')+'　……して、意味は？');
     const ch=shuffle([q.m].concat(q.x));
     $('kbBot').innerHTML='<div class="choices yomu">'+ch.map(m=>'<button>'+esc(m)+'</button>').join('')+'</div>';
-    const bs=$('kbBot').querySelectorAll('button'); numberize(bs);
+    const bs=$('kbBot').querySelectorAll('button'); numberize(bs); reveal();
     bs.forEach((b,k)=>b.onclick=()=>{ if(b.disabled) return; const ok=ch[k]===q.m; bs.forEach((x,j)=>{ x.disabled=true; if(ch[j]===q.m) x.classList.add('right'); }); if(!ok) b.classList.add('wrong');
       if(o.onImi) o.onImi(ok,ch[k]); const f=$('kbField').querySelector('.kbFude'); if(f) f.remove();
       kbSay((ok?'<b>○</b> そのとおり。':'<b>×</b> 意味は「'+esc(q.m)+'」じゃ。')+(q.note?'<small>'+esc(q.note)+'</small>':'')+(!ok&&o.imiWhy?'<small>'+o.imiWhy+'</small>':''), !ok);
@@ -409,45 +411,46 @@ function bnSentHtml(x){
   return '<div class="bnVW"><div class="bnV" style="font-size:'+fs+'px">'+html+'</div></div>';
 }
 
-/* ===================== 返り点わたりの練習（2026-12-28、教員の指示「読む順をタップする問題や意味の問題を、段を追って」） =====================
-   一段ずつ上る：①レ点 → ②一・二点 → ③置き字・組み合わせ（短い文で、読む順をたたく）→ ④本番と同じ文（読む順＋意味）。
-   一筆で2つ続けて読めたら、次の段へ。④では、ときどき文法道場の問い（故事成語・訓読のきまり など）もまじる。
-   問題の数は決めず、いつでもやめられる（ジャンルレベルは変えない） */
-const KB_STEP=[
-  {n:'レ点', say:'まずは<b>レ点</b>じゃ。<b>レ</b>のついた字は、すぐ<b>下の一字</b>を先に読んでから、一字<b>上へ返る</b>。<small>例：読レ書 → 書を読む</small>'},
-  {n:'一・二点', say:'次は<b>一・二点</b>。<b>二</b>のついた字はとばして下へ読み、<b>一</b>のついた字まで読んだら、<b>二</b>へ返る。<small>例：読二古書一 → 古書を読む</small>'},
-  {n:'置き字', say:'<b>置き字</b>（而・於 など）は<b>読まない</b>。とばせ。返り点が二つ重なっても、ひとつずつたどればよい。<small>例：学而時習レ之 → 学びて時に之を習ふ</small>'},
-  {n:'本番の文', say:'仕上げじゃ。本番と同じ文を読み、<b>意味</b>も答えよ。'}];
+/* ===================== 返り点わたりの練習（2026-12-28、教員の指示） =====================
+   いろいろな問題をランダムに：短い文で読む順をたたく（レ点・一二点・置き字）／本番と同じ文（読む順＋意味）／故事成語・訓読のきまり などの問い。
+   同じ種類が続かないようにまぜ、まちがえた問題は少しあとにもう一度。問題の数は決めず、いつでもやめられる（ジャンルレベルは変えない） */
+const KB_KIND={1:'レ点',2:'一・二点',3:'置き字',r:'本番の文',q:'きまり'};
+const KB_RULE={1:'<b>レ点</b>：すぐ<b>下の一字</b>を先に読んでから、一字<b>上へ返る</b>。',2:'<b>一・二点</b>：<b>二</b>の字はとばし、<b>一</b>の字まで読んだら<b>二</b>へ返る。',3:'<b>置き字</b>（而・於 など）は<b>読まない</b>。返り点が重なっても、ひとつずつたどる。'};
 function pracKaeri(it){
-  const t={n:0,ok:0}, lv=it.g.lv||1, tags=(it.g.tags||['kanbun']).filter(x=>BUNPO_POINTS[x]);
-  let step=0, run=0, cnt=0, lastT='';
-  const pools={}; const nextOf=k=>{ if(!pools[k]||!pools[k].length){ pools[k]=shuffle(k===3?kbPool(it).slice():k==='q'?BUNPO_Q.filter(q=>tags.includes(q.t)):KAERI_DRILL.filter(q=>q.st===k+1)); if(pools[k][0]&&pools[k][0].t===lastT&&pools[k].length>1) pools[k].push(pools[k].shift()); } return pools[k].shift(); };
-  const bar=()=>'<div class="kpSteps">'+KB_STEP.map((s,k)=>'<span class="'+(k<step?'done':k===step?'cur':'')+'">'+(k<step?'✔':'①②③④'[k])+' '+s.n+'</span>').join('')+'</div>';
+  const t={n:0,ok:0}, tags=(it.g.tags||['kanbun']).filter(x=>BUNPO_POINTS[x]);
+  const all=()=>[].concat(KAERI_DRILL.map(q=>({k:q.st,q})), kbPool(it).map(q=>({k:'r',q})), BUNPO_Q.filter(q=>tags.includes(q.t)).map(q=>({k:q.kb?'o':'q',q})));
+  /* 同じ種類（レ点・一二点…）が続かないように並べる */
+  const mix=list=>{ list=shuffle(list); const out=[]; while(list.length){ const last=out.length?out[out.length-1].k:null; let i=list.findIndex(x=>x.k!==last); if(i<0) i=0; out.push(list.splice(i,1)[0]); } return out; };
+  let queue=mix(all()), lastK=null; const seenK={};
   const head=()=>gHead(it.title,'📖 練習　'+pracTally(t));
   const stop=()=>{ $('prStop').onclick=()=>pracStop(it,t); };
-  function go(fresh){
-    head(); cnt++;
-    if(step===3&&tags.length&&cnt%3===0) return bunpo(nextOf('q'));
-    const q=nextOf(step); lastT=q.t; const drill=step<3;
-    kbBoard(drill?Object.assign({src:'練習 ― '+KB_STEP[step].n},q):q, { head, top:bar(), foot:pracStopBtn(), bind:stop, say0:fresh?KB_STEP[step].say:null,
+  const again=x=>{ let at=Math.min(3,queue.length); while(at<queue.length&&queue[at].k===x.k) at++; queue.splice(at,0,x); };
+  function go(){
+    if(!queue.length) queue=mix(all());
+    if(queue[0].k===lastK&&queue.length>1){ const i=queue.findIndex(x=>x.k!==lastK); if(i>0) queue.unshift(queue.splice(i,1)[0]); }
+    const x=queue.shift(), q=x.q; lastK=x.k; head();
+    const first=!seenK[x.k]; seenK[x.k]=1;
+    if(x.k==='q') return bunpo(x);
+    if(x.k==='o') return kbOrderQ(q,{ head, foot:pracStopBtn(), bind:stop, onRead:(perfect)=>{ t.n++; if(perfect) t.ok++; else again(x); head(); }, onNext:go });
+    const drill=x.k!=='r';
+    kbBoard(drill?Object.assign({src:'練習 ― '+KB_KIND[x.k]},q):q, { head, foot:pracStopBtn(), bind:stop,
+      say0: drill ? (first?KB_RULE[x.k]+'<small>読む順に、字をたたけ。</small>':pick(['読む順に、字をたたけ。','返り点を見よ。どこから読む？'])) : (first?'本番と同じ文じゃ。読む順にたたき、<b>意味</b>も答えよ。':null),
       meaning:!drill, afterRead:drill?'書き下し文「'+esc(q.kd)+'」<br>'+esc(q.w):null,
-      onRead:(perfect)=>{ if(drill){ t.n++; if(perfect) t.ok++; } run=perfect?run+1:0; head(); },
-      onImi:(ok)=>{ t.n++; if(ok) t.ok++; head(); },
-      nextLabel:()=>drill&&run>=2?'次の段へ ▶':'次へ',
-      onNext:()=>{ if(drill&&run>=2){ step++; run=0; return go(true); } go(false); } });
+      onRead:(perfect)=>{ if(drill){ t.n++; if(perfect) t.ok++; else again(x); } head(); },
+      onImi:(ok)=>{ t.n++; if(ok) t.ok++; else again(x); head(); },
+      nextLabel:()=>'次へ', onNext:go });
   }
-  function bunpo(x){
-    if(x.kb) return kbOrderQ(x,{ head, top:bar(), foot:pracStopBtn(), bind:stop, onRead:(perfect)=>{ t.n++; if(perfect) t.ok++; head(); }, onNext:()=>go(false) });
-    const B=$('gBody'), order=shuffle(x.c.map((c,k)=>k)), P=BUNPO_POINTS[x.t];
-    B.innerHTML='<div class="bnBox">'+bar()+'<div class="bnTop"><img src="'+spr('ub06_pose2')+'"><div class="bnScroll"><span class="bnTag">'+esc(P.name+'　…'+P.m)+'</span><br>'+bnSentHtml(x)+'</div></div>'+
+  function bunpo(x0){
+    const x=x0.q, B=$('gBody'), order=shuffle(x.c.map((c,k)=>k)), P=BUNPO_POINTS[x.t];
+    B.innerHTML='<div class="bnBox"><div class="bnTop"><img src="'+spr('ub06_pose2')+'"><div class="bnScroll"><span class="bnTag">'+esc(P.name+'　…'+P.m)+'</span><br>'+bnSentHtml(x)+'</div></div>'+
       '<div class="bnQ">'+esc(x.qq||'傍線部の意味は？')+'</div><div class="choices">'+order.map(k=>'<button data-i="'+k+'">'+esc(x.c[k])+'</button>').join('')+'</div><div id="bnOut"></div>'+pracStopBtn()+'</div>';
     stop(); const bs=B.querySelectorAll('.choices button'); numberize(bs);
-    bs.forEach(b=>b.onclick=()=>{ if(b.disabled) return; const ok=+b.dataset.i===0; t.n++; if(ok) t.ok++;
+    bs.forEach(b=>b.onclick=()=>{ if(b.disabled) return; const ok=+b.dataset.i===0; t.n++; if(ok) t.ok++; else again(x0);
       bs.forEach(bb=>{ bb.disabled=true; if(+bb.dataset.i===0) bb.classList.add('right'); }); if(!ok) b.classList.add('wrong');
-      $('bnOut').innerHTML='<div class="bnExp"><div class="res '+(ok?'ok':'ng')+'">'+(ok?'○ そのとおり':'× 正しくは「'+esc(x.c[0])+'」')+'</div>'+esc(x.e)+(!ok?'<p class="prW"><b>📌 '+esc(P.name)+'</b>　'+esc(P.m)+'</p>':'')+'</div><button class="gBtn" id="bNext">次へ</button>';
-      head(); $('bNext').onclick=()=>go(false); });
+      $('bnOut').innerHTML='<div class="bnExp"><div class="res '+(ok?'ok':'ng')+'">'+(ok?'○ そのとおり':'× 正しくは「'+esc(x.c[0])+'」')+'</div>'+esc(x.e)+(!ok?'<p class="prW"><b>📌 '+esc(P.name)+'</b>　'+esc(P.m)+'</p><p class="prW" style="opacity:.8">あとで、もう一度出るぞ。</p>':'')+'</div><button class="gBtn" id="bNext">次へ</button>';
+      head(); $('bNext').onclick=go; });
   }
-  go(true);
+  go();
 }
 (function(){ const st=document.createElement('style'); st.textContent=`
 .kpSteps{display:flex;gap:4px;justify-content:center;flex-wrap:wrap;margin:2px 0 6px;font:12px sans-serif}
