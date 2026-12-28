@@ -607,6 +607,9 @@ body.hibi:not(.gaming):not(.titling) #letter{top:calc(var(--hbH,56px) + 48px);he
 .hbKi i{display:block;width:70px;height:8px;background:#333;border-radius:5px;overflow:hidden;border:1px solid #999}
 .hbKi i b{display:block;height:100%;background:linear-gradient(90deg,#ff5a5a,#ffd24a,#5ae07a)}
 .hbR{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.hbClue{margin:8px 0 2px;padding:6px 10px 6px 8px;border-left:3px solid #c9a46a;background:rgba(201,164,106,.12);border-radius:0 8px 8px 0;font-family:"Hiragino Mincho ProN","Yu Mincho","IPAMincho",serif;font-size:15px;line-height:1.6;text-align:left}
+.hbClue span{display:inline-block;font:bold 11px sans-serif;color:#fff;background:#7a2a1a;border-radius:4px;padding:1px 6px;margin-right:6px;vertical-align:2px}
+.hbClue b{color:#a0461e;border-bottom:1px dotted #a0461e}
 .hbName{align-self:flex-start;font-size:12px;font-weight:bold;color:#ffe9b0;letter-spacing:.08em;padding:0 8px;border-radius:999px;background:rgba(0,0,0,.28);border:1px solid rgba(240,192,64,.45);line-height:1.5}
 .hbName::before{content:"👤 ";font-size:10px}
 .hbS{flex:1;display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
@@ -1352,7 +1355,7 @@ body.gaming .topbtn{display:none}
 <script src="tengu_yomu_data.js?v=14.73"></script>
 <script src="tengu_toro_data.js?v=14.73"></script>
 <script src="tengu_more_q.js?v=14.73"></script>
-<script src="tengu_kanbun_data.js?v=15.31"></script>
+<script src="tengu_kanbun_data.js?v=15.37"></script>
 <script src="tengu_story_script.js?v=15.31"></script>
 <script>
 /* ===================== 背景 ===================== */
@@ -2772,7 +2775,7 @@ function pracGrammar(it){
     const x=queue.shift(); markSeen(key(x)); const order=shuffle(x.c.map((c,k)=>k));
     gHead(it.title,'📖 練習　'+pracTally(t));
     const tag=yomu?'読解の練習':BUNPO_POINTS[x.t].name+'　…'+BUNPO_POINTS[x.t].m;
-    B.innerHTML='<div class="bnBox"><div class="bnTop"><img src="'+spr('ub06_pose2')+'"><div class="bnScroll"><span class="bnTag">'+esc(tag)+'</span><br>'+esc(x.s).replace(/《(.+?)》/,'<u>$1</u>')+'</div></div>'+
+    B.innerHTML='<div class="bnBox"><div class="bnTop"><img src="'+spr('ub06_pose2')+'"><div class="bnScroll"><span class="bnTag">'+esc(tag)+'</span><br>'+(yomu?esc(x.s).replace(/《(.+?)》/,'<u>$1</u>'):bnSentHtml(x))+'</div></div>'+
       '<div class="bnQ">'+esc(yomu?'この文の意味は？':(x.qq||'傍線部の意味は？'))+'</div><div class="choices'+(yomu?' yomu':'')+'">'+order.map(k=>'<button data-i="'+k+'">'+esc(x.c[k])+'</button>').join('')+'</div><div id="bnOut"></div>'+pracStopBtn()+'</div>';
     $('prStop').onclick=()=>pracStop(it,t);
     const bs=B.querySelectorAll('.choices button'); numberize(bs);
@@ -2895,6 +2898,19 @@ const HB_DIFF_A=.6, HB_EXP_STEP=.05, HB_MAKOTO_MUL=1.4, HB_LUCK_MUL=1.3;
    それ以外では、四つが100でも、のこる一つは99で止まる */
 const HB_ROUTE={3:'talk',4:'out:mine',5:'out:hokora',6:'out:sawa',7:'out:hokora',8:'talk',9:'out:sawa',10:'train:maki',11:'out:hokora'};
 const HB_ROUTE_FL={c0:'makoto',c1:'kiku',c2:'iu'};
+/* 鈴の道の手がかり（2026-12-28、教員の指示）：夕刻、颯がつぶやく古語の意味どおりに動くと、鈴の道になる。決まりは説明しない。
+   w＝古語、m＝意味、L＝つぶやき（**で古語を強調） */
+const HB_CLUE={
+  3:{w:'かたらふ',m:'語り合う',L:'……弟子と<b>かたらふ</b>も、たまには、悪うはないか。'},
+  4:{w:'山の端',m:'山の、空とのさかいめ（稜線）',L:'今宵は、<b>山の端</b>が、よう見えそうじゃ。'},
+  5:{w:'まうづ',m:'（神仏のところへ）お参りする',L:'そなた、森の神に<b>まうで</b>たことはあるか。'},
+  6:{w:'かはづ',m:'かえる（水辺にすむ）',L:'……どこぞで、<b>かはづ</b>が鳴いておるな。'},
+  7:{w:'拝む',m:'神仏に手を合わせる',L:'かの法師も、まことの社を<b>拝み</b>たかったであろうな。'},
+  8:{w:'いらへ',m:'返事',L:'……わしの問いへの<b>いらへ</b>は、まだか。'},
+  9:{w:'川',m:'友を見送った長江のような、流れる水',L:'友を送った<b>川</b>の面にも、今宵の月は映っておろうか。'},
+  10:{w:'つま木',m:'たきぎにする小枝',L:'<b>つま木</b>が、心もとなうなってきたのう。'},
+  11:{w:'ともしび',m:'あかり',L:'明日は満月。<b>ともしび</b>のひとつも、ともしてやりたいものよ。'}};
+function hbClueHtml(n){ const c=HB_CLUE[n]; return c?'<div class="hbClue"><span>颯</span>'+c.L+'</div>':''; }
 function hbActName(key){ if(!key) return '？？？'; const [a,b]=key.split(':');
   if(a==='talk') return '💬 颯と話す'; if(a==='rest') return '🍵 休む';
   if(a==='train'){ const t=HB_TRAIN.find(x=>x.k===b); return '🥋 修行「'+(t?t.name:b)+'」'; }
@@ -3133,7 +3149,7 @@ function hbFreeOpen(n, msg){
     if(H.gam[n]>0) return hbGambleOpen(n, HB_GAMBLE[H.gam[n]-1]); }
   const lead = msg || (first ? '（夕刻。颯は「夕餉までは、好きに過ごせ」と言った。）<br>（何をしよう。……一日に、できるのは一つだけだ。）' : ['（夕刻。夕餉まで、まだ時間がある。）','（日がかたむいてきた。何をしようか。）','（夕焼けが、山を赤く染めている。）'][n%3]);
   const spToday=HB_PLACE.some(p=>hbSpKey(n,p.k));
-  hbScreen(n, null, lead+(spToday?'<br><b style="color:#b07a00">✨（今日は、どこかへ出かけると、何か特別なことが起こりそうな気がする……）</b>':'')+(hbMakoto()?'<div class="mkRun">🔖 本当の道の十二日 ― ステータスが、いちばん伸びやすい</div>':'')+(hbBentText()?'<div class="hbBent">📈 伸びやすい力：'+hbBentText()+'</div>':'')+(H.ki<30?'<br><b style="color:#a01a1a">（体が重い……。今日は、何をしても、うまくいかない気がする。）</b>':'')+'<div class="askDo">― 何をする？ ―</div>',
+  hbScreen(n, null, lead+(msg?'':hbClueHtml(n))+(spToday?'<br><b style="color:#b07a00">✨（今日は、どこかへ出かけると、何か特別なことが起こりそうな気がする……）</b>':'')+(hbMakoto()?'<div class="mkRun">🔖 本当の道の十二日 ― ステータスが、いちばん伸びやすい</div>':'')+(hbBentText()?'<div class="hbBent">📈 伸びやすい力：'+hbBentText()+'</div>':'')+(H.ki<30?'<br><b style="color:#a01a1a">（体が重い……。今日は、何をしても、うまくいかない気がする。）</b>':'')+'<div class="askDo">― 何をする？ ―</div>',
     '<div class="sTrain cmd">'+
       '<button data-c="train">🥋 修行する<small>気力を大きく使う。正解が多いほど、えらんだ力が大きく伸びる</small><small class="cst">'+hbKiTag('−25〜35')+hbFu(hbTrainBad())+'</small></button>'+
       '<button data-c="out">🚶 出かける<small>山や村を歩く。不運は起こりやすいが、うまくいけば大きく伸びる</small><small class="cst">'+hbKiTag('−10〜20')+(()=>{ const ps=HB_PLACE.map(p=>hbBadPct(p.ev.concat(HB_AFF_EV[p.k]||[]),p.rel,'out')), lo=Math.min(...ps), hi=Math.max(...ps); return '<span class="fu'+(hi>=30?' hi':'')+'">☔ 不運 '+lo+'〜'+hi+'%</span>'; })()+'</small></button>'+
@@ -3355,7 +3371,7 @@ function hbStatusHtml(compact){
     (hbBentText()?'<div class="hbBent">📈 伸びやすい力（分かれ道で変わる）：<br>'+hbBentText()+'</div>':'<div class="hbBent">📈 伸びやすい力：中1・中2の分かれ道で選んだ道によって変わる</div>')+
     '<div class="mkRun">🧭 見とどけた道 '+Math.min(8,branchSeen())+' / 8：伸び ×'+hbExpMul().toFixed(2)+(hbMakoto()?'　🔖 本当の道：さらに ×'+HB_MAKOTO_MUL:'')+'</div>'+
     '<p style="font-size:12px;margin:4px 0;opacity:.85">⛰️ 値が高くなるほど、少しずつ上がりにくくなる。はじめの周回では、満点で答えても5つとも100にはならない。いろいろな道を見とどけるほど伸びやすくなる。5つとも100になるのは、ただ一つの正しい道筋（鈴の道）をたどり、一つもまちがえずに満月の夜をむかえたときだけ。</p>'+
-    '<div class="hbBent">🔔 鈴の道しるべ（見つけた正しい行動）<br>'+Object.keys(HB_ROUTE).map(d=>'<small>'+HB_KAN[d]+'日目：'+(SV.bell&&SV.bell[d]?hbActName(SV.bell[d]):'？？？')+(H.rt&&H.rt[d]?' 🔔':'')+'</small>').join('<br>')+
+    '<div class="hbBent">🔔 鈴の道しるべ（見つけた正しい行動）<br>'+Object.keys(HB_ROUTE).map(d=>'<small>'+HB_KAN[d]+'日目：'+(SV.bell&&SV.bell[d]?(HB_CLUE[d]?'「'+HB_CLUE[d].w+'」（'+HB_CLUE[d].m+'）→ ':'')+hbActName(SV.bell[d]):'？？？')+(H.rt&&H.rt[d]?' 🔔':'')+'</small>').join('<br>')+
       '<br><small>この周回：鈴の音 '+hbRouteN()+' / 9　まちがい '+(H.miss||0)+'</small></div>'+
     '<p style="font-size:13px;margin:4px 0">✨ 特別な出来事　'+Object.keys(H.sp||{}).length+' / '+Object.keys(HB_SP).length+'</p>'+
     '<p class="hbStP">ことのはの仲間にすると：<b>'+esc(hbPctText(H.st))+'</b><br><small>（20ごとに＋1％、1つ5％まで）</small></p>'+
@@ -3544,7 +3560,7 @@ function gBunpo(it){
     if(G.q>=N) return gResult(G.score>=Math.ceil(N*(G.assist?.5:.6)), N+'問中 '+G.score+'問 正解！', gBunpo);
     const x=qs[G.q++]; if(!letter) markSeen(key(x)); const order=shuffle(x.c.map((c,i)=>i));
     gHead(it.title, G.q+' / '+N+(letter?'':'　正解 '+G.score));
-    const sent=esc(x.s).replace(/《(.+?)》/,'<u>$1</u>');
+    const sent=yomu?esc(x.s).replace(/《(.+?)》/,'<u>$1</u>'):bnSentHtml(x);
     let tries=0;
     const tag=yomu?(it.g.set?'颯の手紙':'読解・'+['','一','二','三'][x.lv]):BUNPO_POINTS[x.t].name;
     B.innerHTML='<div class="bnBox"><div class="bnTop"><img src="'+spr('ub06_pose2')+'"><div class="bnScroll"><span class="bnTag">'+esc(tag)+'</span><br>'+sent+'</div></div>'+
@@ -3877,6 +3893,6 @@ function gameKey(e){
 /* ===================== 開始 ===================== */
 showTitle();
 </script>
-<script src="tengu_kanbun_game.js?v=15.31"></script>
+<script src="tengu_kanbun_game.js?v=15.37"></script>
 </body>
 </html>

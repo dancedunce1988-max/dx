@@ -360,3 +360,40 @@ function gUta(it){
   }
   ask();
 }
+
+/* ===================== 文法道場の漢文を、縦書きで（2026-12-28、教員の指示「横書きだと返り点の感じが伝わらない」） =====================
+   漢文・漢詩・論語の問題文を、巻物の紙に縦書きで出す。
+   x.v があれば字ごとの指定：字のあとに ^レ（返り点・左下）、_ヲ（送り仮名・右下）、!（傍線）。空白で区切る。先頭が「=」なら、ただの縦書きの文。
+   x.v がなければ s を使う：「／」で句ごとに行を変え、《》は傍線、（…）は読みとして左に小さく */
+(function(){
+  const st=document.createElement('style'); st.textContent=`
+.bnVW{display:flex;justify-content:center;margin:6px 0 2px}
+.bnV{writing-mode:vertical-rl;font:28px/1.7 "Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","IPAMincho",serif;color:#1e1208;letter-spacing:.08em;max-height:min(46vh,330px);padding:4px 10px 4px 14px;background:repeating-linear-gradient(to left,transparent 0 1.7em,rgba(122,74,26,.18) 1.7em calc(1.7em + 1px))}
+.bnV.tk{writing-mode:horizontal-tb;display:flex;flex-direction:column;align-items:center;max-height:none;padding:6px 26px 8px;background:none;border-left:1px solid rgba(122,74,26,.25);border-right:1px solid rgba(122,74,26,.25)}
+.bnV .vk{position:relative;width:46px;height:46px;display:flex;align-items:center;justify-content:center;font-size:32px;line-height:1;font-weight:600}
+.bnV .vk.hl{text-decoration:none}.bnV .vk.hl::after{content:"";position:absolute;right:-4px;top:4px;bottom:4px;border-right:3px solid #c0392b}
+.bnV .vm{position:absolute;left:-3px;bottom:-4px;font-style:normal;font-size:14px;line-height:1;color:#c0392b;font-weight:bold}
+.bnV .vo{position:absolute;right:-9px;top:50%;font-style:normal;font-size:11.5px;line-height:1;color:#3d2a16;writing-mode:vertical-rl;letter-spacing:-.05em}
+.bnV u,.bnV .hl{text-decoration:underline;text-decoration-color:#c0392b;text-decoration-thickness:2px;text-underline-position:right;text-underline-offset:3px}
+.bnV .vl{display:block}
+.bnV .vy{display:block;font-size:.58em;color:#5a3a1a;margin-right:.6em}
+.bnVLab{font:11px sans-serif;color:#7a4a1a;text-align:center;letter-spacing:.1em;margin-top:2px}`;
+  document.head.appendChild(st);
+})();
+function bnSentHtml(x){
+  const def=()=>esc(x.s).replace(/《(.+?)》/,'<u>$1</u>');
+  if(!x||x.h||!['kanbun','kanshi','rongo'].includes(x.t)) return def();
+  if(x.v && x.v[0]!=='='){
+    const tk=x.v.split(' ').map(w=>{ const m=w.match(/^(.)(!?)(?:\^([^_]+))?(?:_(.+))?$/)||[0,w[0]];
+      return '<span class="vk'+(m[2]?' hl':'')+'">'+esc(m[1])+(m[3]?'<i class="vm">'+esc(m[3])+'</i>':'')+(m[4]?'<i class="vo">'+esc(m[4])+'</i>':'')+'</span>'; }).join('');
+    return '<div class="bnVW"><div class="bnV tk">'+tk+'</div></div>';
+  }
+  let src=x.v?x.v.slice(1):x.s, yomi='';
+  const ym=src.match(/^(.*?)（(.+)）$/); if(ym){ src=ym[1]; yomi=ym[2]; }
+  /* 《》は行をまたぐことがあるので、字ごとに傍線の有無を決めてから、行に分ける */
+  let on=false; const lines=[[]];
+  for(const ch of src){ if(ch==='《'){ on=true; continue; } if(ch==='》'){ on=false; continue; } if(ch==='／'){ lines.push([]); continue; } lines[lines.length-1].push([ch,on]); }
+  const html=lines.map(L=>'<span class="vl">'+L.map(([c,h])=>h?'<span class="hl">'+esc(c)+'</span>':esc(c)).join('')+'</span>').join('')+(yomi?'<span class="vy">'+esc(yomi)+'</span>':'');
+  const fs=lines.length>6?21:lines.length>4?24:28;
+  return '<div class="bnVW"><div class="bnV" style="font-size:'+fs+'px">'+html+'</div></div>';
+}
