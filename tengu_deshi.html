@@ -673,7 +673,17 @@ body.hibi:not(.gaming):not(.titling) #letter{top:calc(var(--hbH,56px) + 48px);he
 .sTrain small.cst{display:flex;gap:8px;margin-top:4px;flex-wrap:wrap}
 .kiT{background:#1d3b6e;color:#fff;border-radius:4px;padding:0 6px;font-weight:bold}.kiT.up{background:#2a6a3a}
 .fu{background:#3a3a4a;color:#cfe0ff;border-radius:4px;padding:0 6px}.fu.hi{background:#8a1a2a;color:#fff;font-weight:bold}
-.hintRow{cursor:default}.hintRow button{margin:2px 4px;padding:3px 10px;border-radius:12px;border:1px solid #888;background:#2a2a2a;color:#aaa;cursor:pointer}.hintRow button.on{background:#c9a46a;color:#1b1712;border-color:#c9a46a;font-weight:bold}.hintRow small{display:block;font-size:11px;opacity:.75;margin-top:2px}
+.hintRow{cursor:default}
+.hintRow .hrHead{font-weight:bold;margin-bottom:6px}.hintRow .hrHead span{font-weight:normal;font-size:11.5px;opacity:.65;margin-left:8px}
+.hrSw{display:flex;gap:8px}
+.hrSw button{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;padding:7px 0 6px;border-radius:10px;border:1px solid #555;background:#232323;color:#999;cursor:pointer;font:inherit}
+.hrSw button b{font-size:14px}
+.hrSw button i{position:relative;width:38px;height:20px;border-radius:999px;background:#444;transition:background .2s}
+.hrSw button i::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#bbb;transition:left .2s,background .2s}
+.hrSw button em{font-style:normal;font-size:11px;letter-spacing:.08em}
+.hrSw button.on{border-color:#c9a46a;background:#3a2f1d;color:#ffe2a0}
+.hrSw button.on i{background:#c9a46a}.hrSw button.on i::after{left:20px;background:#fff}
+.mNew{color:#ff9a8a!important;border-color:#6a3a32!important}
 #askBox .hintBtn{flex:1 1 100%;background:rgba(240,192,64,.12);border:1px dashed #f0c040;color:#ffe9a0;font-size:14px}
 #askBox .hintBtn small{display:block;font-size:11px;opacity:.8}
 #askBox button.gone{visibility:hidden}
@@ -2107,14 +2117,14 @@ function openMenu(view){
   if(view==='top'){
     P.innerHTML='<h2>メニュー</h2>'+
       '<button class="row" data-v="gifts">🎁 颯からの贈り物</button>'+
-      '<button class="row" data-v="games">⛰️ 天狗の修行を選ぶ</button>'+
       '<button class="row" id="mDeshi" type="button">📊 ステータス（満月までの十二日）</button>'+
-      '<div class="row hintRow">💡 ヒントのボタン　'+[1,2,3].map(k=>'<button type="button" data-hk="'+k+'" class="'+(hintCfg()[k]?'on':'')+'">中'+k+(hintCfg()[k]?'：あり':'：なし')+'</button>').join('')+'<small>物語の修行で「ヒントありで挑む」を選べる（やさしくなるが、ステータスの伸びは半分）</small></div>'+
-      '<div class="row" style="cursor:default">👤 主人公の名前：「'+esc(heroName())+'」<small>（はじめに決めた名前は、物語の間は変えられない）</small></div>'+
+      '<div class="row hintRow"><div class="hrHead">💡 ヒント<span>修行で使える</span></div><div class="hrSw">'+[1,2,3].map(k=>{ const on=!!hintCfg()[k]; return '<button type="button" data-hk="'+k+'" class="'+(on?'on':'')+'" aria-pressed="'+on+'"><b>中'+k+'</b><i></i><em>'+(on?'ON':'OFF')+'</em></button>'; }).join('')+'</div></div>'+
       '<button class="row" data-v="title">🏯 タイトルにもどる</button>'+
+      '<button class="row mNew" id="mNew" type="button">🗑️ データを消して、はじめから</button>'+
       '<div class="note">読み進めた場所は自動で保存されます（タイトルの「つづきから」）。</div>'+
       '<button class="close" type="button">閉じる</button>';
     P.querySelector('#mDeshi').onclick=()=>{ hbStatusOpen(); };
+    P.querySelector('#mNew').onclick=()=>askNewGame(true);
     P.querySelectorAll('[data-hk]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); const c=hintCfg(); c[b.dataset.hk]=!c[b.dataset.hk]; persist(); openMenu('top'); });
   } else if(view==='chap'){
     P.innerHTML='<h2>📖 章を選ぶ</h2>'+chapters.map((c,n)=>'<button class="row" data-ch="'+n+'">'+esc(c.title)+'</button>').join('')+'<div class="note">試作のため、まだ読んでいない章も選べます。</div><button class="row" data-v="top">← もどる</button>';
@@ -2472,7 +2482,9 @@ function hideTitle(){ $('title').classList.remove('show'); document.body.classLi
    消すのは、物語の進み・愛情度・贈り物・問いかけ・選んだ道・ステータス。見た結末・鈴の道しるべ・修行の記録は残す。
    名前を決める画面でやめたときは、何も消さずにタイトルへもどる */
 function newGameReset(){ SV.auto=null; SV.gip=null; SV.maxPos=0; SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; SV.route=''; SV.flags={}; SV.hibi=null; persist(); pos=0; hideTitle(); render(false); }
-$('tNew').onclick=()=>{
+/* fromMenu＝メニューから（物語の途中）。記録がなくても、いま読んでいるところから消せるようにする */
+function askNewGame(fromMenu){
+  if(fromMenu&&!gameActive) autosave();
   const d=document.createElement('div'); d.id='tNewAsk';
   d.innerHTML='<div class="box"><h3>はじめから始める？</h3><p>途中のデータ（<b>'+esc(SV.auto&&SV.auto.ch||'')+'</b>）を消して、物語を最初から始める。</p>'+
     '<p class="del">消えるもの：物語の進み・愛情度・ステータス・選んだ道・颯からの贈り物</p><p class="keep">残るもの：見た結末・鈴の道しるべ・修行の記録</p>'+
@@ -2481,8 +2493,9 @@ $('tNew').onclick=()=>{
   const close=()=>d.remove();
   d.onclick=e=>{ if(e.target===d) close(); };
   $('tnaNo').onclick=close;
-  $('tnaYes').onclick=()=>{ close(); askHeroName(newGameReset, showTitle); };
-};
+  $('tnaYes').onclick=()=>{ close(); closeOverlays(); askHeroName(newGameReset, fromMenu?()=>{ closeOverlays(); render(false); }:showTitle); };
+}
+$('tNew').onclick=()=>askNewGame(false);
 $('tCont').onclick=()=>{ if(!SV.auto){ askHeroName(newGameReset, showTitle); return; } restoreSnap(SV.auto); hideTitle(); render(false); };
 $('tGames').onclick=()=>{ openMenu('games'); };
 $('hbBar').onclick=e=>{ e.stopPropagation(); hbStatusOpen(); };
