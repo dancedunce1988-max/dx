@@ -654,6 +654,8 @@ body.hibi:not(.gaming):not(.titling) #letter{top:calc(var(--hbH,56px) + 48px);he
 .chAlIc{font-size:64px;opacity:0;animation:dPop .7s 1.1s forwards;filter:drop-shadow(0 0 12px rgba(255,255,255,.6))}
 .chAlN{font-size:26px;margin:6px 0 14px;opacity:0;animation:eUp .7s 1.5s forwards;text-shadow:0 2px 6px #000}
 .chAlD{font-size:15px;line-height:1.8;opacity:0;animation:eUp .7s 1.9s forwards}
+.chAlD .chOk{color:#ffe08a}.chAlD .chNg{color:#9fc4ff}.chAlD small{opacity:.8;font-size:12px}
+.chAlBtn{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:10px;opacity:0;animation:eUp .7s 2.1s forwards}
 .chAl .sBtn{margin-top:22px;opacity:0;animation:eUp .6s 2.4s forwards}
 .sTrain small.cst{display:flex;gap:8px;margin-top:4px;flex-wrap:wrap}
 .kiT{background:#1d3b6e;color:#fff;border-radius:4px;padding:0 6px;font-weight:bold}.kiT.up{background:#2a6a3a}
@@ -2804,20 +2806,25 @@ function hbGamStakes(gm){
 }
 /* 試練の出現の演出（2026-12-27〜、教員の指示「突然ぬるっとしすぎ。イベント感を」）。
    白く光って画面がゆれ、警告の帯が流れ、「試練」の文字がたたきつけられるように出る */
-function hbChAlert(n, gm, go){
-  const S=$('succ');
+/* 試練の出現（2026-12-28〜、教員の指示「何が起きたのか見る、は変。挑戦する か やめておく のどちらかに」）。
+   白く光って画面がゆれ、「試練」の文字が出る。その画面で、成功・失敗で何が起こるかを見せ、挑戦する／やめておく を選ぶ */
+function hbChAlert(n, gm){
+  const S=$('succ'), f=ev=>{ const a=[]; HB_KEYS.forEach(k=>{ const v=(ev.g||{})[k]; if(v) a.push(HB_NAME[k]+(v>0?'＋'+v:'−'+(-v))); }); if(ev.ki) a.push('気力'+(ev.ki>0?'＋':'−')+Math.abs(ev.ki)); return a.join('　'); };
   S.innerHTML='<div class="chAl th-'+gm.k+'"><div class="chAlFl"></div><div class="chAlBand t"><span>⚠ 試練発生 ⚠ 試練 ⚠ 試練発生 ⚠ 試練 ⚠ 試練発生 ⚠ 試練 ⚠ 試練発生 ⚠ 試練 ⚠</span></div>'+
     '<div class="chAlC"><div class="chAlS">― '+HB_KAN[n]+'日目　夕刻 ―</div><div class="chAlT">⚡ 試 練 ⚡</div>'+
     '<div class="chAlIc">'+gm.icon+'</div><div class="chAlN">「'+esc(gm.name)+'」</div>'+
-    '<div class="chAlD">成功すれば、ステータスが大きく上がる。<br>失敗すれば……下がってしまう。</div>'+
-    '<button class="sBtn" id="chAlGo">▶ 何が起きたのか、見る</button></div>'+
+    '<div class="chAlD"><span class="chOk">成功：'+f(gm.ok)+'</span><br><span class="chNg">失敗：'+f(gm.ng)+'</span><br><small>挑戦すると、今日の夕刻は、これで終わり。</small></div>'+
+    '<div class="chAlBtn"><button class="sBtn" id="chAlGo">🔥 挑戦する</button><button class="sBtn sub" id="chAlNo">🙅 やめておく</button></div></div>'+
     '<div class="chAlBand b"><span>⚠ 試練 ⚠ 試練発生 ⚠ 試練 ⚠ 試練発生 ⚠ 試練 ⚠ 試練発生 ⚠ 試練 ⚠ 試練発生 ⚠</span></div></div>';
   S.classList.add('show'); S.scrollTop=0;
   try{ navigator.vibrate&&navigator.vibrate([80,60,160]); }catch(e){}
-  $('chAlGo').onclick=go;
+  $('chAlNo').onclick=()=>{ hbSV().gam[n]=-1; persist(); hbFreeOpen(n,'（……やめておこう。危ないことは、しない。）<br>（さて、何をしよう。）'); };
+  /* 挑戦すると決めたら、すぐ記録（このあと更新しても、失敗として片づける） */
+  $('chAlGo').onclick=()=>{ hbAct(n,'ch:'+gm.k); const H=hbSV(); H.gam[n]=-1; H.pend={n, kind:'ch', k:gm.k}; persist(); hbGambleOpen(n, gm, true); };
 }
+/* 挑戦する、を選んだあと：前ふりの話 → おきて → はじめる */
 function hbGambleOpen(n, gm, shown){
-  if(!shown) return hbChAlert(n, gm, ()=>hbGambleOpen(n, gm, true));
+  if(!shown) return hbChAlert(n, gm);
   const head='⚡ 試練「'+gm.name+'」';
   let k=0;
   const scene=()=>{
@@ -2827,11 +2834,10 @@ function hbGambleOpen(n, gm, shown){
     $('hbNx').onclick=()=>{ if(k<gm.L.length-1){ k++; scene(); } else rule(); };
   };
   const rule=()=>{
-    hbScreen(n, null, '<div class="hbHead">'+esc(head)+'</div>（……どうしよう。）'+hbGamStakes(gm),
-      '<div class="sTrain cmd"><button id="hbGy">🔥 挑む</button><button id="hbGn" class="rest">🙅 やめておく</button></div>');
+    hbScreen(n, null, '<div class="hbHead">'+esc(head)+'</div>（……よし、やるぞ。）'+hbGamStakes(gm),
+      '<button class="sBtn" id="hbGy">▶ はじめる</button>');
     $('succ').querySelector('.sMid').insertAdjacentHTML('afterbegin', hbChBanner(gm,0));
-    $('hbGn').onclick=()=>{ hbSV().gam[n]=-1; persist(); hbFreeOpen(n,'（……やめておこう。危ないことは、しない。）<br>（さて、何をしよう。）'); };
-    $('hbGy').onclick=()=>{ hbAct(n,'ch:'+gm.k); const H=hbSV(); H.gam[n]=-1; H.pend={n, kind:'ch', k:gm.k}; persist(); hbChallenge(n, gm, head); };
+    $('hbGy').onclick=()=>hbChallenge(n, gm, head);
   };
   scene();
 }
