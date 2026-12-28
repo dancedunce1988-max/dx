@@ -1203,6 +1203,31 @@ body.gaming .topbtn{display:none}
 .endScroll .esN{margin-top:8px;padding:6px 8px;border-radius:8px;background:rgba(232,192,96,.15);color:#ffe9b0;text-align:center}
 #askTag{display:none;font-family:sans-serif;font-size:12px;color:#c9a46a;letter-spacing:.1em;margin-bottom:4px}
 #askTag.show{display:block}
+#askTag.fate{text-align:center;margin-bottom:6px}
+#askTag.fate span{display:inline-block;font-family:"Hiragino Mincho ProN","Yu Mincho","IPAMincho",serif;font-size:15px;font-weight:bold;letter-spacing:.3em;color:#ffd76a;padding:2px 16px;border-top:1px solid #b8862e;border-bottom:1px solid #b8862e;text-shadow:0 0 8px rgba(255,200,80,.7);animation:fateTag 2.4s ease-in-out infinite}
+@keyframes fateTag{50%{text-shadow:0 0 16px rgba(255,120,60,.9);color:#ffe9a8}}
+#askBox.fate button{opacity:0;animation:fateBtn .6s ease-out forwards;border:2px solid #c9a24a;background:linear-gradient(#3a1e1a,#221210);box-shadow:0 0 0 1px #5a1a12 inset,0 0 14px rgba(255,190,80,.25);font-family:"Hiragino Mincho ProN","Yu Mincho","IPAMincho",serif}
+#askBox.fate button:not(:disabled):hover{box-shadow:0 0 0 1px #5a1a12 inset,0 0 22px rgba(255,190,80,.6)}
+#askBox.fate.wait button{pointer-events:none}
+#askBox.fate button.fatePick{background:linear-gradient(#7a1d14,#3e0d08);border-color:#ffd76a;box-shadow:0 0 26px rgba(255,120,60,.8)}
+#askBox.fate.answered button:not(.fatePick){opacity:.25!important;transition:opacity .4s}
+@keyframes fateBtn{from{opacity:0;transform:translateY(10px);filter:blur(3px)}to{opacity:1;transform:none;filter:none}}
+.fateOv{position:fixed;inset:0;z-index:9000;pointer-events:none;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,rgba(40,5,0,.55),rgba(0,0,0,.88) 70%);animation:fateIn .35s ease-out;transition:opacity .45s}
+.fateOv.out{opacity:0}
+.fateOv .fT{position:relative;text-align:center;color:#ffe2a0;font-family:"Hiragino Mincho ProN","Yu Mincho","IPAMincho",serif}
+.fateOv .fT b{display:block;font-size:42px;letter-spacing:.35em;margin:6px 0 6px .35em;color:#ffd76a;text-shadow:0 0 18px rgba(255,120,40,.9),0 2px 4px #000;animation:fateWord 1.2s ease-out both}
+.fateOv .fT small{display:block;font-size:13px;letter-spacing:.2em;opacity:0;animation:fateSub .6s .45s ease-out forwards}
+.fateOv .fT small:last-child{color:#ff9a7a;animation-delay:.7s}
+.fateOv .fR{position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;border:2px solid rgba(255,200,90,.8);animation:fateRing 1.4s ease-out forwards}
+.fateOv .fR.r2{animation-delay:.35s;border-color:rgba(255,110,60,.7)}
+@keyframes fateIn{from{opacity:0}}
+@keyframes fateWord{0%{opacity:0;transform:scale(1.5);filter:blur(6px);letter-spacing:.8em}60%{opacity:1;filter:none}100%{transform:scale(1);letter-spacing:.35em}}
+@keyframes fateSub{to{opacity:.9}}
+@keyframes fateRing{0%{transform:scale(.3);opacity:1}100%{transform:scale(9);opacity:0}}
+.fateSeal{position:fixed;z-index:9001;width:48px;height:48px;border:3px solid #d0301e;border-radius:6px;color:#d0301e;background:rgba(255,240,220,.92);font:bold 30px/42px "Hiragino Mincho ProN","Yu Mincho","IPAMincho",serif;text-align:center;transform:rotate(-12deg);animation:fateStamp .35s cubic-bezier(.3,1.6,.5,1) both;pointer-events:none}
+@keyframes fateStamp{from{transform:rotate(-12deg) scale(2.6);opacity:0}to{transform:rotate(-12deg) scale(1);opacity:1}}
+.fateFlash{position:fixed;inset:0;z-index:8999;pointer-events:none;background:radial-gradient(circle,rgba(255,210,140,.35),transparent 70%);animation:fateIn .15s reverse,fateOut .9s forwards}
+@keyframes fateOut{to{opacity:0}}
 #askTag.retry{color:#ffb070;font-size:13px;font-weight:bold;animation:askRetry .5s}
 @keyframes askRetry{0%{transform:translateX(0)}25%{transform:translateX(-4px)}50%{transform:translateX(4px)}75%{transform:translateX(-2px)}}
 
@@ -1676,7 +1701,10 @@ function showGradeEnd(it){
 /* 結末の絵巻：三つの道と、見た結末のうち一番よい段階。まだの道は題名を伏せる */
 function endsHtml(newShiori){
   const cell=(k,t)=>{ const got=endGot(k,t); return '<td class="'+(got?'got':'')+'">'+(got?esc(BRANCH_END[k][t]):'？？？')+'</td>'; };
-  const lab=k=>{ if(k==='makoto') return (bs>=8||SV.ends.makoto)?'<b>本当の道</b>':'<b>？？？</b>'; /* 秘密の道：開くまで名を伏せる（2026-12-28 教員の指示） */ const [r,a,c]=k.split('.'); return '<b>'+(r==='wakare'?'別れ':'うたがい')+'</b><small>'+FL_NAME[a]+'・'+FL_NAME[c]+'</small>'; };
+  /* 選んだことのある選択肢だけ名を見せる（2026-12-28 教員の指示）。前の記録は、見た結末から逆算する */
+  const P=SV.picked||{}, seenRow=k=>[1,2,3].some(t=>endGot(k,t)), know=(slot,v)=>!!(P[slot]&&P[slot][v])||BRANCH_KEYS.some(k=>seenRow(k)&&k.split('.')[slot==='c3'?0:slot==='c1'?1:2]===v);
+  const lab=k=>{ if(k==='makoto') return (bs>=8||SV.ends.makoto)?'<b>本当の道</b>':'<b>？？？</b>'; /* 秘密の道：開くまで名を伏せる（2026-12-28 教員の指示） */ const [r,a,c]=k.split('.');
+    return '<b>'+(know('c3',r)?(r==='wakare'?'別れ':'うたがい'):'？？？')+'</b><small>'+(know('c1',a)?FL_NAME[a]:'？？？')+'・'+(know('c2',c)?FL_NAME[c]:'？？？')+'</small>'; };
   const bs=branchSeen(), sh=Object.keys(SHIORI).filter(r=>SV.ends[r]);
   return '<div class="endScroll"><div class="esT">🖼️ 結末の絵巻　'+endsSeenN()+' / 27</div>'+
     '<div class="esP">見た道 '+bs+' / 8'+(bs>=8?'　🔖 本当の道が開いた（序章「はじめの夏の日から」で選べる。その十二日は、ステータスがいちばん伸びやすい）':'')+'<br><small>🧭 見とどけた道がふえるほど、十二日間のステータスが伸びやすくなる（いまは ×'+hbExpMul().toFixed(2)+'）</small>'+'</div>'+
@@ -1688,20 +1716,32 @@ function endsHtml(newShiori){
 /* 物語の分かれ道 */
 function renderChoice(it,i){
   $('chips').innerHTML=''; askPending=true;
-  $('askTag').className='show'; $('askTag').textContent='― どうする？ ―';
+  $('askTag').className='show fate'; $('askTag').innerHTML='<span>⚜ 運命の選択 ⚜</span>';
   $('text').className=it.q.startsWith('（')?'mono':''; finishTyping=typeText(fmt(it.q));
   const seen=Object.keys(SV.ends).length>0, box=$('askBox');
+  fateShow();
   const opts=it.opts.filter(o=>!o.need||seen);
   const needOk=o=>!o.need||(o.need.includes('eight')?branchSeen()>=8:o.need.every(r=>SV.ends[r]));
   box.innerHTML=opts.map(o=>{ const ok=needOk(o);
     return '<button type="button" class="'+(o.need?'memo':'')+'"'+(ok?'':' disabled')+'>'+(ok?(o.need?'🔖 ':'')+esc(o.t):'？？？（まだ、何かが足りない……見た道 '+branchSeen()+' / 8）')+'</button>'; }).join('');
-  box.className='show'; numberize(box.querySelectorAll('button'));
-  box.querySelectorAll('button').forEach((b,k)=>{ setTimeout(()=>fitText(b,17,11),0);
-    b.onclick=e=>{ e.stopPropagation(); if(!askPending||b.disabled) return;
-      askPending=false; if(opts[k].fk){ (SV.flags||(SV.flags={}))[opts[k].fk]=opts[k].route; bentToast(opts[k].fk,opts[k].route); } else SV.route=opts[k].route; persist(); b.classList.add('right'); box.classList.add('answered'); updBack();
-      if(finishTyping) finishTyping();
-      setTimeout(()=>{ if(pos<steps.length-1) pos++; render(true); },450); }; });
+  /* 運命の選択（2026-12-28 教員の指示）：幕が上がってから、ひとつずつ選択肢が浮かぶ。すぐには押せない（心して選ぶ） */
+  box.className='show fate wait'; numberize(box.querySelectorAll('button'));
+  const t0=Date.now(); setTimeout(()=>box.classList.remove('wait'),FATE_MS);
+  box.querySelectorAll('button').forEach((b,k)=>{ setTimeout(()=>fitText(b,17,11),0); b.style.animationDelay=(FATE_MS/1000+k*.35)+'s';
+    b.onclick=e=>{ e.stopPropagation(); if(!askPending||b.disabled||Date.now()-t0<FATE_MS+300) return;
+      askPending=false; const o=opts[k]; (SV.picked||(SV.picked={}))[o.fk||'c3']=Object.assign((SV.picked||{})[o.fk||'c3']||{},{[o.route]:1});
+      if(o.fk){ (SV.flags||(SV.flags={}))[o.fk]=o.route; } else SV.route=o.route; persist(); b.classList.add('right','fatePick'); box.classList.add('answered'); updBack();
+      if(finishTyping) finishTyping(); fateSeal(b);
+      setTimeout(()=>{ if(o.fk) bentToast(o.fk,o.route); if(pos<steps.length-1) pos++; render(true); },1300); }; });
 }
+/* 運命の選択の幕（暗くなり、鈴の輪が広がり、「運命の選択」の文字が浮かんで消える）と、選んだときの朱の印 */
+const FATE_MS=1700;
+function fateShow(){ const d=document.createElement('div'); d.className='fateOv';
+  d.innerHTML='<i class="fR"></i><i class="fR r2"></i><div class="fT"><small>ここで選んだ道は、もう引き返せない</small><b>運命の選択</b><small>心して選べ</small></div>';
+  document.body.appendChild(d); setTimeout(()=>d.classList.add('out'),FATE_MS-450); setTimeout(()=>d.remove(),FATE_MS+200); }
+function fateSeal(b){ const r=b.getBoundingClientRect(), d=document.createElement('div'); d.className='fateSeal'; d.textContent='決';
+  d.style.left=(r.right-34)+'px'; d.style.top=(r.top+r.height/2-24)+'px'; document.body.appendChild(d); setTimeout(()=>d.remove(),1400);
+  const f=document.createElement('div'); f.className='fateFlash'; document.body.appendChild(f); setTimeout(()=>f.remove(),900); }
 /* 分かれ道を選んだら、この先で伸びやすくなる力を知らせる（2026-12-27〜） */
 function bentToast(c,f){ const b=HB_BENT[c]&&HB_BENT[c][f]; if(!b&&!(c==='c0'&&f==='makoto')) return;
   const d=document.createElement('div'); d.className='bentToast';
