@@ -807,6 +807,7 @@ body.gaming .topbtn{display:none}
 #gHead .gt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:clamp(17px,2.8vh,24px);color:#ffd56b;letter-spacing:.08em;flex:1}
 #gHead .gs{font-size:15px;color:#cfe;white-space:nowrap}
 #gSkip{background:transparent;color:#aaa;border:1px solid #555;border-radius:6px;padding:4px 10px;cursor:pointer;font-size:12px}
+#gSkip.stopP{color:#ffe0a8;border-color:#c9a46a;background:rgba(80,50,20,.5);font-size:13px;padding:5px 12px}
 #gBody{flex:1;width:min(900px,96vw);position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden}
 /* 区切り・結果の画面は、長いときにスクロールできるように（2026-12-27〜） */
 /* 問題・解説・結果の画面が画面より長いとき（スマホ）にスクロールできるように（2026-12-27〜）。
@@ -2541,6 +2542,7 @@ function startGame(it, at, free){
   gHead(it.title,'');
   G.assist=Math.min(3, SV.fail[it.title]||0);
   $('gSkip').style.display=(TRIAL||G.free)?'':'none';
+  $('gSkip').textContent=G.free?'✋ 練習をやめる':'とばす'; $('gSkip').classList.toggle('stopP',!!G.free); /* 練習のときは、いつでもやめられる */
   const B=$('gBody');
   B.innerHTML='<div class="gIntro"><img src="'+spr(it.g.type==='run'&&(!it.g.sora||it.g.tengu)?'ub06_attack':'ub06_pose1')+'" style="width:120px">'+
     (()=>{ const k=KIND[gameKind(it)]; return '<div class="gTags"><span class="gk '+gameKind(it)+'">'+k.icon+' '+k.name+'<small>'+k.sub+'</small></span><span class="gg">範囲：'+esc(rangeText(it,G.at))+'</span></div>'; })()+
@@ -3106,6 +3108,13 @@ function hbStatusOpen(){
   $('menu').classList.add('show'); hbBindReg(P); $('hbClose').onclick=()=>closeOverlays();
 }
 $('gSkip').onclick=()=>endGame(true);
+/* 練習：同じ分け方（遊ぶ／ドリル）で遊べる修行から、今のもの以外をおまかせで選び、説明をとばして始める */
+function freeOther(){
+  const cur=G.at, kind=gameKind(G.it), fr=G.fr||0;
+  const L=items.map((x,i)=>({x,i})).filter(o=>o.x.k==='game'&&o.x.g.set!=='letter'&&(TRIAL||SV.played[o.i])&&gameKind(o.x)===kind&&o.i!==cur);
+  if(!L.length) return endGame(false);
+  const o=pick(L); startGame(o.x, o.i, true); G.fr=fr; $('gGo').click();
+}
 function endGame(skipped){
   if(G&&G.timer) clearInterval(G.timer); if(G&&G.raf) cancelAnimationFrame(G.raf);
   const free=G&&G.free, succ=G&&G.succ; if(succ) HB_PEND=succ; if(SV.gip){ delete SV.gip; persist(); }
@@ -3131,6 +3140,16 @@ function gResult(ok, line, retryFn){
     (ok? '<button class="gBtn" id="gNext">'+(G.free?'一覧へもどる':'物語を進める')+'</button>'+(G.free?'<button class="gBtn sub" id="gRetry">もう一度</button>':'') /* 物語の中では、成功したらもう一度はない（2026-12-27〜） */
        : '<button class="gBtn" id="gRetry">もう一度（やさしく）</button>'+(canGo?'<button class="gBtn sub" id="gNext">'+(G.free?'一覧へもどる':'このまま進む')+'</button>':''))+'</div>';
   if($('gNext')) $('gNext').onclick=()=>endGame(false); if($('gRetry')) $('gRetry').onclick=()=>retryFn(G.it);
+  /* 天狗の修行（練習のコーナー）では、次々に練習できるように（2026-12-28〜、教員の指示）。
+     結果のあとは「つづけて練習」（同じ修行の、新しい問題）か「ほかの修行」（同じ分け方の中から、おまかせ）。やめるときは「練習をやめる」 */
+  if(G.free){ G.fr=(G.fr||0)+1;
+    B.querySelectorAll('#gNext,#gRetry').forEach(b=>b.remove());
+    B.querySelector('.gIntro').insertAdjacentHTML('beforeend','<p style="font-size:13px;opacity:.8">（この練習 '+G.fr+'回目）</p>'+
+      '<button class="gBtn" id="gMore">▶ つづけて練習する'+(ok?'':'（やさしく）')+'</button><button class="gBtn sub" id="gOther">🎲 ほかの修行へ</button><button class="gBtn sub" id="gStop">✋ 練習をやめる</button>');
+    $('gMore').onclick=()=>retryFn(G.it);
+    $('gOther').onclick=()=>freeOther();
+    $('gStop').onclick=()=>endGame(false);
+  }
 }
 
 /* --- ソラの日記（2026-12-18、教員の指摘「新出の語句が続いて置いてけぼりになる」）---
