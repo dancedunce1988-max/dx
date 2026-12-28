@@ -1222,6 +1222,15 @@ body.gaming .topbtn{display:none}
 #askBox.fate button{opacity:0;animation:fateBtn .6s ease-out forwards;border:2px solid #c9a24a;background:linear-gradient(#3a1e1a,#221210);box-shadow:0 0 0 1px #5a1a12 inset,0 0 14px rgba(255,190,80,.25);font-family:"Hiragino Mincho ProN","Yu Mincho","IPAMincho",serif}
 #askBox.fate button:not(:disabled):hover{box-shadow:0 0 0 1px #5a1a12 inset,0 0 22px rgba(255,190,80,.6)}
 #askBox.fate.wait button{pointer-events:none}
+#askBox.fate button.fNew{position:relative;border-color:#ffe08a;background:linear-gradient(#4a2a14,#2a160c);box-shadow:0 0 0 1px #8a5a12 inset,0 0 18px rgba(255,215,110,.55);padding-top:20px}
+#askBox.fate button.fNew::after{content:"";position:absolute;inset:0;border-radius:inherit;border:2px solid rgba(255,230,140,.85);animation:fNewGlow 1.8s ease-in-out infinite;pointer-events:none;box-sizing:border-box}
+#askBox.fate button.fNew .fNewTag{position:absolute;top:3px;left:0;right:0;text-align:center;overflow:hidden;white-space:nowrap;font-size:11px;font-weight:bold;letter-spacing:.12em;color:#ffe9a8;text-shadow:0 0 6px rgba(255,170,60,.9)}
+@keyframes fNewGlow{0%,100%{opacity:.2}50%{opacity:1}}
+#askBox.fate.answered button.fNew::after{animation:none;opacity:0}
+#askBox.fate button.fNew.fCombo{border-color:#d9b25a;box-shadow:0 0 0 1px #5a1a12 inset,0 0 10px rgba(255,200,90,.3)}
+#askBox.fate button.fNew.fCombo::after{animation:none;opacity:0}
+#askBox.fate button.fNew.fCombo .fNewTag{color:#e8cf90;text-shadow:none;opacity:.85}
+#askBox.fate{padding-bottom:30px}
 #askBox.fate button.fatePick{background:linear-gradient(#7a1d14,#3e0d08);border-color:#ffd76a;box-shadow:0 0 26px rgba(255,120,60,.8)}
 #askBox.fate.answered button:not(.fatePick){opacity:.25!important;transition:opacity .4s}
 @keyframes fateBtn{from{opacity:0;transform:translateY(10px);filter:blur(3px)}to{opacity:1;transform:none;filter:none}}
@@ -1752,7 +1761,7 @@ function recruitEnd(g){
 function endsHtml(newShiori){
   const cell=(k,t)=>{ const got=endGot(k,t); return '<td class="'+(got?'got':'')+'">'+(got?esc(BRANCH_END[k][t]):'？？？')+'</td>'; };
   /* 選んだことのある選択肢だけ名を見せる（2026-12-28 教員の指示）。前の記録は、見た結末から逆算する */
-  const P=SV.picked||{}, seenRow=k=>[1,2,3].some(t=>endGot(k,t)), know=(slot,v)=>!!(P[slot]&&P[slot][v])||BRANCH_KEYS.some(k=>seenRow(k)&&k.split('.')[slot==='c3'?0:slot==='c1'?1:2]===v);
+  const know=knowPick, seenRow=seenBranch;
   const lab=k=>{ if(k==='makoto') return (bs>=8||SV.ends.makoto)?'<b>本当の道</b>':'<b>？？？</b>'; /* 秘密の道：開くまで名を伏せる（2026-12-28 教員の指示） */ const [r,a,c]=k.split('.');
     return '<b>'+(know('c3',r)?(r==='wakare'?'別れ':'うたがい'):'？？？')+'</b><small>'+(know('c1',a)?FL_NAME[a]:'？？？')+'・'+(know('c2',c)?FL_NAME[c]:'？？？')+'</small>'; };
   const bs=branchSeen(), sh=Object.keys(SHIORI).filter(r=>SV.ends[r]);
@@ -1763,6 +1772,19 @@ function endsHtml(newShiori){
     (sh.length?'<div class="esS">🔖 記憶の栞　'+sh.map(r=>'<span title="'+esc(SHIORI[r].d)+'">'+esc(SHIORI[r].n)+'</span>').join('・')+'</div>':'')+
     (newShiori?'<div class="esN">🔖 記憶の栞「'+esc(newShiori.n)+'」が残った。<br><small>'+esc(newShiori.d)+'</small></div>':'')+'</div>';
 }
+/* 選んだことのある選択肢か（前の記録は、見た結末から逆算する）と、見た道か */
+function seenBranch(k){ return [1,2,3].some(t=>endGot(k,t)); }
+function knowPick(slot,v){ const P=SV.picked||{}; if(P[slot]&&P[slot][v]) return true;
+  if(slot==='c0') return v==='makoto'?seenBranch('makoto'):BRANCH_KEYS.some(k=>k!=='makoto'&&seenBranch(k));
+  if(v==='makoto') return seenBranch('makoto');
+  return BRANCH_KEYS.some(k=>k!=='makoto'&&seenBranch(k)&&k.split('.')[slot==='c3'?0:slot==='c1'?1:2]===v); }
+/* まだ選んでいない選択肢・まだ見ていない組み合わせへ続く選択肢を目立たせる（2026-12-28 教員の指示）
+   'new'＝一度も選んだことがない　'combo'＝選んだことはあるが、今の道すじと合わせると、まだ見ぬ結末がある　''＝この先の結末は、みな見た */
+function fateNew(o){ const slot=o.fk||'c3', v=o.route, F=SV.flags||{};
+  const keys=v==='makoto'?['makoto']:slot==='c0'?BRANCH_KEYS.filter(k=>k!=='makoto'):BRANCH_KEYS.filter(k=>{ if(k==='makoto') return false; const [r,a,c]=k.split('.');
+    if(slot==='c1') return a===v; if(slot==='c2') return c===v&&(!F.c1||a===F.c1); return r===v&&(!F.c1||a===F.c1)&&(!F.c2||c===F.c2); });
+  if(!knowPick(slot,v)) return 'new';
+  return keys.some(k=>!seenBranch(k))?'combo':''; }
 /* 物語の分かれ道 */
 function renderChoice(it,i){
   $('chips').innerHTML=''; askPending=true;
@@ -1772,8 +1794,10 @@ function renderChoice(it,i){
   fateShow();
   const opts=it.opts.filter(o=>!o.need||seen);
   const needOk=o=>!o.need||(o.need.includes('eight')?branchSeen()>=8:o.need.every(r=>SV.ends[r]));
-  box.innerHTML=opts.map(o=>{ const ok=needOk(o);
-    return '<button type="button" class="'+(o.need?'memo':'')+'"'+(ok?'':' disabled')+'>'+(ok?(o.need?'🔖 ':'')+esc(o.t):'？？？（まだ、何かが足りない……見た道 '+branchSeen()+' / 8）')+'</button>'; }).join('');
+  /* まだ見ぬ道の印：はじめての一周目（みな未知）のときは、どれにもつけない */
+  const nw=opts.map(o=>needOk(o)?fateNew(o):''), mark=Object.keys(SV.ends||{}).length>0||BRANCH_KEYS.some(seenBranch);
+  box.innerHTML=opts.map((o,k)=>{ const ok=needOk(o), m=mark&&nw[k];
+    return '<button type="button" class="'+(o.need?'memo':'')+(m?' fNew'+(m==='combo'?' fCombo':''):'')+'"'+(ok?'':' disabled')+'>'+(m?'<span class="fNewTag">'+(m==='new'?'✦ まだ選んだことのない道':'✦ まだ見ぬ結末へ')+'</span>':'')+(ok?(o.need?'🔖 ':'')+esc(o.t):'？？？（まだ、何かが足りない……見た道 '+branchSeen()+' / 8）')+'</button>'; }).join('');
   /* 運命の選択（2026-12-28 教員の指示）：幕が上がってから、ひとつずつ選択肢が浮かぶ。すぐには押せない（心して選ぶ） */
   box.className='show fate wait'; numberize(box.querySelectorAll('button'));
   const t0=Date.now(); setTimeout(()=>box.classList.remove('wait'),FATE_MS);
