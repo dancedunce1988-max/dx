@@ -102,7 +102,7 @@ const css=`
 .utSrc{margin-top:8px;font-size:12px;color:#e8d9b0;letter-spacing:.08em;background:rgba(0,0,0,.35);padding:2px 10px;border-radius:999px}
 .uc{position:relative;display:inline-block;cursor:pointer;border-radius:6px;transition:background .2s,color .3s;-webkit-tap-highlight-color:transparent}
 .uc:hover{background:rgba(201,164,106,.3)}
-.utRingO{position:absolute;z-index:3;border:3px solid #c0392b;border-radius:48% 52% 46% 54%/55% 45% 55% 45%;animation:utRing .45s ease-out both;pointer-events:none}
+.utRingO{position:absolute;z-index:3;box-sizing:border-box;border:3px solid #c0392b;border-radius:50%;animation:utRing .45s ease-out both;pointer-events:none}
 .utRingO.hint{border-color:#d4a017;border-style:dashed}
 .uc.bad{animation:kbShake .4s;color:#8a2b20}
 .uc.lit{color:#b3261e}
@@ -130,7 +130,7 @@ const css=`
 .utFans .f春{background:linear-gradient(#e78fb0,#a8466e)}.utFans .f夏{background:linear-gradient(#4fb07a,#22663f)}.utFans .f秋{background:linear-gradient(#e0822e,#94420f)}.utFans .f冬{background:linear-gradient(#8fb2e0,#3d5f94)}
 .utFans button.right{outline:3px solid #7fe29a}.utFans button.wrong{opacity:.5;outline:3px solid #ff8a7a}
 @keyframes utSway{from{transform:rotate(-1.4deg)}to{transform:rotate(1.4deg)}}
-@keyframes utRing{from{transform:rotate(-30deg) scale(1.6);opacity:0}to{transform:rotate(-6deg) scale(1);opacity:1}}
+@keyframes utRing{from{transform:scale(1.6);opacity:0}to{transform:none;opacity:1}} /* 傾けずに、字にぴったり（2026-12-29 教員の指示） */
 @keyframes utSlash{from{transform:scaleX(0) rotate(-12deg);opacity:1}to{transform:scaleX(1) rotate(-12deg);opacity:1}}
 @keyframes utPop{from{transform:scale(.3);opacity:0}to{transform:none;opacity:1}}
 @keyframes utRip{to{width:150px;height:150px;margin:-75px 0 0 -75px;opacity:0}}
@@ -332,7 +332,10 @@ function gUta(it){
     function fit(){ const maxEm=Math.max(...colEm)*1.1+1.6, room=stage.clientHeight-16-16-30-12; tz.style.fontSize=Math.max(13,Math.min(waka?27:32,Math.floor(room/maxEm)))+'px'; place(); }
     function place(){ const H=hang.getBoundingClientRect(), S=stage.getBoundingClientRect(), T=tz.getBoundingClientRect();
       marks.forEach(m=>{ const r=m.t.getBoundingClientRect();
-        if(m.ring){ const f=parseFloat(tz.style.fontSize)||24, w=f*1.5, cx=r.left+r.width/2-H.left; Object.assign(m.d.style,{left:(cx-w/2)+'px',top:(r.top-H.top-f*.3)+'px',width:w+'px',height:(r.height+f*.6)+'px'}); }
+        if(m.ring){ /* 短冊はゆれている（回転）ので、画面上の位置ではなく、短冊の中の位置（offset）で丸をつける。丸も短冊と一緒にゆれるので、字にぴったり重なる */
+          const f=parseFloat(tz.style.fontSize)||24, w=f*1.5; let x=0, y=0, e=m.t; while(e&&e!==hang){ x+=e.offsetLeft; y+=e.offsetTop; e=e.offsetParent; }
+          if(e!==hang){ x=r.left-H.left; y=r.top-H.top; } const cx=x+m.t.offsetWidth/2;
+          Object.assign(m.d.style,{left:(cx-w/2)+'px',top:(y-f*.3)+'px',width:w+'px',height:(m.t.offsetHeight+f*.6)+'px'}); }
         else { const dw=m.d.offsetWidth, sw=stage.clientWidth, R=T.right-S.left+8, L=T.left-S.left-dw-8, right=r.left+r.width/2>T.left+T.width/2;
           let x=right?(R+dw<=sw-2?R:(L>=2?L:R)):(L>=2?L:R); x=Math.max(2,Math.min(sw-dw-2,x)); m.d.style.left=x+'px'; m.d.style.top=Math.max(4,r.top-S.top+r.height/2-m.d.offsetHeight/2)+'px'; } }); }
     function ringAt(el,hint){ if(el.dataset.rung) return; el.dataset.rung=1; const d=document.createElement('i'); d.className='utRingO'+(hint?' hint':''); hang.appendChild(d); marks.push({d,t:el,ring:1}); place(); }
