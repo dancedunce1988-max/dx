@@ -1718,6 +1718,7 @@ function showGradeEnd(it,msg){
   if(g===4){ SV.gift4r=endKey(r); if(!SV.ends[r]&&SHIORI[r]) newShiori=SHIORI[r]; SV.ends[r]=Math.max(SV.ends[r]||0,t);
     const ek=endKey(r); if(!SV.endB) SV.endB={}; if(!SV.endSeen) SV.endSeen={}; SV.endB[ek]=Math.max(SV.endB[ek]||0,t); for(let x=1;x<=Math.min(3,t);x++) SV.endSeen[ek+':'+x]=1; /* 強い絆を見たら、下の段階も見たことにする */ }
   const gift=giftOf(g,t);
+  if(hbSV().reg) hbRegister(g); /* 仲間にしたあと、学年を修めるたびに伝書の巻を上げる */
   SV.gifts[g]=t; persist();
   gameActive=true; G={type:'grade', it, at:steps[pos], free:false}; document.body.classList.add('gaming'); $('game').classList.add('show'); $('gSkip').style.display='none';
   gHead(g===4?'物語のしめくくり':RANGE_NAME[g]+'　おわり','');
@@ -1805,7 +1806,7 @@ function recruitAsk(g,yes){
   const close=()=>d.remove(); d.onclick=e=>{ if(e.target===d) close(); }; $('tnaNo').onclick=close; $('tnaYes').onclick=()=>{ close(); yes(); };
 }
 function recruitEnd(g){
-  hbRegister();
+  hbRegister(g);
   const H=hbSV(), st=H.st, n=heroName(), tr=hbTotalRank(st), top=endTop(st), title=END_RANKT[tr]+END_EPI[top].t;
   let ok=0,ng=0; for(let k=1;k<=g;k++){ const a=SV.aff[k]; if(a){ ok+=a.ok; ng+=a.ng; } }
   const aff=[...Array(g)].map((_,k)=>{ const gg=k+1, v=Math.round(affVal(gg)), tt=affTier(gg); return '<div class="eAff"><span>'+RANGE_NAME[gg].replace('の範囲','')+'</span><i><b style="width:'+v+'%"></b></i><em>'+v+'</em><small class="eTn t'+tt+'">'+TIER_NAME[tt]+'</small></div>'; }).join('');
@@ -3530,7 +3531,7 @@ function hbTalk(n){
 function hbReached(){ return (DAY_AT[steps[Math.min(SV.maxPos||0,steps.length-1)]]||0)>=HB_DAYS; }
 function hbRegister(atG){
   const H=hbSV(), name=heroName();
-  const info={id:'hero', name, rank:hbTotalRank(H.st), stats:Object.assign({},H.st), pct:hbPct(H.st), ts:Date.now(), atG:atG||(H.reg&&H.reg.atG)||4}; /* atG：仲間になった学年（1〜3＝その学年の終わり、4＝満月の日まで） */
+  const info={id:'hero', name, rank:hbTotalRank(H.st), stats:Object.assign({},H.st), pct:hbPct(H.st), ts:Date.now(), atG:Math.max(atG||0,(H.reg&&H.reg.atG)||0,hbReached()?4:0)||4}; /* atG：師範として修めたところ（1〜3＝その学年の終わり、4＝満月の日まで）。仲間にしたあと先へ進めば上がる。本体では「天狗の伝書」の巻（初伝・中伝・奥伝・免許皆伝）になる */
   try{ localStorage.setItem(HB_DESHI_LSKEY, JSON.stringify(info)); }catch(e){}
   H.reg={st:Object.assign({},H.st), ts:info.ts, atG:info.atG}; persist();
 }
