@@ -1795,12 +1795,11 @@ function gRetryJudge(g,done){
    終えると、ここまでの主人公がことのはの仲間になり、データは消えて、次は「はじめから」しか選べない。
    中1の生徒も、自分の範囲だけで、ことのはの仲間をつくれるように。中2で仲間にしたときは、中2だけをくり返さないよう、ここで物語をおえて最初から */
 function recruitAsk(g,yes){
-  let old=null; try{ old=JSON.parse(localStorage.getItem(HB_DESHI_LSKEY)||'null'); }catch(e){}
   const d=document.createElement('div'); d.id='tNewAsk';
   d.innerHTML='<div class="box"><h3>ここで物語を終える？</h3><p>'+esc(heroName())+'の物語は、'+RANGE_NAME[g]+'で完結する。<br>ここまでのステータスで、知識ドリルDXの「ことのは」の仲間になる。</p>'+
     '<p class="del"><b>終えると、いま遊んでいる物語は消える。</b>次は、新しい物語を「はじめから」遊ぶことになる。<br><small>（物語の進み・愛情度・ステータス・選んだ道・贈り物）</small></p>'+
     '<p class="keep">これまでにクリアした記録は、消えない。<br><small>（見た結末・結末の絵巻・本当の道・修行の記録）</small></p>'+
-    (old?'<p class="del" style="font-size:13px">いま仲間になっている「'+esc(old.name||'')+'」（総合 '+esc(old.rank||'')+'）は、この'+esc(heroName())+'に入れかわる。</p>':'')+
+    '<p class="keep" style="font-size:13px">ことのはの師範の一覧（10人まで）に加わる。前の師範も、一覧に残る。</p>'+
     '<button class="yes" id="tnaYes">物語を終える</button><button class="no" id="tnaNo">やめる（物語にもどる）</button></div>';
   document.body.appendChild(d);
   const close=()=>d.remove(); d.onclick=e=>{ if(e.target===d) close(); }; $('tnaNo').onclick=close; $('tnaYes').onclick=()=>{ close(); yes(); };
@@ -3531,8 +3530,12 @@ function hbTalk(n){
 function hbReached(){ return (DAY_AT[steps[Math.min(SV.maxPos||0,steps.length-1)]]||0)>=HB_DAYS; }
 function hbRegister(atG){
   const H=hbSV(), name=heroName();
-  const info={id:'hero', name, rank:hbTotalRank(H.st), stats:Object.assign({},H.st), pct:hbPct(H.st), ts:Date.now(), atG:Math.max(atG||0,(H.reg&&H.reg.atG)||0,hbReached()?4:0)||4}; /* atG：師範として修めたところ（1〜3＝その学年の終わり、4＝満月の日まで）。仲間にしたあと先へ進めば上がる。本体では「天狗の伝書」の巻（初伝・中伝・奥伝・免許皆伝）になる */
-  try{ localStorage.setItem(HB_DESHI_LSKEY, JSON.stringify(info)); }catch(e){}
+  if(!H.rid) H.rid='h'+Date.now().toString(36)+Math.floor(Math.random()*1296).toString(36); /* この周の主人公の印。本体の「師範の一覧」で、同じ主人公は同じ行を書きかえる */
+  const info={id:H.rid, name, rank:hbTotalRank(H.st), stats:Object.assign({},H.st), pct:hbPct(H.st), ts:Date.now(), atG:Math.max(atG||0,(H.reg&&H.reg.atG)||0,hbReached()?4:0)||4}; /* atG：師範として修めたところ（1〜3＝その学年の終わり、4＝満月の日まで）。仲間にしたあと先へ進めば上がる。本体では「天狗の伝書」の巻（初伝・中伝・奥伝・免許皆伝）になる */
+  /* 書き置きは、本体が読むまでの順番待ち（配列）。同じ主人公は書きかえ、ちがう主人公は並べる（2026-12-29〜、師範を10人まで残す） */
+  let q=[]; try{ const o=JSON.parse(localStorage.getItem(HB_DESHI_LSKEY)||'null'); q=Array.isArray(o)?o:(o&&o.name?[o]:[]); }catch(e){}
+  q=q.filter(x=>x&&x.id!==info.id); q.push(info);
+  try{ localStorage.setItem(HB_DESHI_LSKEY, JSON.stringify(q.slice(-10))); }catch(e){}
   H.reg={st:Object.assign({},H.st), ts:info.ts, atG:info.atG}; persist();
 }
 function hbStatusHtml(compact){
