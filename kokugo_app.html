@@ -4970,7 +4970,7 @@
 <body>
 <div id="app">
   <header>
-    <h1>知識ドリル<span>DX</span><span class="ver-tag">ver15.57</span></h1>
+    <h1>知識ドリル<span>DX</span><span class="ver-tag">ver15.58</span></h1>
     <div class="header-actions">
       <button class="home-btn" onclick="showHelp()">📖 せつめい</button>
       <button class="home-btn" onclick="showHome()">ホームへ</button>
@@ -20573,7 +20573,8 @@ const MG_SAVE_KEYS = [
   {key:"katsuyo_ninpou_v1",         label:"活用忍伝 ―変化ノ極意―"},
   {key:"hinshi_go_v1",              label:"品詞でGO！"},   // 2026-11-26〜、hinshi_go.html。カード・お土産・クリア・全国編の続きの場所などを1つのキーにまとめている
   {key:"kokugoBattleStats_v1",      label:"⚔️ 二人対戦の記録"},
-  {key:"nobiru_records_v1",         label:"伸びる読解（前回との比較の記録）"},   // nobiru/records.js。本体の記録(st)の外にあるので一緒に引きつぐ   // ミニゲームではないが、本体の記録(st)の外にあるので一緒に引きつぐ（2026-11-19、教員の指示）
+  {key:"nobiru_records_v1",         label:"伸びる読解（前回との比較の記録）"},
+  {key:"tengu_deshi_story_v1",      label:"常世山の天狗（天狗の弟子）"},   // 2026-12-29〜（教員の指示）。物語の進み・見た結末・満月までの十二日のステータス・セーブ枠を1つのキーにまとめている   // nobiru/records.js。本体の記録(st)の外にあるので一緒に引きつぐ   // ミニゲームではないが、本体の記録(st)の外にあるので一緒に引きつぐ（2026-11-19、教員の指示）
   // 設定・旧版の記録・今日のミニゲーム（sub）
   {key:"daruma_kokkaku_best_v1",          label:"だるま落とし（旧版のベスト記録）", sub:true},
   {key:"kitsune_bakashiai_v3",            label:"九尾の化かし合い（旧版の記録）", sub:true},
@@ -21215,6 +21216,8 @@ function adminMgSummary(key, raw){
     case "katsuyo_ninpou_v1": return `忍者Lv${adminNinpouLv(o.xp||0)}・クリア ${Object.values(o.stars||{}).filter(v => v > 0).length}章・星 ${Object.values(o.stars||{}).reduce((a, v) => a + (Number(v)||0), 0)}個・${o.ryo||0}両`;
     case "kokugoBattleStats_v1": return `対戦 ${o.plays||0}回`;
     case "nobiru_records_v1": return `${n(o)}教材`;
+    case "tengu_deshi_story_v1": { const eb = o.endB || {}; const br = ADMIN_TENGU_ENDS.filter(([k]) => k !== "makoto" && eb[k] > 0).length;
+      return `${o.name ? esc(o.name) + "・" : ""}見とどけた道 ${br}/8${eb.makoto > 0 ? "・本当の道" : ""}${o.auto ? "・物語のとちゅう" : ""}`; }
   }
   return "記録あり";
 }
@@ -21457,7 +21460,47 @@ function adminHgMarkBeen(o, n){
   const pf = typeof HG_PREF !== "undefined" ? HG_PREF[n] : null;
   if(pf){ o.pref = o.pref || {}; o.pref[pf] = 1; }
 }
+/* 常世山の天狗（tengu_deshi.html、2026-12-29〜）。結末の名前は tengu_deshi.html の BRANCH_END と同じ順。
+   endB[道]＝その道で見た、いちばん強い絆の段階（1〜3）。endSeen・ends（三つの結末ごと）は endB から作り直す。 */
+const ADMIN_TENGU_ENDS = [
+  ["wakare.kiku.iu","別れ・聞く・言う「問う弟子」"], ["wakare.kiku.somuku","別れ・聞く・背を向ける「背中の笛」"],
+  ["wakare.damaru.iu","別れ・ごまかす・言う「天狗の弟子」"], ["wakare.damaru.somuku","別れ・ごまかす・背を向ける「夏ごとの祠」"],
+  ["utagai.kiku.iu","うたがい・聞く・言う「石に届く声」"], ["utagai.kiku.somuku","うたがい・聞く・背を向ける「書きかえる伝説」"],
+  ["utagai.damaru.iu","うたがい・ごまかす・言う「石の天狗と笛」"], ["utagai.damaru.somuku","うたがい・ごまかす・背を向ける「つくろう像」"],
+  ["makoto","本当の道「常世の風とともに」"]];
+const ADMIN_TENGU_ST = [["chishiki","知識"],["kizuki","気づき力"],["kiten","機転"],["konki","根気"],["kokoro","心構え"]];
+const ADMIN_TENGU_TIER = [[0,"まだ"],[1,"1 まだ遠い"],[2,"2 心がかよう"],[3,"3 深いきずな"]];
 const ADMIN_GAME_FORMS = [
+  {key:"tengu_deshi_story_v1", icon:"🌕", title:"常世山の天狗（天狗の弟子）", groups:[
+    {h:"主人公", fields:[["name","主人公の名前（空らん＝ソラ）","txt"]]},
+    {h:"見とどけた結末（絆の段階。八つの道をすべて見ると、本当の道が選べる）", fields:ADMIN_TENGU_ENDS.map(([k,n], i) => ["@end." + i, n, "sel", ADMIN_TENGU_TIER])},
+    {h:"満月までの十二日：ステータス（10〜100）", fields:ADMIN_TENGU_ST.map(([k,n]) => ["@st." + k, n, "num", 100])},
+  ], autoSkip:["auto","slots","gStart","gRetry","gTry","ans","read","fc","myDecks","fail","chs","endSeen","ends","endB","hibi","flags","gip","name"],
+     get:(o, path) => {
+       if(path.startsWith("@end.")){ const k = ADMIN_TENGU_ENDS[+path.slice(5)][0]; return (o.endB || {})[k] || 0; }
+       if(path.startsWith("@st.")){ const h = o.hibi; return h && h.st ? h.st[path.slice(4)] : undefined; }
+       return undefined;
+     },
+     after:(o, chg, val, note) => {
+       let endChg = false;
+       ADMIN_TENGU_ENDS.forEach(([k], i) => {
+         if(!chg("@end." + i)) return;
+         const t = Math.min(3, val("@end." + i)); endChg = true;
+         o.endB = o.endB || {}; o.endSeen = o.endSeen || {};
+         if(t > 0) o.endB[k] = t; else delete o.endB[k];
+         for(let x = 1; x <= 3; x++){ if(x <= t) o.endSeen[k + ":" + x] = 1; else delete o.endSeen[k + ":" + x]; }
+       });
+       if(endChg){   // 三つの結末ごとの「見た」（記憶の栞・二周目のしるし）も、道ごとの記録から作り直す
+         o.ends = {};
+         ADMIN_TENGU_ENDS.forEach(([k]) => { const t = (o.endB || {})[k] || 0; if(!t) return; const r = k.split(".")[0]; o.ends[r] = Math.max(o.ends[r] || 0, t); });
+         note("常世山の天狗：見とどけた結末に合わせて、記憶の栞なども直しました");
+       }
+       let stChg = false;
+       ADMIN_TENGU_ST.forEach(([k]) => { if(!chg("@st." + k)) return; stChg = true;
+         if(!o.hibi) o.hibi = {st:{chishiki:10,kizuki:10,kiten:10,konki:10,kokoro:10}, ki:100, uses:{}, done:{}, seen:{}, ev:[], boost:null};
+         o.hibi.st = o.hibi.st || {}; o.hibi.st[k] = Math.max(10, Math.min(100, val("@st." + k))); });
+       if(stChg) note("常世山の天狗：ステータスを直しました（ことのはの仲間にしていれば、次に天狗の弟子を開いたときに仲間も強さが変わります）");
+     }},
   {key:"enro_run_v1", icon:"🐺", title:"炎狼ラン", groups:[
     {h:"記録", fields:[
       ["plays","挑戦した回数","num"], ["clears","ゴールした回数","num"], ["bestStars","ゴールの最高★（0〜3）","num",3],
