@@ -1736,9 +1736,9 @@ function showGradeEnd(it,msg){
     (g===4?endsHtml(newShiori):'')+ /* 「正答率9割をこえると…」などのヒントは出さない（2026-12-29 教員の指示） */
     (g<=3||hbReached()?'<div style="background:rgba(255,255,255,.06);border-radius:10px;padding:8px;margin:8px 0">'+hbStatusHtml(true)+'</div>':'')+
     (g<=2?'<button class="gBtn" id="gNext">▶ '+RANGE_NAME[g+1]+'へ進む</button>'+retry+
-      (hbSV().reg?'':'<button class="gBtn sub" id="gRegGo">🤝 ことのはの仲間にして、物語を続ける</button><p class="recNote">データは消えない。仲間にしたあとも、ステータスが上がると仲間も自動で強くなる。</p>')+
+      (hbSV().reg?'':'<button class="gBtn sub" id="gRegGo">🤝 ことのはの仲間にして、物語を続ける</button><p class="recNote">いまの物語は、そのまま続けられる。仲間にしたあとも、ステータスが上がると仲間も自動で強くなる。</p>')+
       '<button class="gBtn sub recBtn" id="gRec">📜 ここで物語を終える</button>'+
-      '<p class="recNote">ここまでの'+esc(heroName())+'は、知識ドリルDXの「ことのは」の仲間になる。<br>そのかわり、<b>データは消えて、次は「はじめから」しか選べない</b>。</p>'
+      '<p class="recNote">ここまでの'+esc(heroName())+'は、知識ドリルDXの「ことのは」の仲間になる。<br>そのかわり、<b>いま遊んでいる物語は消えて、次は「はじめから」</b>。クリアした記録は消えない。</p>'
      :'<button class="gBtn" id="gNext">'+(g===4?'次へ':'物語を進める')+'</button>'+retry)+'</div>';
   const close=()=>{ gameActive=false; G=null; document.body.classList.remove('gaming'); $('game').classList.remove('show'); $('gBody').innerHTML=''; };
   hbBindReg($('gBody'));
@@ -1797,8 +1797,8 @@ function recruitAsk(g,yes){
   let old=null; try{ old=JSON.parse(localStorage.getItem(HB_DESHI_LSKEY)||'null'); }catch(e){}
   const d=document.createElement('div'); d.id='tNewAsk';
   d.innerHTML='<div class="box"><h3>ここで物語を終える？</h3><p>'+esc(heroName())+'の物語は、'+RANGE_NAME[g]+'で完結する。<br>ここまでのステータスで、知識ドリルDXの「ことのは」の仲間になる。</p>'+
-    '<p class="del"><b>終えると、データは消える。次に遊ぶときは「はじめから」しか選べない。</b>この続きから遊ぶことは、もうできない。</p>'+
-    '<p class="del" style="font-size:13px">消えるもの：物語の進み・愛情度・ステータス・選んだ道・贈り物</p><p class="keep">残るもの：見た結末・修行の記録</p>'+
+    '<p class="del"><b>終えると、いま遊んでいる物語は消える。</b>次は、新しい物語を「はじめから」遊ぶことになる。<br><small>（物語の進み・愛情度・ステータス・選んだ道・贈り物）</small></p>'+
+    '<p class="keep">これまでにクリアした記録は、消えない。<br><small>（見た結末・結末の絵巻・本当の道・修行の記録）</small></p>'+
     (old?'<p class="del" style="font-size:13px">いま仲間になっている「'+esc(old.name||'')+'」（総合 '+esc(old.rank||'')+'）は、この'+esc(heroName())+'に入れかわる。</p>':'')+
     '<button class="yes" id="tnaYes">物語を終える</button><button class="no" id="tnaNo">やめる（物語にもどる）</button></div>';
   document.body.appendChild(d);
@@ -1819,7 +1819,7 @@ function recruitEnd(g){
     '<div class="eNums"><div><small>正答率</small><b>'+(ok+ng?Math.round(ok/(ok+ng)*100):0)+'%</b><em>○'+ok+'　×'+ng+'</em></div><div><small>覚えた言の葉</small><b>'+known+'</b><em>語</em></div><div><small>おえた範囲</small><b>'+RANGE_NAME[g].replace('の範囲','')+'</b><em>まで</em></div></div>'+
     '<p class="eReg">🤝 ことのはの仲間になった！<br>知識ドリルDXの「ことのは」に：'+esc(hbPctText(st))+'</p>'+
     '<p style="font-size:13px;opacity:.85;margin:6px 0">颯「……達者でな。また、いつでも山へ来い。」</p>'+
-    '<div class="eFin">― 完 ―</div><p style="font-size:13px;opacity:.8;margin:6px 0 0">データは消えた。次に遊ぶときは「はじめから」。</p></div><button class="eNx" id="eNx">タイトルへ（次は、はじめから）</button>';
+    '<div class="eFin">― 完 ―</div><p style="font-size:13px;opacity:.8;margin:6px 0 0">いま遊んでいた物語は消えた。クリアした記録は残っている。次に遊ぶときは「はじめから」。</p></div><button class="eNx" id="eNx">タイトルへ（次は、はじめから）</button>';
   requestAnimationFrame(()=>IN.classList.add('on'));
   /* 画面を閉じてしまっても続きから遊べないよう、この時点でデータを消す */
   SV.auto=null; SV.gip=null; SV.maxPos=0; SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; SV.route=''; SV.flags={}; SV.hibi=null; SV.gStart=null; SV.gRetry=null; SV.gTry=null; persist(); pos=0;
@@ -2319,7 +2319,7 @@ function openMenu(view){
       '<button class="row" id="mDeshi" type="button">📊 ステータス（満月までの十二日）</button>'+
       '<div class="row hintRow"><div class="hrHead">💡 ヒント<span>修行で使える</span></div><div class="hrSw">'+[1,2,3].map(k=>{ const on=!!hintCfg()[k]; return '<button type="button" data-hk="'+k+'" class="'+(on?'on':'')+'" aria-pressed="'+on+'"><b>中'+k+'</b><i></i><em>'+(on?'ON':'OFF')+'</em></button>'; }).join('')+'</div></div>'+
       '<button class="row" data-v="title">🏯 タイトルにもどる</button>'+
-      '<button class="row mNew" id="mNew" type="button">🗑️ データを消して、はじめから</button>'+
+      '<button class="row mNew" id="mNew" type="button">🗑️ いまの物語を消して、はじめから</button>'+
       '<div class="note">読み進めた場所は自動で保存されます（タイトルの「つづきから」）。</div>'+
       '<button class="close" type="button">閉じる</button>';
     P.querySelector('#mDeshi').onclick=()=>{ hbStatusOpen(); };
@@ -2685,9 +2685,10 @@ function newGameReset(){ SV.auto=null; SV.gip=null; SV.maxPos=0; SV.aff={}; SV.g
 function askNewGame(fromMenu){
   if(fromMenu&&!gameActive) autosave();
   const d=document.createElement('div'); d.id='tNewAsk';
-  d.innerHTML='<div class="box"><h3>はじめから始める？</h3><p>途中のデータ（<b>'+esc(SV.auto&&SV.auto.ch||'')+'</b>）を消して、物語を最初から始める。</p>'+
-    '<p class="del">消えるもの：物語の進み・愛情度・ステータス・選んだ道・颯からの贈り物</p><p class="keep">残るもの：見た結末・修行の記録</p>'+
-    '<button class="yes" id="tnaYes">消して、はじめから</button><button class="no" id="tnaNo">やめる</button></div>';
+  d.innerHTML='<div class="box"><h3>はじめから始める？</h3><p>いま遊んでいる物語'+(SV.auto&&SV.auto.ch?'（<b>'+esc(SV.auto.ch)+'</b>）':'')+'を消して、新しい物語を最初から始める。</p>'+
+    '<p class="del">消えるのは、いま遊んでいる物語だけ。<br><small>（物語の進み・愛情度・ステータス・選んだ道・颯からの贈り物）</small></p>'+
+    '<p class="keep">これまでにクリアした記録は、消えない。<br><small>（見た結末・結末の絵巻・本当の道・修行の記録・ことのはの仲間）</small></p>'+
+    '<button class="yes" id="tnaYes">消して、新しく始める</button><button class="no" id="tnaNo">やめる</button></div>';
   document.body.appendChild(d);
   const close=()=>d.remove();
   d.onclick=e=>{ if(e.target===d) close(); };
