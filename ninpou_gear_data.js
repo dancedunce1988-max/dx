@@ -79,6 +79,9 @@ var NINPOU_TIER, NINPOU_TIER_VAL, NINPOU_EQ_DEF, NINPOU_EQUIP, NINPOU_GOLD_RARES
   EQUIP.arm4.req.stat = {def:20};    EQUIP.head4.req.stat = {nin:20};
   EQUIP.face4.src = ["dojo"]; EQUIP.neck4.src = ["meet"]; EQUIP.waist4.src = ["dojo"]; EQUIP.feet3.src = ["shop", "quest", "meet"];   // 店にも並ぶ（どの部位も、上忍までは店で買えるように）
   ["head0","arm0","neck0","legs0","waist0"].forEach(id => EQUIP[id].src = ["shop", "story"]);
+  /* 裏アイテム「天狗の数珠」（2026-12-29）。もとは茶屋の「出会い」（準備中のまま消えた）でしか手に入らず、実際にはだれも持てなかった品。
+     茶屋に来る旅の山伏（正体は天狗）に認められると手に入る、隠しの秘宝にした。手に入れ方は katsuyo_ninpou.html の「天狗の注文」。 */
+  Object.assign(EQUIP.neck4, {rare:true, eff:{guard:1, hint:2}});
   NINPOU_TIER = TIER; NINPOU_TIER_VAL = TIER_VAL; NINPOU_EQ_DEF = EQ_DEF; NINPOU_EQUIP = EQUIP; NINPOU_GOLD_RARES = GOLD_RARES;
 })();
 
