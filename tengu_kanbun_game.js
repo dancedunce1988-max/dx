@@ -166,14 +166,18 @@ function gKaeri(it){
   /* やさしい文から順に（返り点の数と字数で）。はじめの一文で「できた」と思えるように */
   const hard=q=>{ const T=kbParse(q.t); return T.filter(t=>t.k).length*2+T.filter(t=>t.oki).length+T.filter(t=>!t.p).length/3; }; qs.sort((a,b)=>hard(a)-hard(b));
   const B=$('gBody'); G.score=0; G.q=0; G.fude=0; G.imi=0; G.streak=0; G.inn=null;
+  /* 一文ごとに「読む順をたたく」か「意味を選ぶ」のどちらか一つ（2026-12-29〜、教員の指示「毎回両方はつらい」）。
+     ランダムだが、半分ずつになるように並べる。G.rd＝読む順の点（一筆＝1、つまずき＝0.5） */
+  const modes=shuffle(qs.map((q,k)=>k%2?'imi':'order')); G.nOrd=modes.filter(m=>m==='order').length; G.nImi=N-G.nOrd; G.rd=0;
   const firstTime=!(SV.howSeen&&SV.howSeen['kaeri:tut']);
   const head=()=>gHead(it.title,'一文 '+Math.min(G.q+1,N)+' / '+N+(G.streak>=2?'<span class="kbStreak">一筆 '+G.streak+'連</span>':''));
   function sentence(){
     if(G.q>=N){ if((it.g.lv||1)===2&&typeof KANSHI!=='undefined') return inn(); return finish(); }
-    const q=qs[G.q]; head();
-    kbBoard(q,{ head, assist:G.assist||G.hint, autoGlow:G.hint&&!G.free,
-      say0: firstTime&&G.q===0 ? '縦に読むのじゃ。<b>読む順に</b>字をたたけ。返り点のない字は、上から順。<small>レ点＝下の一字を読んでから返る　一・二点＝「一」まで読んでから「二」へ返る</small>' : null,
-      onRead:(perfect)=>{ gameAns(perfect); if(perfect){ G.fude++; G.streak++; } else G.streak=0; head(); },
+    const q=qs[G.q], imiOnly=modes[G.q]==='imi'; head();
+    kbBoard(q,{ head, assist:G.assist||G.hint, autoGlow:G.hint&&!G.free&&!imiOnly, imiOnly, meaning:imiOnly,
+      afterRead: imiOnly?null:'意味：'+esc(q.m),
+      say0: imiOnly ? null : firstTime&&!G.firstOrd ? '縦に読むのじゃ。<b>読む順に</b>字をたたけ。返り点のない字は、上から順。<small>レ点＝下の一字を読んでから返る　一・二点＝「一」まで読んでから「二」へ返る</small>' : null,
+      onRead:(perfect)=>{ G.firstOrd=1; gameAns(perfect); G.rd+=perfect?1:.5; if(perfect){ G.fude++; G.streak++; } else G.streak=0; head(); },
       onMiss:()=>{ G.streak=0; head(); },
       onImi:(ok)=>{ gameAns(ok); if(ok) G.imi++; },
       nextLabel:()=>G.q+1>=N?'しめくくり':'次の文へ', onNext:()=>{ G.q++; sentence(); } });
@@ -205,8 +209,8 @@ function gKaeri(it){
     });
   }
   function finish(){
-    const tot=N*2+(G.inn?1:0), sc=G.fude+G.imi+(G.inn&&G.score?1:0);
-    gResult(sc>=Math.ceil(tot*(G.assist?.5:.6)), '一筆で読めた文 '+G.fude+' / '+N+'　意味 '+G.imi+' / '+N+(G.inn?'　押韻 '+(G.score?'○':'△'):''), gKaeri);
+    const tot=N+(G.inn?1:0), sc=G.rd+G.imi+(G.inn&&G.score?1:0);
+    gResult(sc>=Math.ceil(tot*(G.assist?.5:.6)), (G.nOrd?'一筆で読めた文 '+G.fude+' / '+G.nOrd:'')+(G.nImi?'　意味 '+G.imi+' / '+G.nImi:'')+(G.inn?'　押韻 '+(G.score?'○':'△'):''), gKaeri);
   }
   if(!SV.howSeen) SV.howSeen={}; SV.howSeen['kaeri:tut']=1;
   sentence();
@@ -217,14 +221,15 @@ function gKaeri(it){
 function kbBoard(q,o){
   const B=$('gBody'), T=kbParse(q.t), ord=kbOrder(T); let pos=0, miss=0, stepMiss=0, maxRead=-1, prev=-1; G.kbCur={T,ord};
   /* 字の大きさと段組み：縦一列に入りきらなければ、右から左へ段を分ける */
-  const units=T.reduce((a,t)=>a+(t.p?.5:1),0), availH=Math.max(230,Math.min(innerHeight*.5,520))-28;
-  let cols=1, s=58; for(;;){ s=Math.min(58,Math.floor(availH/Math.ceil(units/cols))); if(s>=40||cols>=3) break; cols++; }
+  /* できるだけ縦一列で（となりの列とくっついて読みにくいので。2026-12-29〜、教員の指示）。一列で字が小さくなりすぎるときだけ二列にし、列のあいだを広く空ける */
+  const units=T.reduce((a,t)=>a+(t.p?.5:1),0), availH=Math.max(260,Math.min(innerHeight*.62,620))-28;
+  let cols=1, s=58; for(;;){ s=Math.min(58,Math.floor(availH/Math.ceil(units/cols))); if(s>=32||cols>=3) break; cols++; }
   const per=Math.ceil(units/cols), colsHtml=[]; let cur=[], u=0;
   T.forEach((t,i)=>{ const w=t.p?.5:1; if(u+w>per+.01&&cur.length&&!t.p){ colsHtml.push(cur); cur=[]; u=0; } cur.push(i); u+=w; }); if(cur.length) colsHtml.push(cur);
   const tile=i=>{ const t=T[i]; if(t.p) return '<div class="kt pu"><b>'+t.c+'</b></div>';
     return '<div class="kt'+(t.oki?' oki':'')+'" data-i="'+i+'"><b>'+esc(t.c)+'</b>'+(t.k?'<i class="km">'+esc(t.k)+'</i>':'')+(t.ok?'<i class="ko">'+esc(t.ok)+'</i>':'')+'<s class="kn"></s></div>'; };
   B.innerHTML='<div id="kbField" style="--s:'+s+'px">'+(o.top||'')+'<div class="kbTop"><img id="kbImg" src="'+spr('ub06_pose2')+'"><div class="kbSay" id="kbSay"></div></div>'+
-    '<div class="kbMain"><div class="kbScroll"><i class="kbRod"></i><div class="kbPaper" id="kbPaper">'+colsHtml.map(c=>'<div class="kbCol">'+c.map(tile).join('')+'</div>').join('')+'<svg id="kbSvg"></svg><i class="kbOrb" id="kbOrb" style="display:none"></i></div><i class="kbRod"></i></div>'+
+    '<div class="kbMain"><div class="kbScroll"><i class="kbRod"></i><div class="kbPaper" id="kbPaper"'+(cols>1?' style="gap:'+Math.max(22,Math.round(s*.75))+'px"':'')+'>'+colsHtml.map(c=>'<div class="kbCol">'+c.map(tile).join('')+'</div>').join('')+'<svg id="kbSvg"></svg><i class="kbOrb" id="kbOrb" style="display:none"></i></div><i class="kbRod"></i></div>'+
     '<div class="kbSide"><div class="kbSrc">'+esc(q.src||'')+'</div><div class="kbKd" id="kbKd"><span class="lbl">書き下し文</span></div></div></div><div class="kbBot" id="kbBot"></div>'+(o.foot||'')+'</div>';
   kbSay(o.say0||pick(['返り点を見よ。どこから読む？','さあ、読む順にたたけ。','言霊を、正しき順に渡らせよ。']));
   if(o.bind) o.bind();
@@ -269,6 +274,9 @@ function kbBoard(q,o){
     $('kbImg').src=spr(perfect?'ub06_pose1':'ub06_pose2');
     if(o.meaning===false){ kbSay((perfect?'<b>一筆</b>で読めた！':'読めた。'+(miss?'（つまずき '+miss+'）':''))+(o.afterRead?'<small>'+o.afterRead+'</small>':'')); later(()=>{ const f=$('kbField')&&$('kbField').querySelector('.kbFude'); if(f) f.remove(); },1200); nextBtn(); return; }
     kbSay(perfect?'<b>一筆</b>で読みきった！　……して、意味は？':'読めた。'+(miss?'（つまずき '+miss+'）':'')+'　……して、意味は？');
+    askImi();
+  }
+  function askImi(){
     const ch=shuffle([q.m].concat(q.x));
     $('kbBot').innerHTML='<div class="choices yomu">'+ch.map(m=>'<button>'+esc(m)+'</button>').join('')+'</div>';
     const bs=$('kbBot').querySelectorAll('button'); numberize(bs); reveal();
@@ -276,6 +284,13 @@ function kbBoard(q,o){
       if(o.onImi) o.onImi(ok,ch[k]); const f=$('kbField').querySelector('.kbFude'); if(f) f.remove();
       kbSay((ok?'<b>○</b> そのとおり。':'<b>×</b> 意味は「'+esc(q.m)+'」じゃ。')+(q.note?'<small>'+esc(q.note)+'</small>':'')+(!ok&&o.imiWhy?'<small>'+o.imiWhy+'</small>':''), !ok);
       nextBtn(); });
+  }
+  if(o.imiOnly){ /* 読む順はたたかない。書き下し文を見せて、意味だけを選ぶ */
+    paper.querySelectorAll('.kt[data-i]').forEach(el=>{ el.onclick=null; el.style.cursor='default'; });
+    ord.forEach(i=>$('kbKd').insertAdjacentHTML('beforeend','<span>'+esc(T[i].y)+'</span>'));
+    T.forEach((t,j)=>{ if(t.oki){ const o2=paper.querySelector('.kt[data-i="'+j+'"]'); if(o2) o2.classList.add('gone'); } });
+    kbSay(o.say0||pick(['書き下すと、こうなる。<b>意味</b>は、どれじゃ？','この文の<b>意味</b>を、選べ。','書き下し文を読んで、<b>意味</b>を答えよ。']));
+    askImi();
   }
   if(o.autoGlow) later(glowNext,2500);
 }
@@ -435,11 +450,11 @@ function pracKaeri(it){
     const first=!seenK[x.k]; seenK[x.k]=1;
     if(x.k==='q') return bunpo(x);
     if(x.k==='o') return kbOrderQ(q,{ head, foot:pracStopBtn(), bind:stop, onRead:(perfect)=>{ t.n++; if(perfect) t.ok++; else again(x); head(); }, onNext:go });
-    const drill=x.k!=='r';
+    const drill=x.k!=='r', imiOnly=!drill&&Math.random()<.5; /* 本番の文は、本番と同じく「読む順」か「意味」のどちらか */
     kbBoard(drill?Object.assign({src:'練習 ― '+KB_KIND[x.k]},q):q, { head, foot:pracStopBtn(), bind:stop,
-      say0: drill ? (first?KB_RULE[x.k]+'<small>読む順に、字をたたけ。</small>':pick(['読む順に、字をたたけ。','返り点を見よ。どこから読む？'])) : (first?'本番と同じ文じゃ。読む順にたたき、<b>意味</b>も答えよ。':null),
-      meaning:!drill, afterRead:drill?'書き下し文「'+esc(q.kd)+'」<br>'+esc(q.w):null,
-      onRead:(perfect)=>{ if(drill){ t.n++; if(perfect) t.ok++; else again(x); } head(); },
+      say0: drill ? (first?KB_RULE[x.k]+'<small>読む順に、字をたたけ。</small>':pick(['読む順に、字をたたけ。','返り点を見よ。どこから読む？'])) : imiOnly ? null : (first?'本番と同じ文じゃ。読む順にたたけ。':null),
+      meaning:imiOnly, imiOnly, afterRead:drill?'書き下し文「'+esc(q.kd)+'」<br>'+esc(q.w):imiOnly?null:'意味：'+esc(q.m),
+      onRead:(perfect)=>{ t.n++; if(perfect) t.ok++; else again(x); head(); },
       onImi:(ok)=>{ t.n++; if(ok) t.ok++; else again(x); head(); },
       nextLabel:()=>'次へ', onNext:go });
   }
