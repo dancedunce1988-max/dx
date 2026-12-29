@@ -1726,8 +1726,8 @@ function showGradeEnd(it,msg){
     '<p style="font-size:14px;opacity:.85">'+hint+'</p>'+(g===4?endsHtml(newShiori):'')+
     (g>=3&&hbReached()?'<div style="background:rgba(255,255,255,.06);border-radius:10px;padding:8px;margin:8px 0">'+hbStatusHtml(true)+'</div>':'')+
     (g<=2?'<button class="gBtn" id="gNext">▶ '+RANGE_NAME[g+1]+'へ進む</button>'+retry+
-      '<button class="gBtn sub recBtn" id="gRec">🤝 ここまでの'+esc(heroName())+'を仲間にして、おわる</button>'+
-      '<p class="recNote">仲間にすると、知識ドリルDXの「ことのは」に力が加わる。<br>そのかわり、物語はここでおわり、<b>データは消えて、はじめから</b>になる。</p>'
+      '<button class="gBtn sub recBtn" id="gRec">📜 ここで物語を終える</button>'+
+      '<p class="recNote">ここまでの'+esc(heroName())+'は、知識ドリルDXの「ことのは」の仲間になる。<br>そのかわり、<b>データは消えて、次は「はじめから」しか選べない</b>。</p>'
      :'<button class="gBtn" id="gNext">'+(g===4?'次へ':'物語を進める')+'</button>'+retry)+'</div>';
   const close=()=>{ gameActive=false; G=null; document.body.classList.remove('gaming'); $('game').classList.remove('show'); $('gBody').innerHTML=''; };
   hbBindReg($('gBody'));
@@ -1778,15 +1778,17 @@ function gRetryJudge(g,done){
   d.querySelector('#tnaNo').onclick=e=>{ e.stopPropagation(); d.remove(); runLoad(R0.best); persist(); autosave(); done('<div class="gRetryMsg">前の記録（'+pct(old)+'%）のままにした。</div>'); };
 }
 
-/* 中1・中2の巻のおわりで「ここまでの主人公を仲間にして、おわる」（2026-12-28、教員の指示）。
+/* 中1・中2の巻のおわりで「ここで物語を終える」（2026-12-28、教員の指示。12-29 名前を「仲間にして、おわる」から変更：続きがありそうに見えるため）。
+   終えると、ここまでの主人公がことのはの仲間になり、データは消えて、次は「はじめから」しか選べない。
    中1の生徒も、自分の範囲だけで、ことのはの仲間をつくれるように。中2で仲間にしたときは、中2だけをくり返さないよう、ここで物語をおえて最初から */
 function recruitAsk(g,yes){
   let old=null; try{ old=JSON.parse(localStorage.getItem(HB_DESHI_LSKEY)||'null'); }catch(e){}
   const d=document.createElement('div'); d.id='tNewAsk';
-  d.innerHTML='<div class="box"><h3>'+esc(heroName())+'を仲間にする？</h3><p>'+RANGE_NAME[g]+'までのステータスで、知識ドリルDXの「ことのは」の仲間にする。</p>'+
-    '<p class="del">物語はここでおわり、データは消えて、はじめからになる。<br>（物語の進み・愛情度・ステータス・選んだ道・贈り物）</p><p class="keep">残るもの：見た結末・鈴の道しるべ・修行の記録</p>'+
+  d.innerHTML='<div class="box"><h3>ここで物語を終える？</h3><p>'+esc(heroName())+'の物語は、'+RANGE_NAME[g]+'で完結する。<br>ここまでのステータスで、知識ドリルDXの「ことのは」の仲間になる。</p>'+
+    '<p class="del"><b>終えると、データは消える。次に遊ぶときは「はじめから」しか選べない。</b>この続きから遊ぶことは、もうできない。</p>'+
+    '<p class="del" style="font-size:13px">消えるもの：物語の進み・愛情度・ステータス・選んだ道・贈り物</p><p class="keep">残るもの：見た結末・鈴の道しるべ・修行の記録</p>'+
     (old?'<p class="del" style="font-size:13px">いま仲間になっている「'+esc(old.name||'')+'」（総合 '+esc(old.rank||'')+'）は、この'+esc(heroName())+'に入れかわる。</p>':'')+
-    '<button class="yes" id="tnaYes">仲間にして、おわる</button><button class="no" id="tnaNo">やめる（物語にもどる）</button></div>';
+    '<button class="yes" id="tnaYes">物語を終える</button><button class="no" id="tnaNo">やめる（物語にもどる）</button></div>';
   document.body.appendChild(d);
   const close=()=>d.remove(); d.onclick=e=>{ if(e.target===d) close(); }; $('tnaNo').onclick=close; $('tnaYes').onclick=()=>{ close(); yes(); };
 }
@@ -1805,10 +1807,11 @@ function recruitEnd(g){
     '<div class="eNums"><div><small>正答率</small><b>'+(ok+ng?Math.round(ok/(ok+ng)*100):0)+'%</b><em>○'+ok+'　×'+ng+'</em></div><div><small>覚えた言の葉</small><b>'+known+'</b><em>語</em></div><div><small>おえた範囲</small><b>'+RANGE_NAME[g].replace('の範囲','')+'</b><em>まで</em></div></div>'+
     '<p class="eReg">🤝 ことのはの仲間になった！<br>知識ドリルDXの「ことのは」に：'+esc(hbPctText(st))+'</p>'+
     '<p style="font-size:13px;opacity:.85;margin:6px 0">颯「……達者でな。また、いつでも山へ来い。」</p>'+
-    '<div class="eFin">― 完 ―</div></div><button class="eNx" id="eNx">おわる（はじめから）</button>';
+    '<div class="eFin">― 完 ―</div><p style="font-size:13px;opacity:.8;margin:6px 0 0">データは消えた。次に遊ぶときは「はじめから」。</p></div><button class="eNx" id="eNx">タイトルへ（次は、はじめから）</button>';
   requestAnimationFrame(()=>IN.classList.add('on'));
+  /* 画面を閉じてしまっても続きから遊べないよう、この時点でデータを消す */
+  SV.auto=null; SV.gip=null; SV.maxPos=0; SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; SV.route=''; SV.flags={}; SV.hibi=null; SV.gStart=null; SV.gRetry=null; SV.gTry=null; persist(); pos=0;
   $('eNx').onclick=e=>{ e.stopPropagation();
-    SV.auto=null; SV.gip=null; SV.maxPos=0; SV.aff={}; SV.gifts={}; SV.ans={}; SV.chs={}; SV.route=''; SV.flags={}; SV.hibi=null; SV.gStart=null; SV.gRetry=null; SV.gTry=null; persist(); pos=0;
     O.classList.remove('show'); setTimeout(()=>{ O.innerHTML=''; O.style.background=''; },600); showTitle(); };
 }
 /* 結末の絵巻：三つの道と、見た結末のうち一番よい段階。まだの道は題名を伏せる */
