@@ -67,6 +67,8 @@ button{font-family:inherit}
 #text .c.v{opacity:1}
 #text .w{color:#ffd56b;font-weight:bold;border-bottom:1px dotted rgba(255,213,107,.6);cursor:help}
 #text .b{color:#ffd56b;font-weight:bold}
+#text .hn{color:#9fd4ff;font-weight:bold}
+#letter .hn{color:#1d5c93;font-weight:bold}
 #text.mono{color:#bcd6ff}
 #text.big{font-size:clamp(20px,3.4vh,30px);text-align:center;letter-spacing:.12em}
 #chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
@@ -2000,13 +2002,13 @@ function letterCall(w){ return ({'颯':'師匠','時貞':'師匠','玄道':'玄�
 
 let typing=null, finishTyping=null;
 function typeText(html){
-  html=heroize(html);
+  html=heroMark(html);
   const el=$('text'); el.innerHTML=''; const tmp=document.createElement('div'); tmp.innerHTML=html; const spans=[];
   if(window.rubyNode) rubyNode(tmp);
   (function walk(node,parent){ node.childNodes.forEach(c=>{
     if(c.nodeType===3){ for(const ch of c.textContent){ const s=document.createElement('span'); s.className='c'; s.textContent=ch; parent.appendChild(s); spans.push(s);} }
     else if(c.nodeName==='RUBY'){ const s=document.createElement('span'); s.className='c'; s.appendChild(c.cloneNode(true)); parent.appendChild(s); spans.push(s); }
-    else { const w=document.createElement('span'); w.className=c.classList.contains('w')?'w':(c.classList.contains('tip')?c.className:'b'); if(c.dataset.k) w.dataset.k=c.dataset.k; parent.appendChild(w); walk(c,w); } }); })(tmp,el);
+    else { const w=document.createElement('span'); w.className=c.classList.contains('w')?'w':c.classList.contains('hn')?'hn':(c.classList.contains('tip')?c.className:'b'); if(c.dataset.k) w.dataset.k=c.dataset.k; parent.appendChild(w); walk(c,w); } }); })(tmp,el);
   let k=0; clearInterval(typing);
   typing=setInterval(()=>{ if(k<spans.length) spans[k++].classList.add('v'); else { clearInterval(typing); typing=null; $('next').style.visibility='visible'; } },30);
   $('next').style.visibility='hidden';
@@ -2033,7 +2035,7 @@ function render(forward){
   if(it.k==='card'){ card.querySelector('.t1').textContent=it.t1; card.querySelector('.t2').textContent=it.t2; card.querySelector('.cst').innerHTML=growthHtml(i); card.classList.add('show'); $('box').style.visibility='hidden'; $('letter').classList.remove('show'); autosave(); return; }
   card.classList.remove('show'); $('box').style.visibility='visible';
   const L=letterLinesAt(i), letter=$('letter');
-  if(L){ letter.innerHTML=L.map((x,n)=>'<p'+(n===L.length-1?' class="new"':'')+'>'+fmt(x.t)+'</p>').join(''); letter.classList.add('show'); } else letter.classList.remove('show');
+  if(L){ letter.innerHTML=L.map((x,n)=>'<p'+(n===L.length-1?' class="new"':'')+'>'+heroMark(fmt(x.t))+'</p>').join(''); letter.classList.add('show'); } else letter.classList.remove('show');
   const name=$('name'), text=$('text'), yaku=$('yaku');
   name.style.display='none'; name.className=''; text.className=''; yaku.className=''; yaku.textContent=''; text.innerHTML=''; finishTyping=null;
   $('askBox').className=''; $('askBox').innerHTML=''; $('askTag').className='';
@@ -2690,6 +2692,8 @@ $('hbBar').onclick=e=>{ e.stopPropagation(); hbStatusOpen(); };
    （物語の文は typeText で、ほかの画面の文字は MutationObserver で） */
 const HERO_DEF='ソラ', HERO_MAX=8;
 function heroName(){ const n=(SV.name||'').trim(); return n||HERO_DEF; }
+/* 物語の本文・手紙の中の主人公の名前に、色をつける（2026-12-29〜） */
+function heroMark(html){ return String(html).split(HERO_DEF).join('<span class="hn">'+esc(heroName())+'</span>'); }
 function heroize(str){ const n=heroName(); return n===HERO_DEF?str:String(str).split(HERO_DEF).join(esc(n)); }
 (function(){
   const done=new WeakMap(); /* 置きかえ済みの文字（名前に「ソラ」がふくまれても、くり返さない） */
@@ -4049,6 +4053,6 @@ function gameKey(e){
 showTitle();
 </script>
 <script src="tengu_kanbun_game.js?v=15.44"></script>
-<script src="tengu_ruby.js?v=15.46"></script>
+<script src="tengu_ruby.js?v=15.56"></script>
 </body>
 </html>

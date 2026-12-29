@@ -35,7 +35,7 @@ const RUBY_DICT={
 (function(){
   const keys=Object.keys(RUBY_DICT).filter(k=>RUBY_DICT[k]).sort((a,b)=>b.length-a.length);
   const RE=new RegExp(keys.map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|'),'g');
-  const SKIP='ruby,rt,rp,script,style,textarea,input,svg,.kt,.kbPaper,.kbScroll,.kbCol,.bnVW,.bnV,.utTz,.utHang,.ksPaper,.ksCol,.noRuby,#name,.hbName';
+  const SKIP='ruby,rt,rp,script,style,textarea,input,svg,.kt,.kbPaper,.kbScroll,.kbCol,.bnVW,.bnV,.utTz,.utHang,.ksPaper,.ksCol,.noRuby,#name,.hbName,.hn';
   function rubyNode(root,skipSel){
     const tw=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:n=>{ const v=n.nodeValue; if(!v||v.length<2) return NodeFilter.FILTER_REJECT; RE.lastIndex=0; if(!RE.test(v)) return NodeFilter.FILTER_REJECT;
       const p=n.parentElement; if(!p) return NodeFilter.FILTER_REJECT; if(p.closest(SKIP+(skipSel?','+skipSel:''))) return NodeFilter.FILTER_REJECT; return NodeFilter.FILTER_ACCEPT; }});
