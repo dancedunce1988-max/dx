@@ -65,6 +65,10 @@ button{font-family:inherit}
 #text{font-size:clamp(16px,2.6vh,22px);line-height:1.85;letter-spacing:.04em;min-height:2em}
 #text .c{opacity:0}
 #text .c.v{opacity:1}
+/* 下線や枠は、中の文字が出はじめてから（文字より先に線だけ見えないように） */
+#text .w:not(.v){border-bottom-color:transparent}
+#text .tip:not(.v){border-color:transparent;background:transparent}
+#text .tip:not(.v)::before{visibility:hidden}
 #text .w{color:#ffd56b;font-weight:bold;border-bottom:1px dotted rgba(255,213,107,.6);cursor:help}
 #text .b{color:#ffd56b;font-weight:bold}
 #text .hn{color:#9fd4ff;font-weight:bold}
@@ -2010,9 +2014,10 @@ function typeText(html){
     else if(c.nodeName==='RUBY'){ const s=document.createElement('span'); s.className='c'; s.appendChild(c.cloneNode(true)); parent.appendChild(s); spans.push(s); }
     else { const w=document.createElement('span'); w.className=c.classList.contains('w')?'w':c.classList.contains('hn')?'hn':(c.classList.contains('tip')?c.className:'b'); if(c.dataset.k) w.dataset.k=c.dataset.k; parent.appendChild(w); walk(c,w); } }); })(tmp,el);
   let k=0; clearInterval(typing);
-  typing=setInterval(()=>{ if(k<spans.length) spans[k++].classList.add('v'); else { clearInterval(typing); typing=null; $('next').style.visibility='visible'; } },30);
+  const showC=s=>{ s.classList.add('v'); for(let p=s.parentElement;p&&p!==el;p=p.parentElement) p.classList.add('v'); };
+  typing=setInterval(()=>{ if(k<spans.length) showC(spans[k++]); else { clearInterval(typing); typing=null; $('next').style.visibility='visible'; } },30);
   $('next').style.visibility='hidden';
-  return ()=>{ spans.forEach(s=>s.classList.add('v')); clearInterval(typing); typing=null; $('next').style.visibility='visible'; };
+  return ()=>{ spans.forEach(showC); clearInterval(typing); typing=null; $('next').style.visibility='visible'; };
 }
 function nameClass(who){ if(['颯','天狗','？？？','魔天狗','声'].includes(who)) return 'tengu'; if(who==='ソラ') return 'sora'; if(who==='玄道') return 'gendo'; return ''; }
 function showChips(it){
@@ -2275,7 +2280,7 @@ function drawHall(P){
   P.innerHTML=
     '<div class="hallTop"><img src="'+spr('ub06_pose1')+'"><div><h2>⛰️ 天狗の修行</h2><div class="hallSay">好きな修行を選ぶがよい。</div>'+
     '<div class="hallBar"><i style="width:'+(nClear/list.length*100)+'%"></i><span>制覇 '+nClear+' / '+list.length+'</span></div></div></div>'+
-    '<div class="hallTabs">'+['play','drill'].map(k=>'<button class="ht '+k+(hallTab===k?' on':'')+'" data-tab="'+k+'">'+KIND[k].icon+' '+KIND[k].name+'<small>'+KIND[k].sub+'</small></button>').join('')+'</div>'+
+    '<div class="hallTabs">'+['play','drill'].map(k=>'<button class="ht '+k+(hallTab===k?' on':'')+'" data-tab="'+k+'">'+KIND[k].icon+' '+KIND[k].name+(KIND[k].sub?'<small>'+KIND[k].sub+'</small>':'')+'</button>').join('')+'</div>'+
     '<div class="hallGr">'+[0,1,2,3].map(g=>'<button class="hg'+(hallGr===g?' on':'')+'" data-gr="'+g+'">'+(g?'中'+g:'すべて')+'</button>').join('')+
     '<button class="hg dice" id="hallDice">🎲 おまかせ</button></div>'+
     (shown.length?(()=>{ let n=0; return TYPE_ORDER[hallTab].map(t=>{ const L=shown.filter(o=>o.x.g.type===t).sort((p,q)=>{ const a=gameGrades(p.x,p.i), b=gameGrades(q.x,q.i); const k=g=>g[0]===g[1]?g[0]:10+g[1]-g[0]; return k(a)-k(b)||a[0]-b[0]||p.i-q.i; /* 学年ひとつ（中1→中3）が先、まぜは後 */ });
@@ -2749,7 +2754,7 @@ function fakeMeaning(h, avoid){
 /* ミニゲームの分け方：遊んで覚える「ミニゲーム」と、答えて確かめる「問答」 */
 const PLAY_TYPES={run:1,match:1,bakefuda:1,toro:1,kaeri:1,uta:1};
 function gameKind(it){ return PLAY_TYPES[it.g.type]?'play':'drill'; }
-const KIND={play:{icon:'🥋',name:'修行',sub:'体で覚える'}, /* 2026-12-26 「遊ぶ修行」→「修行」（教員の指示：かえってつまらなく感じる） */ drill:{icon:'📝',name:'問答',sub:'答えて確かめる'}}; /* 2026-12-27 「問答の修行」→「問答」（教員の指示） */ /* 2026-12-18 名前を「天狗の修行」に（知識ドリル本体のミニゲームと混同しないように） */
+const KIND={play:{icon:'🥋',name:'修行',sub:''}, /* 2026-12-29 「体で覚える」は消す（教員の指示） */ /* 2026-12-26 「遊ぶ修行」→「修行」（教員の指示：かえってつまらなく感じる） */ drill:{icon:'📝',name:'問答',sub:''}}; /* 2026-12-27 「問答の修行」→「問答」（教員の指示） */ /* 2026-12-18 名前を「天狗の修行」に（知識ドリル本体のミニゲームと混同しないように） */
 /* 文法の項目ごとの学年（光村の教材で出会う時期に合わせる） */
 const BUNPO_GRADE={koji:1,kanbun:1,kanshi:2,rongo:3,waka:3,kashu:3,haiku:3,keigo:3,kana:1,iwaku:1,keri:1,zu:1,mu:2,ji:2,kakari:2,ba:3,nu:3};
 function gameGrades(it,i){
@@ -2810,7 +2815,7 @@ function startGame(it, at, free){
   $('gSkip').textContent='とばす'; /* 練習のときは、いつでもやめられる */
   const B=$('gBody');
   B.innerHTML='<div class="gIntro"><img src="'+spr(it.g.type==='run'&&(!it.g.sora||it.g.tengu)?'ub06_attack':'ub06_pose1')+'" style="width:120px">'+
-    (()=>{ const k=KIND[gameKind(it)]; return '<div class="gTags"><span class="gk '+gameKind(it)+'">'+k.icon+' '+k.name+'<small>'+k.sub+'</small></span><span class="gg">範囲：'+esc(rangeText(it,G.at))+'</span></div>'; })()+
+    (()=>{ const k=KIND[gameKind(it)]; return '<div class="gTags"><span class="gk '+gameKind(it)+'">'+k.icon+' '+k.name+(k.sub?'<small>'+k.sub+'</small>':'')+'</span><span class="gg">範囲：'+esc(rangeText(it,G.at))+'</span></div>'; })()+
     '<p>'+esc(it.desc)+'</p><button class="gBtn" id="gGo">はじめる</button></div>';
   if(!free && SV.gipNote===it.title){ B.querySelector('.gIntro p').insertAdjacentHTML('afterend','<p class="gipWarn">⚠️ 前は、この修行の途中でやめたため「失敗」として記録された。答えたぶんのまちがいも、記録に残っている。</p>'); delete SV.gipNote; persist(); }
   if(!free && hintOn()){ B.querySelector('#gGo').insertAdjacentHTML('beforebegin','<label class="hintChk"><input type="checkbox" id="gHint"> 💡 ヒントありで挑む<small>（やさしくなるが、ステータスが上がりにくい）</small></label>'); }
