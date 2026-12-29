@@ -1473,7 +1473,9 @@ const TRIAL=true;
 let SV={auto:null, slots:[null,null,null], opt:{yaku:false}, maxPos:0, best:{}, ans:{}, played:{}, fail:{}, read:{}, aff:{}, gifts:{}, fc:{}, myDecks:[]};
 try{ const s=JSON.parse(localStorage.getItem(SAVE_KEY)||'null'); if(s) SV=Object.assign(SV,s); }catch(e){}
 if(!SV.played) SV.played={}; if(!SV.fc) SV.fc={}; if(!SV.myDecks) SV.myDecks=[]; if(!SV.fail) SV.fail={}; if(!SV.read) SV.read={}; if(!SV.aff) SV.aff={}; if(!SV.gifts) SV.gifts={}; if(!SV.chs) SV.chs={}; if(!SV.ends) SV.ends={}; if(SV.route==null) SV.route='';
-function persist(){ try{ localStorage.setItem(SAVE_KEY, JSON.stringify(SV)); }catch(e){} }
+/* 一度ことのはの仲間にしたら、もう聞かない（2026-12-29 教員の指示）。そのかわり、ステータスが変わるたびに仲間も自動で更新する */
+function hbRegSync(){ const H=SV.hibi; if(!H||!H.reg||!H.st) return; if(HB_KEYS.some(k=>H.reg.st[k]!==H.st[k])) hbRegister(); }
+function persist(){ try{ hbRegSync(); }catch(e){} try{ localStorage.setItem(SAVE_KEY, JSON.stringify(SV)); }catch(e){} }
 let pos=0;
 function chapterOf(p){ const i=steps[p]; return chapters[items[i].ch]?chapters[items[i].ch].title:''; }
 function snap(){ return {pos, aff:JSON.parse(JSON.stringify(SV.aff)), gifts:Object.assign({},SV.gifts), chs:JSON.parse(JSON.stringify(SV.chs)), route:SV.route||'', flags:Object.assign({},SV.flags||{}), time:new Date().toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}), ch:chapterOf(pos)}; }
@@ -1950,7 +1952,7 @@ function showEnding(){
         '<div class="eTot">総合ランク <span class="rk rk'+tr+'">'+tr+'</span></div>'+endRadar(st)+
         '<div class="eBlk"><div class="eSec">❤ 颯の愛情度</div>'+aff+'</div>'+
         '<div class="eNums"><div><small>正答率</small><b>'+(ok+ng?Math.round(ok/(ok+ng)*100):0)+'%</b><em>○'+ok+'　×'+ng+'</em></div><div><small>覚えた言の葉</small><b>'+learnedUpTo(steps[steps.length-1]).length+'</b><em>語</em></div><div><small>見た結末</small><b>'+endsSeenN()+'/27</b><em>'+esc(endName(r,t))+'</em></div></div>'+
-        (hbReached()?'<button class="gBtn" id="hbReg">'+(H.reg?'今のステータスで、ことのはの仲間を更新する':'このステータスで、ことのはの仲間にする')+'</button><p class="eReg">知識ドリルDXの「ことのは」に：'+esc(hbPctText(st))+'</p>':'')+
+        (H.reg?HB_REG_DONE():hbReached()?'<button class="gBtn" id="hbReg">このステータスで、ことのはの仲間にする</button><p class="eReg">知識ドリルDXの「ことのは」に：'+esc(hbPctText(st))+'</p>':'')+
         '<div class="eFin">― 完 ―</div></div>'+tapNext('おわる'); bind(); hbBindReg(IN);
       $('eNx').onclick=e=>{ e.stopPropagation(); O.classList.remove('show'); setTimeout(()=>{ O.innerHTML=''; },600); }; }
   ];
@@ -3520,10 +3522,12 @@ function hbStatusHtml(compact){
       '<br><small>この周回：鈴の音 '+hbRouteN()+' / 9　まちがい '+(H.miss||0)+'</small></div>'+
     '<p style="font-size:13px;margin:4px 0">✨ 特別な出来事　'+Object.keys(H.sp||{}).length+' / '+Object.keys(HB_SP).length+'</p>'+
     '<p class="hbStP">ことのはの仲間にすると：<b>'+esc(hbPctText(H.st))+'</b><br><small>（20ごとに＋1％、1つ5％まで）</small></p>'+
-    (ok?'<button class="gBtn" id="hbReg">'+(H.reg?'今のステータスで、仲間を更新する':'ことのはの仲間にする')+'</button>'+(H.reg?'<p style="font-size:13px;opacity:.8">（いま仲間になっているのは、'+new Date(H.reg.ts).toLocaleDateString('ja-JP')+'のステータス）</p>':'')
+    (H.reg?HB_REG_DONE()
+       :ok?'<button class="gBtn" id="hbReg">ことのはの仲間にする</button>'
        :'<p style="font-size:14px;opacity:.85">十二日目（満月の日）まで物語を進めると、知識ドリルDXの「ことのは」の仲間にできる。</p>')+'</div>';
 }
-function hbBindReg(root, after){ const b=root.querySelector('#hbReg'); if(!b) return; b.onclick=e=>{ e.stopPropagation(); hbRegister(); b.disabled=true; b.textContent='✅ 仲間にした！ 知識ドリルDXのことのはに、力が加わる'; after&&after(); }; }
+function HB_REG_DONE(){ return '<p class="eReg">🤝 '+esc(heroName())+'は、ことのはの仲間になっている。<br><small>ステータスが上がると、仲間も自動で強くなる（いま：'+esc(hbPctText(hbSV().st))+'）</small></p>'; }
+function hbBindReg(root, after){ const b=root.querySelector('#hbReg'); if(!b) return; b.onclick=e=>{ e.stopPropagation(); hbRegister(); b.disabled=true; b.textContent='✅ 仲間にした！ これからは、ステータスが上がると仲間も自動で強くなる'; after&&after(); }; }
 function hbStatusOpen(){
   if(!SV.hibi) hbSV();
   const P=$('menuPanel'); P.innerHTML='<h3>📊 ステータス</h3>'+hbStatusHtml()+'<button class="row" id="hbClose" type="button">とじる</button>';
