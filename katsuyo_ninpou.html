@@ -2062,6 +2062,7 @@ const VTALK = {
 };
 function villageTalk(el){
   const key = el.dataset.talk;
+  if(key === "houseL" && ninjaInfo().lv >= 99){ tone(700, .06, "triangle", .04); tenguGuide(); return; }   // 忍者Lv99：裏ルートの攻略を教えてくれる（2026-12-29）
   let t = pick(VTALK[key]), rare = false;
   if(key === "houseR" && Math.random() < .01){ t = VTALK.houseRrare; rare = true; }
   if(key === "houseL" && tenguHintOn() && Math.random() < .2) t = VTALK.houseLtengu;   // 裏アイテム「天狗の数珠」のうわさ（2026-12-29）
@@ -3141,6 +3142,37 @@ function tenguChayaHint(){
     : tenguFanOn() ? "あら、その羽うちわ……。奥の席の山伏さんが、さっきからちらちら見てるわよ。<b>いちばん難しいお品書き</b>を、<b>一本もまちがえずに</b>出せたら、きっと声をかけてくれるわ。"
     : "あら、すてきな羽うちわを持っているのね。……そういえば、ときどき来る山伏さんも、<b>同じ羽うちわ</b>を腰に差していたわ。";
   return `<div class="npc-line" style="margin-top:12px"><span class="npc">👘</span><div>おはな「${line}」</div></div>`;
+}
+/* 忍者Lv99になったら、左上の家の人が、裏ルート（天狗の数珠）の攻略を、いまの進み具合に合わせて教えてくれる（2026-12-29、教員の指示） */
+function tenguGuide(){
+  const inv = SAVE.inv || {};
+  const done = [!!inv.rare_tengu, tenguFanOn(), chCleared("gai2"), !!inv.neck4];
+  const mk = ok => ok ? `<span style="color:#2f9a4c">✅</span>` : `<span style="color:#b9a27a">⬜</span>`;
+  const step = (no, ok, title, body) => `<div style="text-align:left;margin:10px 0;padding:8px 10px;border-radius:10px;background:${ok ? "rgba(47,154,76,.08)" : "rgba(0,0,0,.04)"}">
+      <b>${mk(ok)} その${no}：${title}</b><div style="font-size:14px;line-height:1.7;margin-top:4px">${body}</div></div>`;
+  const now = done[3] ? "" : !done[0] ? "まずは<b>その1</b>から。" : !done[1] ? "羽うちわは持っているね。<b>その2</b>へ。" : !done[2] ? "<b>その3</b>の前に、物語の外二の章を終えよう。" : "準備はできた！ あとは<b>その4・その5</b>だよ。";
+  const html = `<div class="big">🏠</div><h3>左上の家の人の話</h3>
+    <p style="text-align:left">「おや、忍者Lv99！ 里いちばんの忍者さんだね。……じゃあ、とっておきの話を教えてあげよう。<br>
+    この里には、店でも任務でも道場でも手に入らない<b>裏の秘宝『💠天狗の数珠』</b>があるんだ。茶屋に来る<b>旅の山伏</b>に認められた人だけがもらえるのさ。」</p>
+    ${done[3] ? `<p class="hiho-get">あんたはもう、天狗の数珠を手に入れたんだね！ さすがだよ。</p>` : `<p style="text-align:left">${now}</p>`}
+    ${step(1, done[0], "「天狗の羽うちわ」を手に入れる", `🍃天狗の羽うちわは、<b>金色の野良忍者</b>だけが落とす秘宝だよ。<br>
+      ・里の門から<b>外（どの地方でも）</b>を歩くと、ふつうの野良忍者のうち<b>50回に1回くらい</b>、金色に光る忍者が出る。<br>
+      ・倒すと<b>半分くらいの確率</b>で秘宝を落とす。秘宝は「金の鈴・天狗の羽うちわ・隠れ蓑の札・招き猫」の4つから、<b>まだ持っていない物</b>が出る。<br>
+      ・ほかの3つを先に持っていれば、羽うちわが出やすくなる。<b>根気よく歩き回る</b>のがコツだよ。`)}
+    ${step(2, done[1] || done[3], "羽うちわを装飾品に着ける", `🏠自宅の「装飾品」のどちらかの枠に、🍃天狗の羽うちわを着けておく。<br>
+      <b>持っているだけではだめ</b>。着けていないと、山伏は気づいてくれないよ。`)}
+    ${step(3, done[2], "茶屋の「形容動詞まぜ団子」を開く", `🍡茶屋のいちばん下のお品書き「<b>形容動詞まぜ団子</b>」は、物語の<b>外二の章</b>を終えると作れるようになる。`)}
+    ${step(4, done[3], "8人全員に、1本もまちがえずに団子を出す", `羽うちわを着けたまま「形容動詞まぜ団子」でお店に立ち、<b>8人全員に、まちがい0で</b>出しきる（時間切れもまちがいになるよ）。<br>
+      ・形容詞と形容動詞がまざって出る。先に<b>白い団子（語幹）</b>を見て、形容詞か形容動詞かを見分けよう。<br>
+      ・形容動詞の連用形は「だっ（た）」「で（ない）」「に（なる）」の3つ。<b>合言葉</b>をよく見て選ぼう。<br>
+      ・うまくいくと、営業のあとに「<b>山伏の話を聞く</b>」が出る。`)}
+    ${step(5, done[3], "「天狗の注文」5本をやりとげる", `山伏の正体は<b>天狗の颯（はやて）</b>。「注文を受ける」を選ぶと試練が始まる。<br>
+      ・動詞・形容詞・形容動詞がまざって<b>5本</b>、1本<b>10秒</b>だけ（だんだん短くはならない）。<br>
+      ・<b>1本でもまちがえたら、天狗は山へ帰ってしまう</b>。でも、その4をもう一度やれば、何度でも会える。<br>
+      ・あわてずに「何形か」→「活用語尾（ピンク）」→「合言葉（緑）」の順で考えよう。<br>
+      ・5本とも出せたら、<b>💠天狗の数珠</b>（首の伝説・結界＋12・体力＋4・ダメージ無効1回・煙玉＋2）がもらえる！`)}
+    <p style="text-align:left">「わたしが知っているのは、これで全部さ。がんばってね！」</p>`;
+  modal(html, [["ありがとう", closeModal]]);
 }
 function tenguEvent(){
   playStory([
