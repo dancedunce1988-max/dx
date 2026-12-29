@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>ことわざ餅つき</title>
+<!-- ことわざ餅つき：正月の餅つきをモチーフにした、ことわざの穴埋めミニゲーム。
+     杵が振り上がっている間に（　）に入る言葉を選んでもちに入れると、杵が振り下ろされて「ぺったん」。
+     5回こねると餅が1つ完成し、三方の上にどんどん積み重なる。まちがい・時間切れ3回で終了（最後にみかんをのせて鏡餅に）。
+     餅を積むほど、ことわざの難易度（初級→中級→上級→達人）が上がり、制限時間も短くなる。 -->
+<style>
+:root{--red:#c8102e;--gold:#c9971c;--ink:#3a2a1a;--paper:#fbf3e4}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{background:#8e1426 repeating-linear-gradient(45deg,rgba(255,255,255,.04) 0 12px,transparent 12px 24px);
+  font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP","Yu Gothic",Meiryo,sans-serif;color:var(--ink);
+  display:flex;justify-content:center;user-select:none;-webkit-user-select:none}
+#app{width:100%;max-width:520px;min-height:100%;display:flex;flex-direction:column;background:var(--paper);position:relative;overflow:hidden;box-shadow:0 0 30px rgba(0,0,0,.35)}
+header{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--red);color:#fff;font-weight:bold;font-size:15px}
+header .lives{letter-spacing:2px;font-size:18px;color:#ffd5dc}
+header .lives .lost{color:rgba(255,255,255,.25)}
+header .sp{flex:1}
+header .lv{background:#fff3;border-radius:10px;padding:1px 8px;font-size:13px}
+#mute{background:none;border:1px solid #fff8;color:#fff;border-radius:8px;font-size:14px;padding:2px 8px;cursor:pointer}
+#cv{display:block;width:100%}
+.status{display:flex;align-items:center;justify-content:space-between;padding:6px 14px 0;font-size:14px;font-weight:bold}
+.pips{display:flex;gap:6px;align-items:center}
+.pip{width:16px;height:16px;border-radius:50%;border:2px solid #b89a6a;background:#fff}
+.pip.on{background:#fffefa;border-color:var(--red);box-shadow:inset 0 0 0 3px #ffd9a8}
+.qcard{margin:6px 12px 0;background:#fff;border:2px solid #e3cfa8;border-radius:12px;padding:10px 12px 8px;text-align:center}
+#q{font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;font-size:clamp(19px,5.6vw,26px);font-weight:bold;line-height:1.75;min-height:2.1em;word-break:keep-all;overflow-wrap:anywhere}
+#q rt{font-size:.45em;font-weight:normal}
+.blank{display:inline-block;min-width:3.2em;border-bottom:3px solid var(--red);color:var(--red);margin:0 2px}
+.fill{color:#1a7a3a;border-bottom:3px solid #1a7a3a;padding:0 2px;margin:0 2px}
+.fill.ng{color:var(--red);border-color:var(--red)}
+.timer{height:8px;background:#eee3cf;border-radius:4px;margin-top:6px;overflow:hidden}
+#bar{height:100%;width:0;background:#e0a325;border-radius:4px}
+#bar.hurry{background:var(--red)}
+#choices{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;padding:10px 12px 4px}
+.ch{flex:0 0 calc(50% - 5px);min-height:54px;border-radius:28px;border:2px solid #e8dcc5;background:radial-gradient(ellipse at 35% 30%,#fff 0%,#fdf8ee 60%,#efe4cf 100%);
+  font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;font-size:clamp(17px,4.8vw,21px);font-weight:bold;color:var(--ink);cursor:pointer;
+  box-shadow:0 4px 0 #d9c7a3;transition:transform .08s,opacity .15s;padding:4px 8px;line-height:1.3}
+.ch rt{font-size:.5em}
+.ch:disabled{opacity:.45;cursor:default}
+.ch:not(:disabled):active{transform:translateY(3px);box-shadow:0 1px 0 #d9c7a3}
+.ch.ok{opacity:1;background:#e2f5e6;border-color:#1a7a3a}
+.ch.ng{opacity:1;background:#fde2e4;border-color:var(--red)}
+.ch .k{font-family:sans-serif;font-size:11px;color:#a98f63;margin-right:4px;vertical-align:middle}
+#info{margin:4px 12px 12px;font-size:13px;line-height:1.55;color:#5b4630;min-height:3.2em;background:#f5ead4;border-radius:8px;padding:6px 10px}
+#info b{color:var(--ink)}
+#info rt{font-size:.6em}
+.overlay{position:absolute;inset:0;background:rgba(60,10,18,.82);display:flex;align-items:center;justify-content:center;padding:16px;z-index:5;overflow:auto}
+.panel{background:var(--paper);border-radius:16px;border:4px solid var(--gold);padding:18px 18px 20px;max-width:440px;width:100%;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.4);max-height:100%;overflow:auto}
+.panel h1{margin:2px 0 4px;font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;font-size:34px;color:var(--red);letter-spacing:2px}
+.panel h2{margin:0 0 4px;font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;color:var(--red);font-size:26px}
+.panel .sub{color:#8a6a3a;font-size:14px;margin-bottom:10px}
+.rules{text-align:left;font-size:14.5px;line-height:1.7;background:#fff;border-radius:10px;padding:10px 14px;margin:8px 0 14px}
+.rules li{margin-left:-6px}
+.big{display:inline-block;background:var(--red);color:#fff;border:none;border-radius:30px;font-size:20px;font-weight:bold;padding:12px 40px;cursor:pointer;box-shadow:0 4px 0 #7d0a1c}
+.big:active{transform:translateY(3px);box-shadow:0 1px 0 #7d0a1c}
+.best{font-size:13px;color:#8a6a3a;margin-top:10px}
+.score{font-size:18px;margin:6px 0;line-height:1.6}
+.score b{font-size:28px;color:var(--red)}
+.newrec{color:#d4520b;font-weight:bold}
+.review{text-align:left;font-size:13.5px;background:#fff;border-radius:10px;padding:8px 12px;margin:10px 0 14px;max-height:18vh;overflow:auto}
+.review div{padding:4px 0;border-bottom:1px dashed #e3cfa8;line-height:1.5}
+.review div:last-child{border-bottom:none}
+.review .x{color:var(--red);font-weight:bold}
+.review .o{color:#1a7a3a;font-weight:bold}
+.review rt{font-size:.6em}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <span>ことわざ餅つき</span>
+    <span class="lives" id="lives"></span>
+    <span class="sp"></span>
+    <span class="lv" id="lv">初級</span>
+    <button id="mute" title="音のオン・オフ">♪ ON</button>
+  </header>
+  <canvas id="cv"></canvas>
+  <div class="status">
+    <div class="pips" id="pips"><span style="margin-right:2px">こね</span></div>
+    <div id="count">餅 0個</div>
+  </div>
+  <div class="qcard">
+    <div id="q">&nbsp;</div>
+    <div class="timer"><div id="bar"></div></div>
+  </div>
+  <div id="choices"></div>
+  <div id="info">杵が上がったら、（　）に入ることばを選んでもちに入れよう。</div>
+
+  <div class="overlay" id="title">
+    <div class="panel">
+      <div class="sub">お正月のことわざミニゲーム</div>
+      <h1>ことわざ餅つき</h1>
+      <ul class="rules">
+        <li>杵（きね）が<b>上がっている間</b>に、ことわざの（　）に入ることばを選んで、もちに入れよう。</li>
+        <li>正解すると「ぺったん！」。<b>5回こねると餅が1つ</b>できあがり、どんどん積み上がるよ。</li>
+        <li>まちがい・時間切れは<b>3回まで</b>。</li>
+        <li>餅を積むほど、ことわざがむずかしく、杵も速くなるよ。</li>
+      </ul>
+      <button class="big" id="start">餅つき開始！</button>
+      <div class="best" id="bestT"></div>
+    </div>
+  </div>
+
+  <div class="overlay hide" id="result">
+    <div class="panel">
+      <h2>鏡餅のできあがり！</h2>
+      <div class="score" id="score"></div>
+      <div class="review" id="review"></div>
+      <button class="big" id="again">もう一度つく</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ===== ことわざデータ [難易度, 問題(＿が空欄), 正解, [まちがいの選択肢], 意味]
+   難易度 1:初級 2:中級 3:上級 4:達人。漢字《よみ》でふりがな。 */
+const DATA = [
+ [1,"猿も木から＿","落ちる",["登る","逃げる","すべる"],"その道の名人でも、ときには失敗することがある。"],
+ [1,"＿も歩けば棒に当たる","犬",["猫","馬","人"],"出歩くと思わぬ災難にあう。また、思わぬ幸運にあうこともある。"],
+ [1,"＿の上にも三年","石",["岩","木","畳"],"つらくても、がまん強く続ければ、いつかは報われる。"],
+ [1,"七転び＿起き","八",["七","九","十"],"何度失敗しても、くじけずに立ち上がる。"],
+ [1,"早起きは＿の得","三文",["百円","千両","一銭"],"朝早く起きると、何かしらよいことがある。"],
+ [1,"＿に小判","猫",["犬","猿","牛"],"価値のわからない者に貴重なものを与えても、役に立たない。"],
+ [1,"＿に真珠","豚",["牛","馬","鳥"],"価値のわからない者に貴重なものを与えても、役に立たない。"],
+ [1,"花より＿","団子",["お茶","お酒","お金"],"風流なことより、実際に役立つもののほうがよい。"],
+ [1,"急がば＿","回れ",["走れ","進め","止まれ"],"急ぐときほど、遠回りでも安全で確実な方法をとるほうがよい。"],
+ [1,"塵《ちり》も積もれば＿となる","山",["海","岩","雲"],"わずかなものでも、積み重なれば大きなものになる。"],
+ [1,"＿門には福来たる","笑う",["開く","歌う","光る"],"いつも笑い声がある家には、自然と幸せがやってくる。"],
+ [1,"＿降って地固まる","雨",["雪","雷","風"],"もめごとのあとは、かえって物事がよい状態に落ち着く。"],
+ [1,"かっぱの＿流れ","川",["海","滝","池"],"その道の名人でも、ときには失敗することがある。"],
+ [1,"＿の中の蛙《かわず》大海を知らず","井",["池","田","沼"],"狭い世界にいて、広い世界があることを知らない。"],
+ [1,"＿聞は一見にしかず","百",["千","十","万"],"人から何度も聞くより、一度自分の目で見たほうがよくわかる。"],
+ [1,"頭隠して＿隠さず","尻",["足","手","顔"],"欠点や悪事の一部を隠して、全部隠したつもりになっている。"],
+ [1,"＿もと暗し","灯台",["提灯","行灯","月夜"],"身近なことは、かえって気づきにくい。"],
+ [1,"＿の耳に念仏","馬",["牛","猫","犬"],"いくら言い聞かせても、効き目がない。"],
+ [1,"＿からぼたもち","棚",["空","天井","屋根"],"思いがけない幸運がまいこむ。"],
+ [1,"＿に金棒","鬼",["虎","侍","竜"],"もともと強い者が、さらに強くなる。"],
+ [1,"＿の手も借りたい","猫",["犬","猿","孫"],"とても忙しくて、だれにでも手伝ってほしい。"],
+ [1,"二兎を追う者は＿をも得ず","一兎",["二兎","三兎","百兎"],"同時に二つのことをしようとすると、どちらもうまくいかない。"],
+ [1,"＿は口に苦し","良薬",["毒薬","新茶","青汁"],"ためになる忠告ほど、聞くのがつらい。"],
+
+ [2,"＿歩百歩","五十",["三十","九十","百"],"少しの違いはあっても、たいした差はない。"],
+ [2,"＿にも筆の誤り","弘法",["名人","先生","書家"],"その道の名人でも、ときには失敗することがある。"],
+ [2,"＿先の杖","転ばぬ",["歩かぬ","迷わぬ","倒れぬ"],"失敗しないように、前もって十分に準備しておく。"],
+ [2,"＿より産むがやすし","案ずる",["悩む","考える","祈る"],"あれこれ心配するより、実際にやってみると案外たやすい。"],
+ [2,"能ある＿は爪を隠す","鷹",["鷲","猫","虎"],"本当に実力のある者は、それをむやみに見せびらかさない。"],
+ [2,"情けは＿のためならず","人",["己","世","金"],"人に親切にすれば、めぐりめぐって自分にもよい報いがある。"],
+ [2,"＿盆に返らず","覆水《ふくすい》",["雨水","湯水","清水"],"一度してしまったことは、取り返しがつかない。"],
+ [2,"＿の利","漁夫",["農夫","商人","猟師"],"二人が争っているすきに、第三者が利益を横取りする。"],
+ [2,"＿の子は蛙","蛙",["蛇","鳥","鯉"],"子は親に似るものだ。"],
+ [2,"鉄は＿うちに打て","熱い",["冷たい","若い","固い"],"物事は、意欲や条件がととのっているうちに行うのがよい。"],
+ [2,"聞くは一時の恥、聞かぬは＿の恥","一生",["一日","一年","百年"],"知らないことを聞くのは恥ずかしいが、聞かずにいると一生恥ずかしい思いをする。"],
+ [2,"出る＿は打たれる","杭《くい》",["芽","石","枝"],"目立つ者は、人からねたまれたり邪魔されたりする。"],
+ [2,"おぼれる者は＿をもつかむ","わら",["縄","木","岩"],"困りきったときは、頼りにならないものにまで頼ろうとする。"],
+ [2,"短気は＿","損気",["元気","強気","陽気"],"短気を起こすと、結局は自分が損をする。"],
+ [2,"泣き面に＿","蜂",["蚊","蟻","虻《あぶ》"],"悪いことの上に、さらに悪いことが重なる。"],
+ [2,"＿は事を仕損じる","急いて",["怠けて","迷って","笑って"],"あわてて物事を行うと、失敗しやすい。"],
+ [2,"＿より証拠","論",["話","噂","夢"],"あれこれ議論するより、証拠を示すほうが確かだ。"],
+ [2,"枯れ木も＿のにぎわい","山",["庭","森","野"],"つまらないものでも、ないよりはあったほうがよい。"],
+ [2,"飼い犬に＿をかまれる","手",["足","耳","鼻"],"かわいがって面倒をみてきた者に裏切られる。"],
+ [2,"千里の道も＿から","一歩",["一日","一里","百歩"],"大きな事業も、身近なところから始まる。"],
+ [2,"三人寄れば＿の知恵","文殊《もんじゅ》",["仏","賢者","神"],"平凡な人でも、三人集まって相談すれば、よい知恵が出る。"],
+ [2,"＿は餅屋","餅",["飴","豆","米"],"何事も、その道の専門家にまかせるのがいちばんだ。"],
+ [2,"絵に描いた＿","餅",["鯛","花","月"],"実際には役に立たないもの。計画だけで実現しそうにないもの。"],
+ [2,"二階から＿","目薬",["水薬","手紙","小判"],"思うようにいかず、もどかしい。効き目がない。"],
+ [2,"寝耳に＿","水",["湯","虫","風"],"思いがけない出来事に驚く。"],
+ [2,"焼け石に＿","水",["油","塩","雪"],"助けや努力がわずかで、ほとんど効果がない。"],
+ [2,"＿も方便","嘘",["冗談","秘密","沈黙"],"目的を果たすためには、ときには嘘も必要だ。"],
+ [2,"亀の甲より＿の功","年",["金","人","力"],"長年の経験は尊いものだ。"],
+
+ [3,"青は藍《あい》より出でて＿より青し","藍《あい》",["空","海","紺"],"弟子が師よりもすぐれた人物になる。"],
+ [3,"虎穴《こけつ》に入らずんば＿を得ず","虎子《こじ》",["宝玉","獲物","竜子"],"危険をおかさなければ、大きな成功は得られない。"],
+ [3,"画竜点睛《がりょうてんせい》を＿","欠く",["描く","加える","失う"],"全体はよくできているのに、肝心なところが抜けている。"],
+ [3,"＿の石","他山",["他人","河原","路傍"],"他人のつまらない言動も、自分をみがく助けになる。"],
+ [3,"＿の陣","背水《はいすい》",["背山","決死","鉄壁"],"失敗したらあとがない、決死の覚悟で物事にあたる。"],
+ [3,"＿の功","蛍雪《けいせつ》",["苦学","月光","灯火"],"苦労して学問にはげんだ成果。"],
+ [3,"捕らぬ狸の＿","皮算用",["胸算用","取り越し苦労","骨折り損"],"まだ手に入っていないものを当てにして、あれこれ計画を立てる。"],
+ [3,"瓢箪《ひょうたん》から＿","駒",["酒","蛇","鯉"],"思いもよらないことが起こる。冗談で言ったことが本当になる。"],
+ [3,"李下《りか》に＿を正さず","冠",["襟","帯","袖"],"人から疑われるような行いはしないほうがよい。"],
+ [3,"怪我の＿","功名",["幸運","手柄","功徳"],"失敗やまちがいが、思いがけずよい結果をもたらす。"],
+ [3,"＿先に立たず","後悔",["反省","失敗","心配"],"終わってから悔やんでも、取り返しはつかない。"],
+ [3,"明日は明日の＿が吹く","風",["嵐","笛","木枯らし"],"先のことをくよくよ心配してもしかたがない。"],
+ [3,"渡る世間に＿はなし","鬼",["神","敵","嘘"],"世の中は冷たい人ばかりではなく、情け深い人もいる。"],
+ [3,"人間《にんげん》万事＿が馬","塞翁《さいおう》",["老翁","太公","長者"],"人生の幸不幸は予測できない。"],
+ [3,"木を見て＿を見ず","森",["山","林","空"],"細かいところに気をとられて、全体を見失う。"],
+ [3,"＿に交われば赤くなる","朱《しゅ》",["血","火","紅"],"人は付き合う友人や環境によって、よくも悪くもなる。"],
+ [3,"船頭多くして船＿に上る","山",["岸","陸","丘"],"指図する人が多すぎると、物事がとんでもない方向に進む。"],
+ [3,"＿は友を呼ぶ","類",["縁","徳","運"],"気の合う者や似た者どうしは、自然と集まる。"],
+ [3,"一寸の虫にも＿の魂","五分",["一寸","三分","一分"],"小さく弱い者にも、それなりの意地や考えがある。"],
+ [3,"立つ鳥跡を＿","濁さず",["残さず","汚さず","乱さず"],"立ち去るときは、あとが見苦しくないように始末をしておく。"],
+ [3,"＿の持ち腐れ","宝",["金","刀","米"],"役に立つものや才能を持ちながら、生かさない。"],
+ [3,"老いては＿に従え","子",["師","妻","孫"],"年をとったら、意地を張らずに子どもの言うことに従うのがよい。"],
+ [3,"＿の勢い","破竹",["竹林","割竹","青竹"],"止めようのないほど激しい勢い。"],
+ [3,"旅は道連れ世は＿","情け",["金","縁","運"],"旅に連れがあると心強いように、世の中は思いやりが大切だ。"],
+ [3,"＿過ぎれば熱さを忘れる","喉元《のどもと》",["口元","胸元","手元"],"苦しいことも、過ぎてしまえば忘れてしまう。"],
+ [3,"＿は寝て待て","果報",["幸運","吉報","福"],"幸運は、あせらずに待つのがよい。"],
+
+ [4,"羹《あつもの》に懲りて＿を吹く","膾《なます》",["粥《かゆ》","茶","汁"],"一度の失敗にこりて、必要以上に用心する。"],
+ [4,"泰山《たいざん》鳴動して＿一匹","鼠《ねずみ》",["猫","兎","蛙"],"大騒ぎしたわりに、結果はたいしたことがない。"],
+ [4,"鶏口《けいこう》となるも＿となるなかれ","牛後《ぎゅうご》",["馬首《ばしゅ》","竜尾《りゅうび》","虎口《ここう》"],"大きな集団で人の後ろにつくより、小さな集団でも長になるほうがよい。"],
+ [4,"燕雀《えんじゃく》いずくんぞ＿の志を知らんや","鴻鵠《こうこく》",["鳳凰《ほうおう》","竜虎《りゅうこ》","鶏犬《けいけん》"],"小人物には、大人物の大きな志はわからない。"],
+ [4,"三年鳴かず＿","飛ばず",["食わず","泣かず","歌わず"],"長い間、目立った活躍をしないでいる。"],
+ [4,"前門の虎、後門の＿","狼《おおかみ》",["熊","蛇","鬼"],"一つの災難をのがれても、また別の災難にあう。"],
+ [4,"病＿に入る","膏肓《こうこう》",["骨髄《こつずい》","心肺","肝胆《かんたん》"],"病気が重くて治る見込みがない。また、物事に熱中して抜け出せない。"],
+ [4,"敵は＿にあり","本能寺",["関ヶ原","大坂城","比叡山"],"本当の目的は別のところにある。"],
+ [4,"柳の下にいつも＿はいない","どじょう",["うなぎ","かえる","めだか"],"一度うまくいったからといって、いつも同じ方法でうまくいくとはかぎらない。"],
+ [4,"衣食足りて＿を知る","礼節",["学問","恩義","忠孝"],"生活にゆとりができて、はじめて礼儀を重んじるようになる。"],
+ [4,"水清ければ＿棲《す》まず","魚",["鳥","虫","蛙"],"あまりに清廉潔白すぎると、かえって人が寄りつかない。"],
+ [4,"蟷螂《とうろう》の＿","斧《おの》",["鎌","牙","刀"],"弱い者が、身のほどをわきまえず強い者に立ち向かう。"],
+ [4,"＿の空論","机上《きじょう》",["卓上","紙上","口先"],"頭の中だけで考えた、実際には役に立たない理論。"],
+ [4,"巧言令色《こうげんれいしょく》鮮《すく》なし＿","仁《じん》",["義","礼","信"],"口がうまく顔つきをとりつくろう者には、まごころが少ない。"],
+ [4,"千丈《せんじょう》の堤《つつみ》も＿の一穴から","蟻《あり》",["鼠《ねずみ》","蟹《かに》","蛇"],"小さな油断やほころびが、大きな失敗のもとになる。"],
+ [4,"大器《たいき》＿","晩成",["早成","大成","速成"],"大人物は、ふつうよりおくれて大成する。"],
+ [4,"天網恢恢《てんもうかいかい》疎《そ》にして＿","漏らさず",["逃さず","許さず","見逃さず"],"悪事を行えば、必ず天罰を受ける。"],
+ [4,"彼を知り己を知れば＿殆《あや》うからず","百戦",["一戦","千戦","万戦"],"敵と味方の実情をよく知っていれば、何度戦っても負けない。"],
+ [4,"＿の功を一簣《いっき》に欠く","九仞《きゅうじん》",["九重《ここのえ》","千尋《せんじん》","百尺《ひゃくしゃく》"],"長い努力も、最後のわずかな油断で台なしになる。"]
+].map(r=>({t:r[0],q:r[1],a:r[2],d:r[3],m:r[4]}));
+
+const LV_NAME=["","初級","中級","上級","達人"];
+const KNEADS=5, MAX_LIVES=3;
+const BEST_KEY="kotowaza_mochitsuki_best_v1";
+
+/* ===== 文字の整形 ===== */
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const rb=s=>esc(s).replace(/([\u4E00-\u9FFF々〆ヶ]+)《([^》]+)》/g,"<ruby>$1<rt>$2</rt></ruby>");
+const plain=s=>String(s).replace(/《[^》]*》/g,"");
+const fullText=it=>it.q.replace("＿",it.a);
+
+/* ===== 画面要素 ===== */
+const $=id=>document.getElementById(id);
+const cv=$("cv"), ctx=cv.getContext("2d");
+const W=400,H=300;
+let scale=1,dpr=1;
+function resize(){
+  dpr=Math.min(window.devicePixelRatio||1,3);
+  const w=cv.clientWidth||400;
+  // 縦に狭い画面ではシーンを少し低くする
+  const h=Math.min(w*0.75, Math.max(200, window.innerHeight-430));
+  cv.style.height=h+"px";
+  cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr);
+  scale=Math.min(cv.width/W, cv.height/H);
+}
+window.addEventListener("resize",resize);
+
+/* ===== 音（WebAudioで合成） ===== */
+let ac=null, muted=false;
+function audio(){ if(!ac){ try{ ac=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} } if(ac&&ac.state==="suspended") ac.resume(); }
+function tone(f,dur,type="sine",vol=.2,when=0,slide=0){
+  if(!ac||muted) return; const t=ac.currentTime+when;
+  const o=ac.createOscillator(), g=ac.createGain(); o.type=type; o.frequency.setValueAtTime(f,t);
+  if(slide) o.frequency.exponentialRampToValueAtTime(slide,t+dur);
+  g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t+dur+.02);
+}
+function noise(dur,freq,vol){
+  if(!ac||muted) return; const t=ac.currentTime;
+  const b=ac.createBuffer(1,Math.floor(ac.sampleRate*dur),ac.sampleRate), d=b.getChannelData(0);
+  for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,2);
+  const s=ac.createBufferSource(); s.buffer=b; const f=ac.createBiquadFilter(); f.type="lowpass"; f.frequency.value=freq;
+  const g=ac.createGain(); g.gain.value=vol; s.connect(f).connect(g).connect(ac.destination); s.start(t);
+}
+const SND={
+  thud(){ noise(.18,420,.9); tone(110,.18,"sine",.5,0,50); },
+  bonk(){ noise(.12,1800,.5); tone(220,.12,"square",.12,0,90); },
+  ding(){ tone(988,.18,"triangle",.18); tone(1319,.3,"triangle",.15,.07); },
+  buzz(){ tone(150,.3,"sawtooth",.12,0,90); },
+  done(){ [523,659,784,1047].forEach((f,i)=>tone(f,.22,"triangle",.17,i*.09)); },
+  end(){ [784,659,523,659,784,1047].forEach((f,i)=>tone(f,.28,"triangle",.15,i*.13)); },
+  whoosh(){ noise(.12,2500,.12); }
+};
+$("mute").onclick=()=>{ muted=!muted; $("mute").textContent=muted?"♪ OFF":"♪ ON"; };
+
+/* ===== ゲームの状態 ===== */
+let G=null;
+const anim={kineT:0, riseFrom:0, sq:0, lump:1, shake:0, stamp:null, chip:null, ball:null,
+  floats:[], parts:[], grains:[], towerPop:0, mikan:null, time:0};
+
+function newGrains(){
+  anim.grains=[];
+  while(anim.grains.length<38){
+    const x=(Math.random()*2-1)*48, y=-Math.random()*20;
+    if((x/50)**2+(y/21)**2<0.85) anim.grains.push({x,y,r:1.4+Math.random()*1.2,a:Math.random()*Math.PI});
+  }
+}
+function loadBest(){ try{ return JSON.parse(localStorage.getItem(BEST_KEY))||{mochi:0,kneads:0}; }catch(e){ return {mochi:0,kneads:0}; } }
+function saveBest(b){ try{ localStorage.setItem(BEST_KEY,JSON.stringify(b)); }catch(e){} }
+function showBest(){ const b=loadBest(); $("bestT").textContent=b.mochi||b.kneads?`これまでの最高：餅 ${b.mochi}個（${b.kneads}回こねた）`:""; }
+
+function startGame(){
+  audio();
+  G={lives:MAX_LIVES, mochi:0, kneads:0, totalKneads:0, phase:"idle", pt:0, cur:null, opts:[], limit:6, left:6,
+     used:new Set(), history:[]};
+  anim.kineT=0; anim.sq=0; anim.lump=0; anim.stamp=null; anim.chip=null; anim.ball=null; anim.floats=[]; anim.parts=[];
+  anim.mikan=null; anim.towerPop=0; newGrains();
+  $("title").classList.add("hide"); $("result").classList.add("hide"); $("result").style.top="";
+  $("info").innerHTML="杵が上がったら、（　）に入ることばを選んでもちに入れよう。";
+  hud(); nextQuestion();
+}
+
+function tierMax(){ return Math.min(4, 1+Math.floor(G.mochi/2)); }
+function pickQuestion(){
+  const tm=tierMax();
+  let tier=tm;
+  if(tm>1 && Math.random()<0.3) tier=1+Math.floor(Math.random()*(tm-1));
+  let pool=DATA.filter(d=>d.t===tier && !G.used.has(d));
+  if(!pool.length) pool=DATA.filter(d=>d.t<=tm && !G.used.has(d));
+  if(!pool.length) pool=DATA.filter(d=>!G.used.has(d));
+  if(!pool.length){ G.used.clear(); pool=DATA.filter(d=>d.t<=tm); }
+  const it=pool[Math.floor(Math.random()*pool.length)];
+  G.used.add(it); return it;
+}
+const shuffle=a=>{ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
+
+function nextQuestion(){
+  const it=pickQuestion(); G.cur=it;
+  const n=it.t<=2?3:4;
+  G.opts=shuffle([it.a, ...shuffle(it.d.slice()).slice(0,n-1)]);
+  const speed=Math.max(0.55, 1-G.mochi*0.04);
+  G.limit=([0,6,6.5,7,8][it.t])*speed;
+  G.left=G.limit;
+  renderQ(null);
+  const box=$("choices"); box.innerHTML="";
+  G.opts.forEach((o,i)=>{
+    const b=document.createElement("button"); b.className="ch"; b.disabled=true;
+    b.innerHTML=`<span class="k">${i+1}</span>${rb(o)}`;
+    b.onclick=()=>choose(i,b); box.appendChild(b);
+  });
+  $("bar").style.width="100%"; $("bar").classList.remove("hurry");
+  anim.riseFrom=anim.kineT; setPhase("rise");
+}
+function renderQ(fill,ng){
+  const [pre,post]=G.cur.q.split("＿");
+  const mid= fill==null? `<span class="blank">？</span>` : `<span class="fill${ng?" ng":""}">${rb(fill)}</span>`;
+  $("q").innerHTML=rb(pre)+mid+rb(post);
+}
+function setPhase(p){ G.phase=p; G.pt=0; }
+function setButtons(on){ document.querySelectorAll(".ch").forEach(b=>b.disabled=!on); }
+
+function hud(){
+  let h=""; for(let i=0;i<MAX_LIVES;i++) h+=i<G.lives?"♥":'<span class="lost">♥</span>';
+  $("lives").innerHTML=h;
+  let p='<span style="margin-right:2px">こね</span>';
+  for(let i=0;i<KNEADS;i++) p+=`<span class="pip${i<G.kneads?" on":""}"></span>`;
+  $("pips").innerHTML=p;
+  $("count").textContent=`餅 ${G.mochi}個`;
+  $("lv").textContent=LV_NAME[tierMax()];
+}
+function showInfo(it,ok){
+  $("info").innerHTML=`${ok?"⭕":"❌"} <b>${rb(fullText(it))}</b><br>${esc(it.m)}`;
+}
+
+function choose(i,btn){
+  if(!G||G.phase!=="wait") return;
+  setButtons(false);
+  const it=G.cur, ok=G.opts[i]===it.a;
+  G.history.push({it,ok});
+  showInfo(it,ok);
+  if(ok){
+    btn.classList.add("ok"); renderQ(it.a);
+    SND.ding(); SND.whoosh();
+    // ボタンの位置からもちへ、ことばが飛んでいく
+    const r=btn.getBoundingClientRect(), c=cv.getBoundingClientRect();
+    const sx=((r.left+r.width/2)-c.left)*dpr/scale, sy=Math.min(H+10,((r.top)-c.top)*dpr/scale);
+    anim.chip={text:plain(it.a), sx, sy, x:sx, y:sy};
+    setPhase("fly");
+  }else{
+    btn.classList.add("ng");
+    document.querySelectorAll(".ch").forEach((b,j)=>{ if(G.opts[j]===it.a) b.classList.add("ok"); });
+    renderQ(it.a,true); SND.buzz(); miss("ちがう！");
+  }
+}
+function miss(label){
+  G.lives--; hud();
+  G.missLabel=label; setPhase("slamMiss");
+}
+
+function addFloat(text,x,y,color,size){ anim.floats.push({text,x,y,color,size:size||26,life:1}); }
+function burst(x,y,n,color){
+  for(let i=0;i<n;i++){ const a=Math.PI+Math.random()*Math.PI, s=60+Math.random()*140;
+    anim.parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:.6+Math.random()*.4,r:1.5+Math.random()*2.5,color}); }
+}
+
+/* ===== 更新 ===== */
+const easeOut=x=>1-Math.pow(1-x,3), easeIn=x=>x*x, lerp=(a,b,t)=>a+(b-a)*t;
+const TOWER_X=330, TRAY_Y=228;
+function towerSlot(i,n){ const sp=Math.min(12.5,(TRAY_Y-40)/Math.max(1,n)); return {y:TRAY_Y-8-i*sp, rx:Math.max(20,35-i*0.7)}; }
+
+function update(dt){
+  anim.time+=dt;
+  anim.sq=Math.max(0,anim.sq-dt*4);
+  anim.shake=Math.max(0,anim.shake-dt*2.5);
+  anim.towerPop=Math.max(0,anim.towerPop-dt*2.5);
+  if(anim.lump<1 && G && G.phase!=="complete") anim.lump=Math.min(1,anim.lump+dt*3.5);
+  if(anim.stamp){ anim.stamp.a-=dt*0.9; if(anim.stamp.a<=0) anim.stamp=null; }
+  anim.floats.forEach(f=>{ f.life-=dt*0.9; f.y-=dt*28; }); anim.floats=anim.floats.filter(f=>f.life>0);
+  anim.parts.forEach(p=>{ p.life-=dt; p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=420*dt; }); anim.parts=anim.parts.filter(p=>p.life>0);
+  if(anim.mikan){ const m=anim.mikan; m.t+=dt; }
+  if(!G) return;
+  G.pt+=dt;
+  const p=G.phase;
+  if(p==="rise"){
+    const k=Math.min(1,G.pt/0.35); anim.kineT=lerp(anim.riseFrom,1,easeOut(k));
+    if(k>=1){ setPhase("wait"); setButtons(true); }
+  }else if(p==="wait"){
+    anim.kineT=1; G.left-=dt;
+    const r=Math.max(0,G.left/G.limit);
+    $("bar").style.width=(r*100)+"%"; $("bar").classList.toggle("hurry",r<0.3);
+    if(G.left<=0){
+      setButtons(false);
+      const it=G.cur; G.history.push({it,ok:false}); showInfo(it,false);
+      document.querySelectorAll(".ch").forEach((b,j)=>{ if(G.opts[j]===it.a) b.classList.add("ok"); });
+      renderQ(it.a,true); SND.buzz(); miss("時間切れ！");
+    }
+  }else if(p==="fly"){
+    const k=Math.min(1,G.pt/0.28), c=anim.chip, e=easeOut(k);
+    c.x=lerp(c.sx,150,e); c.y=lerp(c.sy,178,e)-Math.sin(Math.PI*k)*40;
+    if(k>=1){ anim.stamp={text:c.text,a:1}; anim.chip=null; setPhase("slam"); }
+  }else if(p==="slam"){
+    const k=Math.min(1,G.pt/0.11); anim.kineT=1-easeIn(k);
+    if(k>=1){
+      anim.kineT=0; anim.sq=1; anim.shake=.25; SND.thud();
+      G.kneads++; G.totalKneads++; hud();
+      burst(150,172,14,"#fffaf0");
+      addFloat(["ぺったん！","ぺったん！","よいしょ！","ぺったん！","それっ！"][G.kneads-1]||"ぺったん！",150,120,"#c8102e",28);
+      setPhase("after");
+    }
+  }else if(p==="after"){
+    if(G.pt>0.5){ if(G.kneads>=KNEADS) startComplete(); else nextQuestion(); }
+  }else if(p==="slamMiss"){
+    // 杵がうまく落ちず、臼のふちに「ゴツン」
+    if(G.pt<0.25){ anim.kineT=1+Math.sin(G.pt*60)*0.02; }
+    else{
+      const k=Math.min(1,(G.pt-0.25)/0.12); anim.kineT=1-easeIn(k)*0.86;
+      if(k>=1 && !G.bonked){ G.bonked=true; anim.shake=.6; SND.bonk(); addFloat(G.missLabel,150,110,"#3a2a1a",26); addFloat("ゴツン",222,170,"#8a5a2a",18); burst(222,186,8,"#a0703a"); }
+    }
+    if(G.pt>1.7){ G.bonked=false; if(G.lives<=0) gameOver(); else nextQuestion(); }
+  }else if(p==="complete"){
+    const k=Math.min(1,G.pt/0.9), n=G.mochi+1, s=towerSlot(G.mochi,n);
+    anim.lump=0;
+    const e=easeOut(k);
+    anim.ball={x:lerp(150,TOWER_X,e), y:lerp(178,s.y,e)-Math.sin(Math.PI*k)*90, rx:lerp(48,s.rx,e), ry:lerp(20,9,e), color:mochiColor(G.mochi)};
+    if(k>=1){
+      anim.ball=null; G.mochi++; G.kneads=0; anim.towerPop=1; SND.done();
+      addFloat(`${G.mochi}個目、完成！`,TOWER_X-30,Math.max(60,towerSlot(G.mochi-1,G.mochi).y-30),"#c9971c",22);
+      newGrains(); anim.lump=0.01; hud();
+      const before=LV_NAME[Math.min(4,1+Math.floor((G.mochi-1)/2))], after=LV_NAME[tierMax()];
+      if(before!==after) addFloat(`${after}に上がった！`,150,80,"#c8102e",24);
+      setPhase("afterComplete");
+    }
+  }else if(p==="afterComplete"){
+    if(G.pt>0.6) nextQuestion();
+  }else if(p==="end"){
+    anim.kineT=Math.max(0,anim.kineT-dt*2);
+    if(G.pt>2.2 && !G.shown){ G.shown=true; showResult(); }
+  }
+}
+function startComplete(){ SND.whoosh(); setPhase("complete"); }
+function mochiColor(i){ return ["#fffdf6","#fffdf6","#ffd9e0","#fffdf6","#dcebc0"][i%5]; }
+
+function gameOver(){
+  setPhase("end"); setButtons(false);
+  anim.mikan={t:0}; SND.end();
+  $("bar").style.width="0%";
+}
+function showResult(){
+  const best=loadBest();
+  const isNew=G.mochi>best.mochi||(G.mochi===best.mochi&&G.totalKneads>best.kneads);
+  if(isNew) saveBest({mochi:G.mochi,kneads:G.totalKneads});
+  const ok=G.history.filter(h=>h.ok).length;
+  $("score").innerHTML=`積み上げた餅 <b>${G.mochi}</b> 個<br>こねた回数 ${G.totalKneads}回（${G.history.length}問中 ${ok}問正解）<br>到達レベル：${LV_NAME[tierMax()]}`+
+    (isNew&&(G.mochi||G.totalKneads)?`<div class="newrec">★ 新記録！ ★</div>`:`<div style="font-size:13px;color:#8a6a3a">最高記録：餅 ${best.mochi}個（${best.kneads}回）</div>`);
+  const miss=G.history.filter(h=>!h.ok), good=G.history.filter(h=>h.ok);
+  let html=`<div style="font-weight:bold;color:#8a6a3a">まちがえたことわざ</div>`;
+  html+= miss.length? miss.map(h=>`<div><span class="x">✕</span> ${rb(fullText(h.it))}<br><small>${esc(h.it.m)}</small></div>`).join("") : `<div>なし（ノーミス！）</div>`;
+  if(good.length) html+=`<div style="font-weight:bold;color:#8a6a3a;margin-top:6px">正解したことわざ</div>`+good.map(h=>`<div><span class="o">○</span> ${rb(fullText(h.it))}</div>`).join("");
+  $("review").innerHTML=html;
+  // 積み上げた鏡餅が見えるように、結果は絵の下に出す
+  $("result").style.top=(cv.offsetTop+cv.offsetHeight-6)+"px";
+  $("result").style.alignItems="flex-start";
+  $("result").classList.remove("hide");
+}
+
+/* ===== 描画 ===== */
+function draw(){
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.clearRect(0,0,cv.width,cv.height);
+  // シーンを中央に配置（縦が短いときは下側を基準に）
+  const ox=(cv.width-W*scale)/2, oy=(cv.height-H*scale);
+  ctx.setTransform(scale,0,0,scale,ox,oy);
+  let sx=0,sy=0; if(anim.shake>0){ sx=(Math.random()-.5)*anim.shake*14; sy=(Math.random()-.5)*anim.shake*10; }
+  drawBG();
+  ctx.save(); ctx.translate(sx,sy);
+  drawTower();
+  drawUsu();
+  drawKine();
+  if(anim.ball){ drawMochiShape(anim.ball.x,anim.ball.y,anim.ball.rx,anim.ball.ry,anim.ball.color); }
+  if(anim.chip){ drawChip(anim.chip); }
+  anim.parts.forEach(p=>{ ctx.globalAlpha=Math.max(0,Math.min(1,p.life*2)); ctx.fillStyle=p.color; ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2); ctx.fill(); });
+  ctx.globalAlpha=1;
+  ctx.restore();
+  anim.floats.forEach(f=>{
+    ctx.globalAlpha=Math.min(1,f.life*1.6);
+    ctx.font=`bold ${f.size}px "Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif`;
+    ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.lineJoin="round";
+    ctx.lineWidth=6; ctx.strokeStyle="#fff"; ctx.strokeText(f.text,f.x,f.y);
+    ctx.fillStyle=f.color; ctx.fillText(f.text,f.x,f.y);
+  });
+  ctx.globalAlpha=1;
+}
+function drawBG(){
+  // 背景は画面いっぱい（上に余白がある場合も塗る）
+  const g=ctx.createLinearGradient(0,-200,0,250); g.addColorStop(0,"#fde9c8"); g.addColorStop(1,"#f7d7a6");
+  ctx.fillStyle=g; ctx.fillRect(-200,-400,W+400,650);
+  // 初日の出
+  ctx.fillStyle="rgba(226,62,48,.85)"; ctx.beginPath(); ctx.arc(56,96,26,0,Math.PI*2); ctx.fill();
+  // 遠くの山
+  ctx.fillStyle="#e9c48f"; ctx.beginPath(); ctx.moveTo(-10,250); ctx.lineTo(70,170); ctx.lineTo(120,200); ctx.lineTo(190,150); ctx.lineTo(260,210); ctx.lineTo(410,190); ctx.lineTo(410,250); ctx.fill();
+  // 紅白幕
+  for(let i=-8;i<W/25+8;i++){ ctx.fillStyle=i%2?"#fff":"#d7263d"; ctx.fillRect(i*25,-400,25,422); }
+  ctx.fillStyle="#c9971c"; ctx.fillRect(-200,22,W+400,3);
+  for(let x=10;x<W;x+=50){ ctx.beginPath(); ctx.moveTo(x,25); ctx.quadraticCurveTo(x+25,40,x+50,25); ctx.strokeStyle="#c9971c"; ctx.lineWidth=2; ctx.stroke(); }
+  // 床
+  ctx.fillStyle="#b9824d"; ctx.fillRect(-200,250,W+400,60);
+  ctx.strokeStyle="rgba(90,50,20,.25)"; ctx.lineWidth=1;
+  for(let y=262;y<300;y+=13){ ctx.beginPath(); ctx.moveTo(-200,y); ctx.lineTo(W+200,y); ctx.stroke(); }
+}
+function drawUsu(){
+  ctx.fillStyle="rgba(0,0,0,.2)"; ctx.beginPath(); ctx.ellipse(150,252,84,8,0,0,Math.PI*2); ctx.fill();
+  const g=ctx.createLinearGradient(75,0,225,0); g.addColorStop(0,"#6b4423"); g.addColorStop(.45,"#a06a3a"); g.addColorStop(1,"#5c391c");
+  ctx.fillStyle=g; ctx.beginPath();
+  ctx.moveTo(75,192); ctx.quadraticCurveTo(92,222,82,251); ctx.lineTo(218,251); ctx.quadraticCurveTo(208,222,225,192); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle="rgba(40,20,5,.35)"; ctx.lineWidth=2;
+  [214,236].forEach(y=>{ ctx.beginPath(); ctx.ellipse(150,y,66,6,0,0,Math.PI); ctx.stroke(); });
+  // 上のふち・くぼみ
+  ctx.fillStyle="#b98552"; ctx.beginPath(); ctx.ellipse(150,192,75,16,0,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle="#4e2f15"; ctx.beginPath(); ctx.ellipse(150,193,62,11,0,0,Math.PI*2); ctx.fill();
+  // 臼の中のもち
+  if(anim.lump>0){
+    const s=anim.lump<1? easeOut(anim.lump)*1.0 : 1;
+    const rx=(52+anim.sq*12)*s, ry=(22-anim.sq*10)*s;
+    const k=G?G.kneads:0;
+    drawMochiShape(150,193,rx,ry,"#fffdf6",true);
+    // まだこねていない米粒
+    const rough=1-k/KNEADS;
+    if(rough>0){
+      ctx.fillStyle=`rgba(210,200,180,${0.85*rough})`;
+      anim.grains.forEach((gr,i)=>{ if(i/anim.grains.length<rough+0.05){ ctx.beginPath(); ctx.ellipse(150+gr.x*rx/52, 193+gr.y*ry/22, gr.r*1.6, gr.r, gr.a,0,Math.PI*2); ctx.fill(); } });
+    }
+    if(anim.stamp){
+      ctx.globalAlpha=Math.max(0,anim.stamp.a); ctx.fillStyle="#8a4a1a";
+      ctx.font=`bold ${anim.stamp.text.length>4?13:17}px "Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif`; ctx.textAlign="center"; ctx.textBaseline="middle";
+      ctx.fillText(anim.stamp.text,150,184+anim.sq*4); ctx.globalAlpha=1;
+    }
+  }
+  // 手前のふち（もちの下側を隠す）
+  ctx.strokeStyle="#c8945e"; ctx.lineWidth=7; ctx.beginPath(); ctx.ellipse(150,193,68.5,13.5,0,0.05,Math.PI-0.05); ctx.stroke();
+}
+function drawMochiShape(x,y,rx,ry,color,dome){
+  const g=ctx.createRadialGradient(x-rx*.3,y-ry*.6,2,x,y,rx*1.1);
+  g.addColorStop(0,"#ffffff"); g.addColorStop(.6,color); g.addColorStop(1,shade(color));
+  ctx.fillStyle=g; ctx.beginPath();
+  if(dome) ctx.ellipse(x,y,rx,ry,0,Math.PI,Math.PI*2); else ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);
+  ctx.fill();
+  ctx.strokeStyle="rgba(150,120,80,.35)"; ctx.lineWidth=1; ctx.stroke();
+}
+function shade(c){ return {"#fffdf6":"#e6dccb","#ffd9e0":"#e8aab8","#dcebc0":"#a9c38a"}[c]||"#ddd"; }
+function drawKine(){
+  const t=anim.kineT;
+  let cy=lerp(152,46,Math.min(1,Math.max(0,t)))+(t>1?(t-1)*400:0);
+  let cx=lerp(150,162,t);
+  if(G&&G.phase==="wait"){ cy+=Math.sin(anim.time*6)*1.5; if(G.left<G.limit*0.3) cx+=Math.sin(anim.time*50)*1.2; }
+  // ミスのときは臼のふちに当たる
+  if(G&&G.phase==="slamMiss"&&G.pt>0.25) cx=lerp(cx,212,Math.min(1,(G.pt-0.25)/0.12));
+  const ang=-0.42*Math.min(1,t);
+  ctx.save(); ctx.translate(cx,cy); ctx.rotate(ang);
+  // 柄
+  const hg=ctx.createLinearGradient(-7,0,7,0); hg.addColorStop(0,"#b98a52"); hg.addColorStop(.5,"#e2bd85"); hg.addColorStop(1,"#a77a45");
+  ctx.fillStyle=hg; ctx.fillRect(-6,-170,12,155);
+  ctx.fillStyle="#c8102e"; ctx.fillRect(-7,-120,14,6); ctx.fillRect(-7,-108,14,6);
+  // 頭
+  const g=ctx.createLinearGradient(0,-17,0,17); g.addColorStop(0,"#d9a96a"); g.addColorStop(.45,"#b07a42"); g.addColorStop(1,"#7a4d24");
+  ctx.fillStyle=g; ctx.beginPath(); ctx.roundRect?ctx.roundRect(-42,-17,84,34,6):ctx.rect(-42,-17,84,34); ctx.fill();
+  ctx.fillStyle="#8d5a2b"; ctx.beginPath(); ctx.ellipse(-42,0,6,17,0,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle="#c89458"; ctx.beginPath(); ctx.ellipse(42,0,6,17,0,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle="rgba(60,30,10,.3)"; ctx.lineWidth=1.5; ctx.beginPath(); ctx.ellipse(42,0,3,9,0,0,Math.PI*2); ctx.stroke();
+  ctx.restore();
+}
+function drawTower(){
+  const n=(G?G.mochi:0);
+  // 三方
+  ctx.fillStyle="rgba(0,0,0,.18)"; ctx.beginPath(); ctx.ellipse(TOWER_X,252,48,6,0,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle="#e3c07e"; ctx.beginPath(); ctx.moveTo(TOWER_X-30,236); ctx.lineTo(TOWER_X+30,236); ctx.lineTo(TOWER_X+26,251); ctx.lineTo(TOWER_X-26,251); ctx.closePath(); ctx.fill();
+  ctx.fillStyle="#b48b46"; ctx.beginPath(); ctx.ellipse(TOWER_X,244,8,5,0,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle="#f0d397"; ctx.fillRect(TOWER_X-46,TRAY_Y,92,8);
+  ctx.strokeStyle="#c19a55"; ctx.lineWidth=1.5; ctx.strokeRect(TOWER_X-46,TRAY_Y,92,8);
+  // 白い敷紙
+  ctx.fillStyle="#fff"; ctx.beginPath(); ctx.moveTo(TOWER_X-40,TRAY_Y); ctx.lineTo(TOWER_X+40,TRAY_Y); ctx.lineTo(TOWER_X+34,TRAY_Y+9); ctx.lineTo(TOWER_X-34,TRAY_Y+9); ctx.closePath(); ctx.fill();
+  const total=n+(anim.ball?1:0);
+  for(let i=0;i<n;i++){
+    const s=towerSlot(i,Math.max(total,1));
+    let rx=s.rx, ry=9;
+    if(i===n-1&&anim.towerPop>0){ rx*=1+anim.towerPop*0.25; ry*=1-anim.towerPop*0.3; }
+    drawMochiShape(TOWER_X,s.y,rx,ry,mochiColor(i));
+  }
+  if(anim.mikan){
+    const top=n? towerSlot(n-1,n).y-9 : TRAY_Y-1;
+    const k=Math.min(1,anim.mikan.t/0.6);
+    let y=lerp(-30,top-11,easeIn(k)); if(k>=1){ const b=Math.max(0,1-(anim.mikan.t-0.6)*3); y-=Math.abs(Math.sin((anim.mikan.t-0.6)*12))*8*b; }
+    ctx.fillStyle="#f08a12"; ctx.beginPath(); ctx.arc(TOWER_X,y,12,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle="rgba(255,255,255,.4)"; ctx.beginPath(); ctx.arc(TOWER_X-4,y-4,3.5,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle="#3f8a2e"; ctx.beginPath(); ctx.ellipse(TOWER_X+6,y-12,7,3,-0.4,0,Math.PI*2); ctx.fill();
+  }
+  if(n>0){
+    const topY=towerSlot(n-1,Math.max(total,1)).y;
+    ctx.font='bold 14px sans-serif'; ctx.textAlign="center"; ctx.textBaseline="middle";
+    ctx.fillStyle="#7a4d24"; ctx.fillText(`${n}個`,TOWER_X+50,Math.max(44,topY));
+  }
+}
+function drawChip(c){
+  ctx.font='bold 16px "Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif';
+  const w=ctx.measureText(c.text).width+20;
+  ctx.fillStyle="#fff"; ctx.strokeStyle="#1a7a3a"; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.roundRect?ctx.roundRect(c.x-w/2,c.y-14,w,28,14):ctx.rect(c.x-w/2,c.y-14,w,28); ctx.fill(); ctx.stroke();
+  ctx.fillStyle="#1a7a3a"; ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.fillText(c.text,c.x,c.y+1);
+}
+
+/* ===== ループ ===== */
+let last=performance.now();
+function loop(now){
+  const dt=Math.min(0.05,(now-last)/1000); last=now;
+  update(dt); draw();
+  requestAnimationFrame(loop);
+}
+
+/* ===== 操作 ===== */
+$("start").onclick=startGame;
+$("again").onclick=startGame;
+window.addEventListener("keydown",e=>{
+  if(e.key>="1"&&e.key<="4"){ const b=document.querySelectorAll(".ch")[+e.key-1]; if(b&&!b.disabled) b.click(); }
+  if(e.key==="Enter"){ if(!$("title").classList.contains("hide")) startGame(); else if(!$("result").classList.contains("hide")) startGame(); }
+});
+
+resize(); showBest();
+G=null; anim.lump=1; newGrains();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
