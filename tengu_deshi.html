@@ -1733,15 +1733,17 @@ function showGradeEnd(it,msg){
     '<div class="affMeter">❤ 颯の愛情度 <i><b style="width:'+v+'%"></b></i> <b>'+v+'</b></div><br><span class="tierName t'+t+'">'+TIER_NAME[t]+'</span>'+
     (n?'<p style="font-size:14px;opacity:.85;margin:4px 0">'+(g===4?'第七章から終章':'この範囲')+'の正答率　'+Math.round(a.ok/n*100)+'%（○'+a.ok+'　×'+a.ng+'）</p>':'')+
     '<div class="giftCard"><span class="gi">'+gift.i+'</span><div><small>颯からの贈り物</small><b>'+esc(gift.n)+'</b><small>'+esc(gift.d)+'</small></div></div>'+
-    '<p style="font-size:14px;opacity:.85">'+hint+'</p>'+(g===4?endsHtml(newShiori):'')+
-    (g>=3&&hbReached()?'<div style="background:rgba(255,255,255,.06);border-radius:10px;padding:8px;margin:8px 0">'+hbStatusHtml(true)+'</div>':'')+
+    (g===4?endsHtml(newShiori):'')+ /* 「正答率9割をこえると…」などのヒントは出さない（2026-12-29 教員の指示） */
+    (g<=3||hbReached()?'<div style="background:rgba(255,255,255,.06);border-radius:10px;padding:8px;margin:8px 0">'+hbStatusHtml(true)+'</div>':'')+
     (g<=2?'<button class="gBtn" id="gNext">▶ '+RANGE_NAME[g+1]+'へ進む</button>'+retry+
+      (hbSV().reg?'':'<button class="gBtn sub" id="gRegGo">🤝 ことのはの仲間にして、物語を続ける</button><p class="recNote">データは消えない。仲間にしたあとも、ステータスが上がると仲間も自動で強くなる。</p>')+
       '<button class="gBtn sub recBtn" id="gRec">📜 ここで物語を終える</button>'+
       '<p class="recNote">ここまでの'+esc(heroName())+'は、知識ドリルDXの「ことのは」の仲間になる。<br>そのかわり、<b>データは消えて、次は「はじめから」しか選べない</b>。</p>'
      :'<button class="gBtn" id="gNext">'+(g===4?'次へ':'物語を進める')+'</button>'+retry)+'</div>';
   const close=()=>{ gameActive=false; G=null; document.body.classList.remove('gaming'); $('game').classList.remove('show'); $('gBody').innerHTML=''; };
   hbBindReg($('gBody'));
   $('gNext').onclick=()=>{ close(); next(); };
+  if($('gRegGo')) $('gRegGo').onclick=()=>{ hbRegister(g); const b=$('gRegGo'); b.disabled=true; b.textContent='✅ 仲間にした！　このまま物語を続けられる'; };
   if($('gRec')) $('gRec').onclick=()=>recruitAsk(g,()=>{ close(); recruitEnd(g); });
   if($('gRetry')) $('gRetry').onclick=()=>gRetryAsk(g,()=>{ close(); gRetryStart(g); });
 }
@@ -1796,7 +1798,7 @@ function recruitAsk(g,yes){
   const d=document.createElement('div'); d.id='tNewAsk';
   d.innerHTML='<div class="box"><h3>ここで物語を終える？</h3><p>'+esc(heroName())+'の物語は、'+RANGE_NAME[g]+'で完結する。<br>ここまでのステータスで、知識ドリルDXの「ことのは」の仲間になる。</p>'+
     '<p class="del"><b>終えると、データは消える。次に遊ぶときは「はじめから」しか選べない。</b>この続きから遊ぶことは、もうできない。</p>'+
-    '<p class="del" style="font-size:13px">消えるもの：物語の進み・愛情度・ステータス・選んだ道・贈り物</p><p class="keep">残るもの：見た結末・鈴の道しるべ・修行の記録</p>'+
+    '<p class="del" style="font-size:13px">消えるもの：物語の進み・愛情度・ステータス・選んだ道・贈り物</p><p class="keep">残るもの：見た結末・修行の記録</p>'+
     (old?'<p class="del" style="font-size:13px">いま仲間になっている「'+esc(old.name||'')+'」（総合 '+esc(old.rank||'')+'）は、この'+esc(heroName())+'に入れかわる。</p>':'')+
     '<button class="yes" id="tnaYes">物語を終える</button><button class="no" id="tnaNo">やめる（物語にもどる）</button></div>';
   document.body.appendChild(d);
@@ -1833,7 +1835,7 @@ function endsHtml(newShiori){
     return '<b>'+(know('c3',r)?(r==='wakare'?'別れ':'うたがい'):'？？？')+'</b><small>'+(know('c1',a)?FL_NAME[a]:'？？？')+'・'+(know('c2',c)?FL_NAME[c]:'？？？')+'</small>'; };
   const bs=branchSeen(), sh=Object.keys(SHIORI).filter(r=>SV.ends[r]);
   return '<div class="endScroll"><div class="esT">🖼️ 結末の絵巻　'+endsSeenN()+' / 27</div>'+
-    '<div class="esP">見た道 '+bs+' / 8'+(bs>=8?'　🔖 本当の道が開いた（序章「はじめの夏の日から」で選べる。その十二日は、ステータスがいちばん伸びやすい）':'')+'<br><small>🧭 見とどけた道がふえるほど、十二日間のステータスが伸びやすくなる（いまは ×'+hbExpMul().toFixed(2)+'）</small>'+'</div>'+
+    '<div class="esP">見た道 '+bs+' / 8'+(bs>=8?'　🔖 本当の道が開いた（序章「はじめの夏の日から」で選べる）':'')+'</div>'+
     '<table class="esTb"><tr><th>道（中1・中2の選択）</th><th>きずな深い</th><th>ふつう</th><th>まだ遠い</th></tr>'+
     BRANCH_KEYS.map(k=>'<tr><th>'+lab(k)+'</th>'+cell(k,3)+cell(k,2)+cell(k,1)+'</tr>').join('')+'</table>'+
     (sh.length?'<div class="esS">🔖 記憶の栞　'+sh.map(r=>'<span title="'+esc(SHIORI[r].d)+'">'+esc(SHIORI[r].n)+'</span>').join('・')+'</div>':'')+
@@ -1886,7 +1888,7 @@ function fateSeal(b){ const r=b.getBoundingClientRect(), d=document.createElemen
 /* 分かれ道を選んだら、この先で伸びやすくなる力を知らせる（2026-12-27〜） */
 function bentToast(c,f){ const b=HB_BENT[c]&&HB_BENT[c][f]; if(!b&&!(c==='c0'&&f==='makoto')) return;
   const d=document.createElement('div'); d.className='bentToast';
-  d.innerHTML=!b?'🔖 本当の道へ。<br><b>この十二日は、ステータスがいちばん伸びやすい</b><br><small>（伸び ×'+HB_MAKOTO_MUL+'。満点をとりつづければ、5つとも100にとどく）</small>':'📈 この道では、<b>'+Object.keys(b).map(k=>HB_NAME[k]+(b[k]>=1.25?'◎':'○')).join('・')+'</b> が伸びやすくなった<br><small>（'+HB_BENT_WHY[f]+'）</small>';
+  d.innerHTML=!b?'🔖 本当の道へ。':'📈 この道では、<b>'+Object.keys(b).map(k=>HB_NAME[k]+(b[k]>=1.25?'◎':'○')).join('・')+'</b> が伸びやすくなった<br><small>（'+HB_BENT_WHY[f]+'）</small>';
   document.body.appendChild(d); setTimeout(()=>d.classList.add('out'),3600); setTimeout(()=>d.remove(),4300); }
 /* 物語の終わり：常世山がもう一度、満月の夜へ（序章からだけ。2026-12-27〜、章だけのくり返しはなくした） */
 function showEndMenu(){
@@ -1956,7 +1958,7 @@ function showEnding(){
     ()=>{ const tr=hbTotalRank(st), top=endTop(st), title=END_RANKT[tr]+END_EPI[top].t;
       let ok=0,ng=0; [1,2,3,4].forEach(g=>{ const a=SV.aff[g]; if(a){ ok+=a.ok; ng+=a.ng; } });
       const aff=[1,2,3,4].map(g=>{ const v=Math.round(affVal(g)), tt=affTier(g); return '<div class="eAff"><span>'+RANGE_NAME[g].replace('の範囲','')+'</span><i><b style="width:'+v+'%"></b></i><em>'+v+'</em><small class="eTn t'+tt+'">'+TIER_NAME[tt]+'</small></div>'; }).join('');
-      IN.innerHTML='<div class="eCard">'+(H.blessed?'<div class="eBless">🌕 満月の加護<br><small>ただ一つの鈴の道をたどり、一つもまちがえなかった。'+esc(n)+'の五つの力が、満ちた。</small></div>':'')+'<div class="eCH">最後のステータス</div><div class="eName">'+esc(n)+'</div><div class="eTtl">称号「'+esc(title)+'」</div>'+
+      IN.innerHTML='<div class="eCard">'+(H.blessed?'<div class="eBless">🌕 満月の加護<br><small>'+esc(n)+'の五つの力が、満ちた。</small></div>':'')+'<div class="eCH">最後のステータス</div><div class="eName">'+esc(n)+'</div><div class="eTtl">称号「'+esc(title)+'」</div>'+
         '<div class="eTot">総合ランク <span class="rk rk'+tr+'">'+tr+'</span></div>'+endRadar(st)+
         '<div class="eBlk"><div class="eSec">❤ 颯の愛情度</div>'+aff+'</div>'+
         '<div class="eNums"><div><small>正答率</small><b>'+(ok+ng?Math.round(ok/(ok+ng)*100):0)+'%</b><em>○'+ok+'　×'+ng+'</em></div><div><small>覚えた言の葉</small><b>'+learnedUpTo(steps[steps.length-1]).length+'</b><em>語</em></div><div><small>見た結末</small><b>'+endsSeenN()+'/27</b><em>'+esc(endName(r,t))+'</em></div></div>'+
@@ -2678,7 +2680,7 @@ function askNewGame(fromMenu){
   if(fromMenu&&!gameActive) autosave();
   const d=document.createElement('div'); d.id='tNewAsk';
   d.innerHTML='<div class="box"><h3>はじめから始める？</h3><p>途中のデータ（<b>'+esc(SV.auto&&SV.auto.ch||'')+'</b>）を消して、物語を最初から始める。</p>'+
-    '<p class="del">消えるもの：物語の進み・愛情度・ステータス・選んだ道・颯からの贈り物</p><p class="keep">残るもの：見た結末・鈴の道しるべ・修行の記録</p>'+
+    '<p class="del">消えるもの：物語の進み・愛情度・ステータス・選んだ道・颯からの贈り物</p><p class="keep">残るもの：見た結末・修行の記録</p>'+
     '<button class="yes" id="tnaYes">消して、はじめから</button><button class="no" id="tnaNo">やめる</button></div>';
   document.body.appendChild(d);
   const close=()=>d.remove();
@@ -3127,7 +3129,7 @@ function hbDayCard(it,i){
   const H=hbSV(), card=$('card');
   if(!H.seen[it.n]){ H.seen[it.n]=1; if(it.n>1) H.ki=Math.min(100,H.ki+HB_NIGHT_KI); persist(); }
   card.querySelector('.t1').innerHTML=hbMoonHtml(it.n); card.querySelector('.t2').textContent=HB_KAN[it.n]+'日目';
-  card.querySelector('.cst').innerHTML=it.n===1?'満月の夜まで、十二日。<br><small>画面の上に、ソラのステータスが出る。修行や問いかけに答えるほど、上がっていく。</small>'+(hbMakoto()?'<br><b style="color:#ffd76a">🔖 八つの道を見とどけた。この十二日は、ステータスがいちばん伸びやすい。</b>':''):(it.n>=HB_DAYS?'今宵、時のさけめが開く。':'一晩ねむって、気力が少しもどった。（気力 ＋'+HB_NIGHT_KI+'）<br><small>しっかりもどすには、夕刻に「休む」。</small>');
+  card.querySelector('.cst').innerHTML=it.n===1?'満月の夜まで、十二日。<br><small>画面の上に、ソラのステータスが出る。修行や問いかけに答えるほど、上がっていく。</small>':(it.n>=HB_DAYS?'今宵、時のさけめが開く。':'一晩ねむって、気力が少しもどった。（気力 ＋'+HB_NIGHT_KI+'）<br><small>しっかりもどすには、夕刻に「休む」。</small>');
   card.classList.add('show'); $('box').style.visibility='hidden'; $('letter').classList.remove('show');
 }
 /* 物語の中の修行・問いかけで上がる分 */
@@ -3310,7 +3312,7 @@ function hbFreeOpen(n, msg){
     if(H.gam[n]>0) return hbGambleOpen(n, HB_GAMBLE[H.gam[n]-1]); }
   const lead = msg || (first ? '（夕刻。颯は「夕餉までは、好きに過ごせ」と言った。）<br>（何をしよう。……一日に、できるのは一つだけだ。）' : ['（夕刻。夕餉まで、まだ時間がある。）','（日がかたむいてきた。何をしようか。）','（夕焼けが、山を赤く染めている。）'][n%3]);
   const spToday=HB_PLACE.some(p=>hbSpKey(n,p.k));
-  hbScreen(n, 'ub06_pose1', lead+(hbMakoto()?'<div class="mkRun">🔖 本当の道の十二日 ― ステータスが、いちばん伸びやすい</div>':'')+(hbBentText()?'<div class="hbBent">📈 伸びやすい力：'+hbBentText()+'</div>':'')+(H.ki<30?'<br><b style="color:#a01a1a">（体が重い……。今日は、何をしても、うまくいかない気がする。）</b>':'')+'<div class="askDo">― 何をする？ ―</div>',
+  hbScreen(n, 'ub06_pose1', lead+(hbBentText()?'<div class="hbBent">📈 伸びやすい力：'+hbBentText()+'</div>':'')+(H.ki<30?'<br><b style="color:#a01a1a">（体が重い……。今日は、何をしても、うまくいかない気がする。）</b>':'')+'<div class="askDo">― 何をする？ ―</div>',
     '<div class="sTrain cmd">'+
       '<button data-c="train">🥋 修行する<small>気力を大きく使う。正解が多いほど、えらんだ力が大きく伸びる</small><small class="cst">'+hbKiTag('−25〜35')+hbFu(hbTrainBad())+'</small></button>'+
       '<button data-c="out">🚶 出かける<small>山や村を歩く。不運は起こりやすいが、うまくいけば大きく伸びる</small><small class="cst">'+hbKiTag('−10〜20')+(()=>{ const ps=HB_PLACE.map(p=>hbBadPct(p.ev.concat(HB_AFF_EV[p.k]||[]),p.rel,'out')), lo=Math.min(...ps), hi=Math.max(...ps); return '<span class="fu'+(hi>=30?' hi':'')+'">☔ 不運 '+lo+'〜'+hi+'%</span>'; })()+'</small></button>'+
@@ -3368,7 +3370,7 @@ function hbOutcome(n, tier, head, rows, note){
   { const H=hbSV(); H.pend={n, kind:'res', tier, head, rows, note}; persist(); }
   const T=HB_TIER[tier]||HB_TIER.good;
   const list=rows.length?rows.map(([nm,v])=>v==null?'<div class="hbRes sp">'+esc(nm)+'</div>':'<div class="hbRes '+(v>0?'up':'dn')+'"><span>'+esc(nm)+'</span><b>'+(v>0?'↑ ＋'+v:'↓ −'+(-v))+'</b></div>').join(''):'<div class="hbRes sp">（何も変わらなかった）</div>';
-  const bell=hbSV().rt&&hbSV().rt[n]?'<div class="hbBell">🔔 ちりん……と、どこかで鈴の音がした。<small>（今日は、これが正しい道だった気がする）</small></div>':'';
+  const bell=hbSV().rt&&hbSV().rt[n]?'<div class="hbBell">🔔 ちりん……と、どこかで鈴の音がした。</div>':'';
   hbScreen(n, tier==='great'?'ub06_pose2':(tier==='bad'||tier==='fail')?'ub06_defense':null, '<div class="hbHead">'+esc(head)+'</div><div class="hbTier '+T.c+'">'+T.n+'</div>'+(note?'<div class="hbLn">'+note+'</div>':'')+'<div class="hbResL">'+list+'</div>',
     bell+'<button class="sBtn" id="hbGo">夜へ ▶</button>');
   $('hbGo').onclick=()=>hbFreeDone(n);
@@ -3519,11 +3521,11 @@ function hbTalk(n){
 }
 /* ---------- ステータスを見る・ことのはの仲間にする ---------- */
 function hbReached(){ return (DAY_AT[steps[Math.min(SV.maxPos||0,steps.length-1)]]||0)>=HB_DAYS; }
-function hbRegister(){
+function hbRegister(atG){
   const H=hbSV(), name=heroName();
-  const info={id:'hero', name, rank:hbTotalRank(H.st), stats:Object.assign({},H.st), pct:hbPct(H.st), ts:Date.now()};
+  const info={id:'hero', name, rank:hbTotalRank(H.st), stats:Object.assign({},H.st), pct:hbPct(H.st), ts:Date.now(), atG:atG||(H.reg&&H.reg.atG)||4}; /* atG：仲間になった学年（1〜3＝その学年の終わり、4＝満月の日まで） */
   try{ localStorage.setItem(HB_DESHI_LSKEY, JSON.stringify(info)); }catch(e){}
-  H.reg={st:Object.assign({},H.st), ts:info.ts}; persist();
+  H.reg={st:Object.assign({},H.st), ts:info.ts, atG:info.atG}; persist();
 }
 function hbStatusHtml(compact){
   const H=hbSV(), r=hbTotalRank(H.st), ok=hbReached();
@@ -3531,15 +3533,12 @@ function hbStatusHtml(compact){
   return '<div class="hbStat"><div class="hbStT">'+esc(heroName())+'のステータス　総合 <span class="rk rk'+r+'">'+r+'</span></div>'+
     (compact?'<div class="sStats" style="margin:4px 0">'+hbCells(H.st)+'</div>':'')+(compact?[]:HB_KEYS).map(k=>{ const v=H.st[k], rk=hbRank(v); return '<div class="hbRow"><span class="nm">'+HB_NAME[k]+'</span><span class="rk rk'+rk+'">'+rk+'</span><i><b style="width:'+v+'%"></b></i><em>'+v+'</em><small>→ ことのはの'+HB_KOTONOHA_NAME[HB_TO_KOTONOHA[k]]+'　／　'+how[k]+'</small></div>'; }).join('')+
     (hbBentText()?'<div class="hbBent">📈 伸びやすい力（分かれ道で変わる）：<br>'+hbBentText()+'</div>':'<div class="hbBent">📈 伸びやすい力：中1・中2の分かれ道で選んだ道によって変わる</div>')+
-    '<div class="mkRun">🧭 見とどけた道 '+Math.min(8,branchSeen())+' / 8：伸び ×'+hbExpMul().toFixed(2)+(hbMakoto()?'　🔖 本当の道：さらに ×'+HB_MAKOTO_MUL:'')+'</div>'+
-    '<p style="font-size:12px;margin:4px 0;opacity:.85">⛰️ 値が高くなるほど、少しずつ上がりにくくなる。はじめの周回では、満点で答えても5つとも100にはならない。いろいろな道を見とどけるほど伸びやすくなる。5つとも100になるのは、ただ一つの正しい道筋（鈴の道）をたどり、一つもまちがえずに満月の夜をむかえたときだけ。</p>'+
-    '<div class="hbBent">🔔 鈴の道しるべ（見つけた正しい行動）<br>'+Object.keys(HB_ROUTE).map(d=>'<small>'+HB_KAN[d]+'日目：'+(SV.bell&&SV.bell[d]?(HB_CLUE[d]?'「'+HB_CLUE[d].w+'」（'+HB_CLUE[d].m+'）→ ':'')+hbActName(SV.bell[d]):'？？？')+(H.rt&&H.rt[d]?' 🔔':'')+'</small>').join('<br>')+
-      '<br><small>この周回：鈴の音 '+hbRouteN()+' / 9　まちがい '+(H.miss||0)+'</small></div>'+
-    '<p style="font-size:13px;margin:4px 0">✨ 特別な出来事　'+Object.keys(H.sp||{}).length+' / '+Object.keys(HB_SP).length+'</p>'+
+    /* 見とどけた道の伸び・五つとも100になる条件・鈴の道しるべ・特別な出来事は出さない（2026-12-29 教員の指示「正しい行動は存在しない」） */
     '<p class="hbStP">ことのはの仲間にすると：<b>'+esc(hbPctText(H.st))+'</b><br><small>（20ごとに＋1％、1つ5％まで）</small></p>'+
     (H.reg?HB_REG_DONE()
        :ok?'<button class="gBtn" id="hbReg">ことのはの仲間にする</button>'
-       :'<p style="font-size:14px;opacity:.85">十二日目（満月の日）まで物語を進めると、知識ドリルDXの「ことのは」の仲間にできる。</p>')+'</div>';
+       :compact?'' /* 学年の終わりの画面には、別に「仲間にして、物語を続ける」がある */
+       :'<p style="font-size:14px;opacity:.85">学年の範囲の終わりか、十二日目（満月の日）まで物語を進めると、知識ドリルDXの「ことのは」の仲間にできる。</p>')+'</div>';
 }
 function HB_REG_DONE(){ return '<p class="eReg">🤝 '+esc(heroName())+'は、ことのはの仲間になっている。<br><small>ステータスが上がると、仲間も自動で強くなる（いま：'+esc(hbPctText(hbSV().st))+'）</small></p>'; }
 function hbBindReg(root, after){ const b=root.querySelector('#hbReg'); if(!b) return; b.onclick=e=>{ e.stopPropagation(); hbRegister(); b.disabled=true; b.textContent='✅ 仲間にした！ これからは、ステータスが上がると仲間も自動で強くなる'; after&&after(); }; }
