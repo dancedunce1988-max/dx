@@ -23,7 +23,8 @@
      2026-12-30、教員の指示（遊んでみて「延々と続くのがつらい」「制限時間で慌てるストレス・ギミックに触る余裕がない」「図鑑がすぐ埋まりそう」）で、
      ライフ制・制限時間・途中で難しくなる仕組みをやめ、①1回＝鏡餅1つで終わる ②杵は答えるまで上で待つ ③難易度は最初に選ぶ、にした。
      ハマる仕組み（だるま落としの「だるまの種類ごとの爆発」から発想、教員の指示）：
-       ・できる餅は全50種類（定番の餅＋創作の餅）。できる順はランダムだが、まだ持っていない種類から出るので被らない。餅図鑑で集める。
+       ・できる餅は全50種類（定番の餅＋創作の餅）。できる順はランダムだが、まだ持っていない種類から出るので被らない。
+         図鑑は級ごとに分かれ、その級でつかないと、その級の餅はできない（初級13・中級13・上級12・達人12）。餅図鑑で集める。
        ・積んだ餅をタップすると、焼き餅のように「ぷくー…ぱんっ！」とはじける（種類ごとに はじけ方がちがう）。すぐ ふっかつする。
      杵は横杵：柄の先の頭の「端の面」で、臼の真ん中のもちをつく。 -->
 <style>
@@ -101,6 +102,7 @@ header .lv{background:#fff3;border-radius:10px;padding:1px 8px;font-size:13px}
 .zc canvas{width:100%;height:auto;display:block}
 .zc b{display:block;font-size:12px}
 .zc .rr{display:block;font-size:10px;color:#a98f63}
+.zh{grid-column:1/-1;text-align:left;font-weight:bold;color:var(--red);font-size:14px;border-bottom:2px solid #e3cfa8;margin-top:6px;padding:2px 2px}
 .zc.no{background:#f1ebe0;color:#9a8a70}
 .zc .fx{color:#8a6a3a}
 .ztip{font-size:12.5px;color:#7a5a2a;text-align:left;background:#fff;border-radius:8px;padding:6px 10px;line-height:1.6}
@@ -138,7 +140,7 @@ header .lv{background:#fff3;border-radius:10px;padding:1px 8px;font-size:13px}
       <ul class="rules">
         <li>杵（きね）が上がったら、ことわざの（　）に入ることばや、ことわざの意味を選んで、もちに入れよう。<b>時間制限はない</b>よ。</li>
         <li>正解すると「ぺったん！」。<b>5回こねると餅が1つ</b>。<b>餅3つで鏡餅</b>のできあがり（1回はここまで）。</li>
-        <li>できる餅は<b>全50種類</b>。どれができるかはお楽しみ。同じ餅は被らないよ！</li>
+        <li>できる餅は<b>全50種類</b>。<b>級ごとに、できる餅がちがう</b>（どの級の餅も、その級でつかないとできない）。同じ餅は被らないよ！</li>
         <li>積んだ餅を<b>タップ</b>すると、焼き餅みたいにふくらんで…？</li>
       </ul>
       <div class="lvsel" id="lvsel"></div>
@@ -169,7 +171,7 @@ header .lv{background:#fff3;border-radius:10px;padding:1px 8px;font-size:13px}
     <div class="panel">
       <h2>餅図鑑</h2>
       <div class="sub" id="zkCount"></div>
-      <div class="ztip">どの餅ができるかは、ついてみてのお楽しみ。まだ持っていない餅ができるので、同じ餅は被らないよ。全50種類をあつめよう。積んだ餅をタップすると、種類ごとにちがうはじけ方をするよ。</div>
+      <div class="ztip">級ごとに、できる餅がちがうよ（初級13・中級13・上級12・達人12種類）。その級でまだ持っていない餅ができるので、同じ餅は被らない。全部の級をついて、50種類をあつめよう。積んだ餅をタップすると、種類ごとにちがうはじけ方をするよ。</div>
       <div class="zgrid" id="zgrid"></div>
       <button class="big" id="zkClose">とじる</button>
     </div>
@@ -338,6 +340,19 @@ const KINDS=[
  {id:"kami",  name:"もち大明神",  base:"#fff3c4",sh:"#d4a017",top:"char",ch:"神",fx:"rainbow", fn:"ご利益シャワー", r:1}
 ];
 const FN_COL="#8a4a1a";
+/* 餅図鑑は級ごとに分ける（2026-12-30、教員の指示：「それぞれの級をやらないと埋まらないように」）。
+   その級でつくと、その級の餅だけができる。初級13・中級13・上級12・達人12＝50種類。 */
+const KIND_LV={
+  1:["shiro","mame","kohaku","yomogi","awa","kibi","hiyoko","panda","heart","suika","soda","yukidaruma","daruma"],
+  2:["goma","kinako","anko","sakura","isobe","choco","natto","yuzu","maneki","obake","kingyo","takoyaki","kujira"],
+  3:["zunda","ichigo","kuri","matcha","shichimi","curry","oni","tengu","kyoryu","robo","ninja","hanabi"],
+  4:["kogane","usagi","yukimi","hinode","takara","kaminari","fuji","tai","hoshizora","niji","rikishi","kami"]
+};
+Object.keys(KIND_LV).forEach(l=>KIND_LV[l].forEach(id=>{ const k=KINDS.find(x=>x.id===id); if(k) k.lv=+l; }));
+// 図鑑の並び（級ごと）と番号
+const ZUKAN_ORDER=[1,2,3,4].flatMap(l=>KINDS.map((k,i)=>i).filter(i=>KINDS[i].lv===l));
+const lvKinds=l=>KINDS.map((k,i)=>i).filter(i=>KINDS[i].lv===l);
+const lvCount=(z,l)=>lvKinds(l).filter(i=>z.got[KINDS[i].id]).length;
 
 const LV_NAME=["","初級","中級","上級","達人"];
 const KNEADS=5, ROUND_MOCHI=3, IMI_RATE=0.35;
@@ -424,7 +439,7 @@ let selLv=1;
 try{ selLv=Math.min(4,Math.max(1,loadZukan().lv||1)); }catch(e){}
 const LV_SUB=["","定番のことわざ","中学生向け","高校生向け","故事成語も"];
 function renderLvSel(){
-  $("lvsel").innerHTML=[1,2,3,4].map(l=>`<button class="${l===selLv?"on":""}" data-l="${l}">${LV_NAME[l]}<small>${LV_SUB[l]}</small></button>`).join("");
+  $("lvsel").innerHTML=[1,2,3,4].map(l=>`<button class="${l===selLv?"on":""}" data-l="${l}">${LV_NAME[l]}<small>${LV_SUB[l]}・図鑑 ${lvCount(loadZukan(),l)}/${lvKinds(l).length}</small></button>`).join("");
   $("lvsel").querySelectorAll("button").forEach(b=>b.onclick=()=>{ selLv=+b.dataset.l; const z=loadZukan(); z.lv=selLv; saveZukan(z); renderLvSel(); });
 }
 function startGame(){
@@ -591,11 +606,12 @@ cv.addEventListener("pointerdown",e=>{
 
 /* ===== 餅の種類を決める（すばやさ・ミスなし・問題のむずかしさ） ===== */
 function wpick(w){ const s=w.reduce((a,b)=>a+b,0); let x=Math.random()*s; for(let i=0;i<w.length;i++){ x-=w[i]; if(x<0) return i; } return w.length-1; }
-// できる順はランダム。ただし、まだ持っていない種類から選ぶので被らない（2026-12-30、教員の指示）。全50種類そろったあとは、どれでもランダム
+// できる順はランダム。ただし、まだ持っていない種類から選ぶので被らない（2026-12-30、教員の指示）。
 function pickKind(){
-  const z=loadZukan();
-  const pool=KINDS.map((k,i)=>i).filter(i=>!z.got[KINDS[i].id]);
-  const from=pool.length?pool:KINDS.map((k,i)=>i);
+  // 選んだ級の餅だけができる。その級でまだ持っていない種類から選ぶ（その級がそろったら、その級の中でランダム）
+  const z=loadZukan(), mine=lvKinds(G.level);
+  const pool=mine.filter(i=>!z.got[KINDS[i].id]);
+  const from=pool.length?pool:mine;
   return from[Math.floor(Math.random()*from.length)];
 }
 let toastTimer=0;
@@ -697,7 +713,7 @@ function finishMochi(){
   const top=towerSlot(G.mochi-1,G.mochi).y;
   if(isNew) spray(TOWER_X,top,24,{cols:["#fff59d","#ffffff","#ffd54f"],r:1.8,speed:220,g:40,omni:true});
   addFloat(`${k.name} できた！`,TOWER_X-40,Math.max(56,top-28),FN_COL,20);
-  if(isNew) toast(`<span class="nw">NEW!</span>${esc(k.name)}<small>餅図鑑 ${zukanCount(z)}/${KINDS.length}　タップすると「${esc(k.fn)}」</small>`);
+  if(isNew) toast(`<span class="nw">NEW!</span>${esc(k.name)}<small>${LV_NAME[k.lv]}の餅 ${lvCount(z,k.lv)}/${lvKinds(k.lv).length}　タップすると「${esc(k.fn)}」</small>`);
   newGrains(); anim.lump=0.01; hud();
   setPhase("afterComplete");
 }
@@ -736,12 +752,14 @@ function showResult(){
 function openZukan(){
   const z=loadZukan();
   $("zkCount").textContent=`あつめた種類 ${zukanCount(z)}/${KINDS.length}　（はじけさせた回数 ${z.pops||0}回）`;
-  $("zgrid").innerHTML=KINDS.map((k,i)=>{
-    const got=z.got[k.id];
-    return `<div class="zc${got?"":" no"}"><canvas data-k="${i}" width="180" height="110"></canvas>
-      <span class="rr">No.${i+1}</span><b>${got?esc(k.name):"？？？"}</b>
-      ${got?`<span class="fx">${esc(k.fn)}</span><br>${got}個`:""}</div>`;
-  }).join("");
+  let no=0;
+  $("zgrid").innerHTML=[1,2,3,4].map(l=>`<div class="zh">${LV_NAME[l]}の餅　${lvCount(z,l)}/${lvKinds(l).length}${lvCount(z,l)===lvKinds(l).length?"　★そろった！":""}</div>`+
+    lvKinds(l).map(i=>{
+      const k=KINDS[i], got=z.got[k.id]; no++;
+      return `<div class="zc${got?"":" no"}"><canvas data-k="${i}" width="180" height="110"></canvas>
+        <span class="rr">No.${no}</span><b>${got?esc(k.name):"？？？"}</b>
+        ${got?`<span class="fx">${esc(k.fn)}</span><br>${got}個`:`<span class="fx">${LV_NAME[l]}でつくと…</span>`}</div>`;
+    }).join("")).join("");
   $("zgrid").querySelectorAll("canvas").forEach(c=>{
     const k=KINDS[+c.dataset.k], x=c.getContext("2d");
     x.scale(2,2);
@@ -751,7 +769,7 @@ function openZukan(){
   $("zukan").classList.remove("hide");
 }
 $("zkBtn1").onclick=openZukan; $("zkBtn2").onclick=openZukan;
-$("zkClose").onclick=()=>{ $("zukan").classList.add("hide"); showBest(); };
+$("zkClose").onclick=()=>{ $("zukan").classList.add("hide"); showBest(); renderLvSel(); };
 
 /* ===== 描画 ===== */
 function draw(){
