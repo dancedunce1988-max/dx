@@ -20828,6 +20828,8 @@ const MG_SAVE_KEYS = [
   {key:"nobiru_records_v1",         label:"伸びる読解（前回との比較の記録）"},
   {key:"kotowaza_mochitsuki_best_v1", label:"餅は餅屋（ことわざ餅つき）"},   // 2026-12-30〜。これまでの鏡餅の数（rounds）・ついた餅（mochi）・こねた回数（kneads）・レベルごとのノーミス鏡餅（perfect）
   {key:"kotowaza_mochitsuki_zukan_v1", label:"餅は餅屋（餅図鑑）"},   // 集めた餅の種類ごとの個数（got）と、はじけさせた回数（pops）
+  {key:"kanyouku_fukuwarai_best_v1", label:"目鼻がつく（慣用句の福笑い）"},   // 2026-12-30〜。これまでの回数（rounds）・作った顔（faces）・レベルごとのノーミス（perfect）
+  {key:"kanyouku_fukuwarai_zukan_v1", label:"目鼻がつく（顔図鑑）"},   // 集めた顔の種類ごとの個数（got）と、変顔させた回数（hen）
   {key:"tengu_deshi_story_v1",      label:"常世山の天狗（天狗の弟子）"},   // 2026-12-29〜（教員の指示）。物語の進み・見た結末・満月までの十二日のステータス・セーブ枠を1つのキーにまとめている   // nobiru/records.js。本体の記録(st)の外にあるので一緒に引きつぐ   // ミニゲームではないが、本体の記録(st)の外にあるので一緒に引きつぐ（2026-11-19、教員の指示）
   // 設定・旧版の記録・今日のミニゲーム（sub）
   {key:"daruma_kokkaku_best_v1",          label:"だるま落とし（旧版のベスト記録）", sub:true},
@@ -21464,6 +21466,8 @@ function adminMgSummary(key, raw){
     case "gihou_madousho_v1": return `Lv.${adminGihouLevel(o.exp||0)}・龍 ${n(o.dragons)}/${ADMIN_GIHOU_DRAGONS.length}・実績 ${n(o.achv)}/${ADMIN_GIHOU_ACHV.length}・撃退 ${o.clears||0}回`;
     case "kotowaza_mochitsuki_best_v1": return `鏡餅 ${o.rounds||0}個・ついた餅 ${o.mochi||0}個（${o.kneads||0}回こねた）`;
     case "kotowaza_mochitsuki_zukan_v1": return `餅図鑑 ${Object.keys(o.got||{}).filter(k => k !== "kanban").length}/50種類${(o.got||{}).kanban ? "＋幻の餅" : ""}・はじけさせた ${o.pops||0}回`;   // kanban＝幻の餅（50種類そろったときだけできる）
+    case "kanyouku_fukuwarai_best_v1": return `福笑い ${o.rounds||0}回・作った顔 ${o.faces||0}個`;
+    case "kanyouku_fukuwarai_zukan_v1": return `顔図鑑 ${Object.keys(o.got||{}).filter(k => k !== "kami").length}/50種類${(o.got||{}).kami ? "＋幻の顔" : ""}・変顔させた ${o.hen||0}回`;   // kami＝幻の顔（50種類そろったときだけできる）
     case "enro_run_v1": return `ゴール ${o.clears||0}回・最長 ${o.bestKm||0}km`;
     case "tsunagi_bashi_v1": return `踏破 ${n(o.clear)}か所${o.ch90Best ? `・最高 ${o.ch90Best}本` : ""}`;
     case "kokugo_kotodama_shoko_v1": return `巻のクリア ${Object.values(o.kanClears||{}).filter(v => v > 0).length}・挑戦 ${o.plays||0}回`;
@@ -24764,6 +24768,7 @@ function showSideQuestMenu(){
   html += ninpouMenuHtml();   // 活用忍伝 ―変化ノ極意―（動詞の活用、2026-11-23〜、試作）
   html += hinshiGoMenuHtml(); // 品詞でGO（品詞の分類、2026-11-26〜、試作・管理者の端末だけ）
   html += mochitsukiMenuHtml(); // 餅は餅屋（ことわざの穴埋め、2026-12-30〜）
+  html += fukuwaraiMenuHtml(); // 目鼻がつく（慣用句の福笑い、2026-12-30〜）
   html += `</div>`;   // .mg-grid ここまで
   html += `<div class="btn-row" style="justify-content:center; margin-top:10px">
     <button class="btn secondary" onclick="showHome()">戻る</button>
@@ -24950,6 +24955,14 @@ function mochitsukiMenuHtml(){
   return mgTextCardHtml("🍡", "餅は餅屋", "ことわざの答えをもちに入れて、ぺったん！ 餅3つで鏡餅。全50種類の餅を集めよう", true, "", "openMochitsuki()");
 }
 function openMochitsuki(){ mgGoWithPass("mochitsuki", "kotowaza_mochitsuki.html"); }
+/* 目鼻がつく（kanyouku_fukuwarai.html、2026-12-30〜、教員の指示：「餅は餅屋」と似せた慣用句のゲーム。モチーフは福笑い）。
+   正解すると顔のパーツ（まゆ・目・鼻・口・ほっぺ）が台紙にはりつき、まちがえると福笑いのようにずれて落ちる。5問で顔1つ、顔3つで1回が終わる。
+   流れ・級（初級〜達人・ミックス）・図鑑（全50種類＋幻の1種）は餅は餅屋と同じ。完成した顔をタップすると変顔をする。
+   記録は kanyouku_fukuwarai_best_v1（回数・作った顔）と kanyouku_fukuwarai_zukan_v1（顔図鑑）。ジャンルのレベルには書き置きしない。バナー画像はまだないので文字のカード。 */
+function fukuwaraiMenuHtml(){
+  return mgTextCardHtml("😄", "目鼻がつく", "慣用句に答えて、福笑いの顔にパーツをぴたっ！ 顔3つで福が来る。全50種類の顔を集めよう", true, "", "openFukuwarai()");
+}
+function openFukuwarai(){ mgGoWithPass("fukuwarai", "kanyouku_fukuwarai.html"); }
 /* 天狗の弟子 ―言の葉の山―（tengu_deshi.html、2026-12-18〜試作、教員の指示）。入口は隠す：
    見出しの「知識ドリルDX」を続けて10回タップしたときだけ開く（前のタップから1.5秒あいたら数え直し）。
    天狗の修行で正解すると「古文の言葉」（kobun）・仮名遣い道場は「歴史的仮名遣い」（kanazukai）が＋1（MG_LVUP_CATS）。 */
