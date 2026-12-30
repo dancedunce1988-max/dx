@@ -20830,8 +20830,7 @@ const MG_SAVE_KEYS = [
   {key:"kotowaza_mochitsuki_zukan_v1", label:"餅は餅屋（餅図鑑）"},   // 集めた餅の種類ごとの個数（got）と、はじけさせた回数（pops）
   {key:"kanyouku_fukuwarai_best_v1", label:"目鼻がつく（慣用句の福笑い）"},   // 2026-12-30〜。これまでの回数（rounds）・作った顔（faces）・レベルごとのノーミス（perfect）
   {key:"kanyouku_fukuwarai_zukan_v1", label:"目鼻がつく（顔図鑑）"},
-  {key:"kanji_machi_best_v1",       label:"漢字の町（部首のプレゼント配り）"},   // 2026-12-30〜。これまでの夜の数（nights）・届けた数（delivered）・最高のトナカイ（deer）・道ごとのノーミスの夜（perfect）
-  {key:"kanji_machi_town_v1",       label:"漢字の町（町：家族になった漢字）"},   // 家族になった漢字（got：「漢字|部首名」ごとの届けた回数）と、届けた熟語便（juku）   // 集めた顔の種類ごとの個数（got）と、変顔させた回数（hen）
+  {key:"kanji_machi_v2",            label:"漢字の町（部首のプレゼント配り）"},   // 2026-12-30〜。見たよい結末（clear：mura1〜shi3）・町ごとの最高点（best）・遊んだ回数（plays）・届けた数（delivered）・最高のトナカイ（deer）   // 集めた顔の種類ごとの個数（got）と、変顔させた回数（hen）
   {key:"tengu_deshi_story_v1",      label:"常世山の天狗（天狗の弟子）"},   // 2026-12-29〜（教員の指示）。物語の進み・見た結末・満月までの十二日のステータス・セーブ枠を1つのキーにまとめている   // nobiru/records.js。本体の記録(st)の外にあるので一緒に引きつぐ   // ミニゲームではないが、本体の記録(st)の外にあるので一緒に引きつぐ（2026-11-19、教員の指示）
   // 設定・旧版の記録・今日のミニゲーム（sub）
   {key:"daruma_kokkaku_best_v1",          label:"だるま落とし（旧版のベスト記録）", sub:true},
@@ -21469,8 +21468,7 @@ function adminMgSummary(key, raw){
     case "kotowaza_mochitsuki_best_v1": return `鏡餅 ${o.rounds||0}個・ついた餅 ${o.mochi||0}個（${o.kneads||0}回こねた）`;
     case "kotowaza_mochitsuki_zukan_v1": return `餅図鑑 ${Object.keys(o.got||{}).filter(k => k !== "kanban").length}/50種類${(o.got||{}).kanban ? "＋幻の餅" : ""}・はじけさせた ${o.pops||0}回`;   // kanban＝幻の餅（50種類そろったときだけできる）
     case "kanyouku_fukuwarai_best_v1": return `福笑い ${o.rounds||0}回・作った顔 ${o.faces||0}個`;
-    case "kanji_machi_best_v1": return `配達 ${o.nights||0}夜・届けたプレゼント ${o.delivered||0}個・最高トナカイ ${o.deer||0}頭`;
-    case "kanji_machi_town_v1": return `町の人口 ${Object.keys(o.got||{}).length}/718・明かりのついた家 ${new Set(Object.keys(o.got||{}).map(k => k.split("|")[1])).size}/161・熟語便 ${Object.keys(o.juku||{}).length}/54`;
+    case "kanji_machi_v2": { const b = o.best || {}; return `お話 ${Object.keys(o.clear||{}).length}/9話・最高点 村${b.mura||0}／町${b.machi||0}／市${b.shi||0}・配達 ${o.plays||0}回`; }
     case "kanyouku_fukuwarai_zukan_v1": return `顔図鑑 ${Object.keys(o.got||{}).filter(k => k !== "kami").length}/50種類${(o.got||{}).kami ? "＋幻の顔" : ""}・変顔させた ${o.hen||0}回`;   // kami＝幻の顔（50種類そろったときだけできる）
     case "enro_run_v1": return `ゴール ${o.clears||0}回・最長 ${o.bestKm||0}km`;
     case "tsunagi_bashi_v1": return `踏破 ${n(o.clear)}か所${o.ch90Best ? `・最高 ${o.ch90Best}本` : ""}`;
@@ -24969,11 +24967,11 @@ function fukuwaraiMenuHtml(){
 }
 function openFukuwarai(){ mgGoWithPass("fukuwarai", "kanyouku_fukuwarai.html"); }
 /* 漢字の町（kanji_machi.html、2026-12-30〜、教員の指示：サンタのプレゼント配りをモチーフに、部首と熟語の構成で。餅は餅屋に似すぎないように）。
-   ソリの漢字を、その部首の家（表札が選択肢）の煙突に落とす。1晩＝プレゼント10個（部首8・熟語便2）。まちがえたものは袋にもどって再配達。
-   続けて正解するとトナカイがふえる。届けた漢字はその部首の家の家族になり、町に明かりがふえていく（ランダムの図鑑ではない）。
-   記録は kanji_machi_best_v1 と kanji_machi_town_v1。ジャンルのレベルには書き置きしない。バナー画像はまだないので文字のカード。 */
+   2026-12-30 作り直し（教員の指示）：やさし村（初級）・ふつう町（中級）・むず市（上級）に3話ずつのお話。お話のあと、制限時間の中で
+   部首の家（表札が選択肢）の煙突にプレゼントを届け、目標の数を届けるとよい結末が見られる。点数はYOMUの打と同じく、速さとれんぞくでのびる。
+   記録は kanji_machi_v2。ジャンルのレベルには書き置きしない。バナー画像はまだないので文字のカード。 */
 function kanjiMachiMenuHtml(){
-  return mgTextCardHtml("🎅", "漢字の町", "サンタになって、漢字のプレゼントを部首の家の煙突へ！ 届けた漢字は家族になって、町に明かりがふえていく", true, "", "openKanjiMachi()");
+  return mgTextCardHtml("🎅", "漢字の町", "サンタになって、漢字のプレゼントを部首の家の煙突へ！ 夜明けまでに届けて、村・町・市のお話を進めよう", true, "", "openKanjiMachi()");
 }
 function openKanjiMachi(){ mgGoWithPass("kanjimachi", "kanji_machi.html"); }
 /* 天狗の弟子 ―言の葉の山―（tengu_deshi.html、2026-12-18〜試作、教員の指示）。入口は隠す：
