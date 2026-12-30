@@ -23,7 +23,7 @@
      2026-12-30、教員の指示（遊んでみて「延々と続くのがつらい」「制限時間で慌てるストレス・ギミックに触る余裕がない」「図鑑がすぐ埋まりそう」）で、
      ライフ制・制限時間・途中で難しくなる仕組みをやめ、①1回＝鏡餅1つで終わる ②杵は答えるまで上で待つ ③難易度は最初に選ぶ、にした。
      ハマる仕組み（だるま落としの「だるまの種類ごとの爆発」から発想、教員の指示）：
-       ・できる餅は全50種類（定番の餅＋創作の餅）。どれができるかは完全にランダムで、餅図鑑で集める。
+       ・できる餅は全50種類（定番の餅＋創作の餅）。できる順はランダムだが、まだ持っていない種類から出るので被らない。餅図鑑で集める。
        ・積んだ餅をタップすると、焼き餅のように「ぷくー…ぱんっ！」とはじける（種類ごとに はじけ方がちがう）。すぐ ふっかつする。
      杵は横杵：柄の先の頭の「端の面」で、臼の真ん中のもちをつく。 -->
 <style>
@@ -138,7 +138,7 @@ header .lv{background:#fff3;border-radius:10px;padding:1px 8px;font-size:13px}
       <ul class="rules">
         <li>杵（きね）が上がったら、ことわざの（　）に入ることばや、ことわざの意味を選んで、もちに入れよう。<b>時間制限はない</b>よ。</li>
         <li>正解すると「ぺったん！」。<b>5回こねると餅が1つ</b>。<b>餅3つで鏡餅</b>のできあがり（1回はここまで）。</li>
-        <li>できる餅は<b>全50種類</b>。どれができるかは、ついてみてのお楽しみ！</li>
+        <li>できる餅は<b>全50種類</b>。どれができるかはお楽しみ。同じ餅は被らないよ！</li>
         <li>積んだ餅を<b>タップ</b>すると、焼き餅みたいにふくらんで…？</li>
       </ul>
       <div class="lvsel" id="lvsel"></div>
@@ -169,7 +169,7 @@ header .lv{background:#fff3;border-radius:10px;padding:1px 8px;font-size:13px}
     <div class="panel">
       <h2>餅図鑑</h2>
       <div class="sub" id="zkCount"></div>
-      <div class="ztip">どの餅ができるかは、ついてみてのお楽しみ（どの餅も同じくらいできる）。全50種類をあつめよう。積んだ餅をタップすると、種類ごとにちがうはじけ方をするよ。</div>
+      <div class="ztip">どの餅ができるかは、ついてみてのお楽しみ。まだ持っていない餅ができるので、同じ餅は被らないよ。全50種類をあつめよう。積んだ餅をタップすると、種類ごとにちがうはじけ方をするよ。</div>
       <div class="zgrid" id="zgrid"></div>
       <button class="big" id="zkClose">とじる</button>
     </div>
@@ -591,7 +591,13 @@ cv.addEventListener("pointerdown",e=>{
 
 /* ===== 餅の種類を決める（すばやさ・ミスなし・問題のむずかしさ） ===== */
 function wpick(w){ const s=w.reduce((a,b)=>a+b,0); let x=Math.random()*s; for(let i=0;i<w.length;i++){ x-=w[i]; if(x<0) return i; } return w.length-1; }
-function pickKind(){ return Math.floor(Math.random()*KINDS.length); }   // どれができるかは完全にランダム
+// できる順はランダム。ただし、まだ持っていない種類から選ぶので被らない（2026-12-30、教員の指示）。全50種類そろったあとは、どれでもランダム
+function pickKind(){
+  const z=loadZukan();
+  const pool=KINDS.map((k,i)=>i).filter(i=>!z.got[KINDS[i].id]);
+  const from=pool.length?pool:KINDS.map((k,i)=>i);
+  return from[Math.floor(Math.random()*from.length)];
+}
 let toastTimer=0;
 function toast(html){
   $("toast").innerHTML=html; $("toast").classList.add("show");
