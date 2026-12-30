@@ -23,7 +23,7 @@
      ・正解すると、答えの言葉がパーツになって台紙の顔に「ぴたっ」とはりつく。答えが「目」「鼻」「口」「眉」「頬」「歯」「舌」なら、そのパーツがつく（まだついていなければ）。
      ・まちがえると、福笑いのようにパーツが変なところに「ずれて」はりつき、ぽろっと落ちる（パーツは進まない）。
      ・問題は「（　）に入ることば」（意味のヒントつき）と「意味」の2種類。
-     ・できる顔は全50種類（初級13・中級13・上級12・達人12）。その級で作ると、その級の顔ができる。ミックスでは、どの級の顔もできる。まだ持っていない顔から出るので被らない。
+     ・できる顔は全50種類（初級13・中級13・上級12・達人12）。その級で作ると、その級の顔ができる。ミックスでは、どの級の顔もできる。同じ顔が出ることもあるが、まだ持っていない顔は3倍出やすい（1回の中では同じ顔は出ない）。
      ・幻の顔「福笑いの神さま」：図鑑の50種類が全部そろったときだけ、次の1つにできる（図鑑には、手に入れるまで枠も出さない）。
      ・完成して色紙にかざった顔をタップすると、種類ごとに変顔をする（餅は餅屋の「はじける餅」にあたる）。 -->
 <style>
@@ -145,7 +145,7 @@ header .lv{background:#fff3;border-radius:10px;padding:1px 8px;font-size:13px}
         <li>慣用句の（　）に入ることばや、慣用句の意味を選ぼう。<b>時間制限はない</b>よ。</li>
         <li>正解すると、顔のパーツ（まゆ・目・鼻・口・ほっぺ）が台紙に<b>ぴたっ</b>。答えが「目」なら目、「鼻」なら鼻がつく！ まちがえると、福笑いみたいに<b>ずれて</b>落ちちゃう。</li>
         <li><b>5問で顔が1つ</b>完成。<b>顔3つ</b>で1回おしまい。</li>
-        <li>できる顔は<b>全50種類</b>。<b>級ごとに、できる顔がちがう</b>よ。<b>ミックス</b>では、どの級の顔もできる。同じ顔は被らない！</li>
+        <li>できる顔は<b>全50種類</b>。<b>級ごとに、できる顔がちがう</b>よ。<b>ミックス</b>では、どの級の顔もできる。<b>まだ持っていない顔ほど出やすい</b>！</li>
         <li>完成した顔を<b>タップ</b>すると…？</li>
       </ul>
       <div class="lvsel" id="lvsel"></div>
@@ -176,7 +176,7 @@ header .lv{background:#fff3;border-radius:10px;padding:1px 8px;font-size:13px}
     <div class="panel">
       <h2>顔図鑑</h2>
       <div class="sub" id="zkCount"></div>
-      <div class="ztip">級ごとに、できる顔がちがうよ（初級13・中級13・上級12・達人12種類）。その級で作ると、その級の顔ができる。ミックスで作ると、どの級の顔もできる。まだ持っていない顔ができるので、同じ顔は被らない。全50種類をうめると…？</div>
+      <div class="ztip">級ごとに、できる顔がちがうよ（初級13・中級13・上級12・達人12種類）。その級で作ると、その級の顔ができる。ミックスで作ると、どの級の顔もできる。同じ顔が出ることもあるけれど、まだ持っていない顔ほど出やすいよ。全50種類をうめると…？</div>
       <div class="zgrid" id="zgrid"></div>
       <button class="big" id="zkClose">とじる</button>
     </div>
@@ -696,16 +696,17 @@ cv.addEventListener("pointerdown",e=>{
 });
 
 /* ===== 顔の種類を決める ===== */
-// まだ持っていない種類から選ぶので被らない。この回の中でも、同じ顔は出さない。
+// 同じ顔が出てもよいが、まだ持っていない種類は持っている種類の3倍出やすくする（2026-12-30、教員の指示）。1回（顔3つ）の中では、同じ顔は出さない。
+const NEW_WEIGHT=3;
+function wpick(w){ const s=w.reduce((a,b)=>a+b,0); let x=Math.random()*s; for(let i=0;i<w.length;i++){ x-=w[i]; if(x<0) return i; } return w.length-1; }
 function pickKind(){
   const z=loadZukan(), normal=KINDS.map((k,i)=>i).filter(i=>!KINDS[i].secret);
   // 50種類が全部そろっていて、幻の顔をまだ持っていなければ、幻の顔ができる
   if(normal.every(i=>z.got[KINDS[i].id]) && !z.got[KINDS[SECRET].id] && !G.taken.has(SECRET)){ G.taken.add(SECRET); return SECRET; }
   const mine=G.level===MIX?normal:lvKinds(G.level);
-  let pool=mine.filter(i=>!z.got[KINDS[i].id] && !G.taken.has(i));
-  if(!pool.length) pool=mine.filter(i=>!G.taken.has(i));
+  let pool=mine.filter(i=>!G.taken.has(i));
   if(!pool.length) pool=mine;
-  const k=pool[Math.floor(Math.random()*pool.length)];
+  const k=pool[wpick(pool.map(i=>z.got[KINDS[i].id]?1:NEW_WEIGHT))];
   G.taken.add(k); return k;
 }
 let toastTimer=0;

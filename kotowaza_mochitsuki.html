@@ -25,7 +25,7 @@
      ハマる仕組み（だるま落としの「だるまの種類ごとの爆発」から発想、教員の指示）：
      ミックス（2026-12-30〜、教員の指示）：問題は全部の級からランダム。餅は、どの級の餅でもできる（ミックスをがんばれば図鑑が全部うまる）。
      幻の餅「餅屋の看板餅」：図鑑の50種類が全部そろったときだけ、次の1個にできる（図鑑には、手に入れるまで枠も出さない）。
-       ・できる餅は全50種類（定番の餅＋創作の餅）。できる順はランダムだが、まだ持っていない種類から出るので被らない。
+       ・できる餅は全50種類（定番の餅＋創作の餅）。できる順はランダム。同じ餅が出ることもあるが、まだ持っていない種類は3倍出やすい（2026-12-30、教員の指示で「被らない」から変更）。
          図鑑は級ごとに分かれ、その級でつかないと、その級の餅はできない（初級13・中級13・上級12・達人12）。餅図鑑で集める。
        ・積んだ餅をタップすると、焼き餅のように「ぷくー…ぱんっ！」とはじける（種類ごとに はじけ方がちがう）。すぐ ふっかつする。
      杵は横杵：柄の先の頭の「端の面」で、臼の真ん中のもちをつく。 -->
@@ -144,7 +144,7 @@ header .lv{background:#fff3;border-radius:10px;padding:1px 8px;font-size:13px}
       <ul class="rules">
         <li>杵（きね）が上がったら、ことわざの（　）に入ることばや、ことわざの意味を選んで、もちに入れよう。<b>時間制限はない</b>よ。</li>
         <li>正解すると「ぺったん！」。<b>5回こねると餅が1つ</b>。<b>餅3つで鏡餅</b>のできあがり（1回はここまで）。</li>
-        <li>できる餅は<b>全50種類</b>。<b>級ごとに、できる餅がちがう</b>（その級でつくと、その級の餅ができる）。<b>ミックス</b>では、どの級の餅もできるよ。同じ餅は被らない！</li>
+        <li>できる餅は<b>全50種類</b>。<b>級ごとに、できる餅がちがう</b>（その級でつくと、その級の餅ができる）。<b>ミックス</b>では、どの級の餅もできるよ。<b>まだ持っていない餅ほど出やすい</b>！</li>
         <li>積んだ餅を<b>タップ</b>すると、焼き餅みたいにふくらんで…？</li>
       </ul>
       <div class="lvsel" id="lvsel"></div>
@@ -175,7 +175,7 @@ header .lv{background:#fff3;border-radius:10px;padding:1px 8px;font-size:13px}
     <div class="panel">
       <h2>餅図鑑</h2>
       <div class="sub" id="zkCount"></div>
-      <div class="ztip">級ごとに、できる餅がちがうよ（初級13・中級13・上級12・達人12種類）。その級でつくと、その級の餅ができる。ミックスでつくと、どの級の餅もできる。まだ持っていない餅ができるので、同じ餅は被らない。全50種類をうめると…？</div>
+      <div class="ztip">級ごとに、できる餅がちがうよ（初級13・中級13・上級12・達人12種類）。その級でつくと、その級の餅ができる。ミックスでつくと、どの級の餅もできる。同じ餅が出ることもあるけれど、まだ持っていない餅ほど出やすいよ。全50種類をうめると…？</div>
       <div class="zgrid" id="zgrid"></div>
       <button class="big" id="zkClose">とじる</button>
     </div>
@@ -629,17 +629,16 @@ cv.addEventListener("pointerdown",e=>{
 
 /* ===== 餅の種類を決める（すばやさ・ミスなし・問題のむずかしさ） ===== */
 function wpick(w){ const s=w.reduce((a,b)=>a+b,0); let x=Math.random()*s; for(let i=0;i<w.length;i++){ x-=w[i]; if(x<0) return i; } return w.length-1; }
-// できる順はランダム。ただし、まだ持っていない種類から選ぶので被らない（2026-12-30、教員の指示）。
+// できる順はランダム。同じ餅が出てもよいが、まだ持っていない種類は持っている種類の3倍出やすくする（2026-12-30、教員の指示）。
+const NEW_WEIGHT=3;
 function pickKind(){
   const z=loadZukan(), normal=KINDS.map((k,i)=>i).filter(i=>!KINDS[i].secret);
   // 50種類が全部そろっていて、幻の餅をまだ持っていなければ、幻の餅ができる
   if(normal.every(i=>z.got[KINDS[i].id]) && !z.got[KINDS[SECRET].id]) return SECRET;
   // 級を選んだときは、その級の餅だけができる。ミックスでは、どの級の餅でもできる（ミックスをがんばれば図鑑が全部うまる、2026-12-30、教員の指示）。
-  // どちらも、まだ持っていない種類から選ぶので被らない（そろったら、その中でランダム）
+  // どちらも、まだ持っていない種類ほど出やすい（重み NEW_WEIGHT：1）
   const mine=G.level===MIX?normal:lvKinds(G.level);
-  const pool=mine.filter(i=>!z.got[KINDS[i].id]);
-  const from=pool.length?pool:mine;
-  return from[Math.floor(Math.random()*from.length)];
+  return mine[wpick(mine.map(i=>z.got[KINDS[i].id]?1:NEW_WEIGHT))];
 }
 let toastTimer=0;
 function toast(html){
