@@ -1904,8 +1904,39 @@ function kkMockPick(kind){
   }
   return qs;
 }
-function kkMockPickFrom(kind, P){
+/* 模試の問題どうしが重ならないようにするための「かぎ」：言葉（w）と、答えにかかわる字（k）。
+   本番は一回の試験で同じ言葉・同じ字をくり返さない（ある問題がほかの問題の答えのヒントにならない）ので、模試もそれに合わせる。
+   ただし、本番でも同じ字で組になっている大問（5・6級の画数と何画目、部首と部首名、準2級・2級の四字熟語の書きと意味、同音異字の組 など）は、その大問の中ではそのまま */
+function kkMockKeys(it){
+  if(it._mk) return it._mk;
+  const isK = c => /[\u4e00-\u9fff\u3005]/.test(c);
+  const w = new Set(), k = new Set();
+  const addW = t => { if(t && [...String(t)].filter(isK).length >= 2) w.add(String(t)); };
+  addW(it.word); addW(it.target);
+  const m = String(it.ansText || '').match(/（([^）]+)）/);
+  if(m && it.sec !== 'kousei' && it.sec !== 'bushu') m[1].split('・').forEach(addW);
+  if(it.okuri) w.add(String(it.ansText));
+  if(it.sec === 'kousei') addW(String(it.id).slice(2));
+  let ks = '';
+  if(it.type === 'yomi') ks = it.word;
+  else if(it.type === 'write') ks = it.sec === 'taigi' ? (it.target || '') + (it.word || '') : it.target;
+  else if(it.kanji) ks = it.kanji;
+  else if(it.sec === 'kousei') ks = String(it.id).slice(2);
+  else if((it.sec === 'shiki' || it.sec === 'saku') && it.opts) ks = it.opts[0];
+  else if(it.sec === 'douon') ks = String(it.ansText || '')[0];
+  else ks = it.word || '';
+  [...String(ks || '')].filter(isK).forEach(c => k.add(c));
+  return (it._mk = { w, k });
+}
+// 大問の中でも重ならないようにする（組で出す大問・対義語〈別にそろえ方を決めている〉はのぞく）
+const KK_MOCK_SOLO = new Set(['yomi', 'kaki', 'goji', 'okuri', 'kousei', 'ontkun', 'sanji']);
+function kkMockPickFrom(kind, P0){
   const I = KK_ITEMS, lv = kkLv;
+  let P = P0;
+  const used = { w:new Set(), k:new Set() };
+  const clash = (it, U) => { const x = kkMockKeys(it); for(const t of x.w) if(U.w.has(t)) return true; for(const c of x.k) if(U.k.has(c)) return true; return false; };
+  const note = (it, U) => { const x = kkMockKeys(it); x.w.forEach(t => U.w.add(t)); x.k.forEach(c => U.k.add(c)); };
+  const sameKind = (a, b) => a.ktype === b.ktype && a.a === b.a && a.sub === b.sub && ((a.tier || 5) <= 4) === ((b.tier || 5) <= 4);
   const n = key => KK_SEC[key][kind];
   const qs = [];
   const push = (ids, opts) => ids.forEach(id => qs.push(kkMakeQ(id, opts)));
@@ -1924,7 +1955,8 @@ function kkMockPickFrom(kind, P){
   };
   KK_SECTIONS.forEach(sec => {
     const key = sec.key, cnt = n(key);
-    switch(key){
+    const before = qs.length;
+    const run = () => { switch(key){
       // 6〜8級：本番の読み・書き取りは、ほぼその級の字をふくむ言葉なので、模試もそれに合わせる
       case 'yomi': push(kkPickTier(P.yomi, cnt, kkCfg().lowTier ? 0.9 : 0.65)); break;
       case 'yomi2': case 'erabi': {
@@ -2008,7 +2040,8 @@ function kkMockPickFrom(kind, P){
         // 同じ言葉を2回出さない・ほかの問題の別の正解の読みが一覧に入らないようにする（答えが一つに決まるように）
         const okSet = list => { const ws = new Set(), ys = new Set(list.map(id => I[id].yomi)); return list.every(id => { if(ws.has(I[id].word)) return false; ws.add(I[id].word); return !kkTaigiAlt(I[id]).some(y => ys.has(y)); }); };
         let tA, tR, tries = 0;
-        do{ tA = kkPickTier(P.taigi.filter(id => I[id].tt === '対'), ntA, 0.6); tR = kkPickTier(P.taigi.filter(id => I[id].tt === '類'), cnt - ntA, 0.6); }while(!okSet(tA.concat(tR)) && ++tries < 50);
+        do{ tA = kkPickTier(P.taigi.filter(id => I[id].tt === '対'), ntA, 0.6); tR = kkPickTier(P.taigi.filter(id => I[id].tt === '類'), cnt - ntA, 0.6); }while(!okSet(tA.concat(tR)) && ++tries < 100);
+        if(P !== P0 && !okSet(tA.concat(tR))) break;   // ほかの大問と重ならない問題だけではそろわない：もとの問題からえらびなおす
         const bank = tA.concat(tR).map(id => I[id].yomi).sort();
         push(tA.concat(tR), { bank });
         break;
@@ -2019,7 +2052,26 @@ function kkMockPickFrom(kind, P){
         break;
       }
       default: push(kkPickTier(P[key], cnt, 0.6));
+    } };
+    // まず、前の大問と重ならない問題だけで選ぶ。足りなければ、もとの問題から選ぶ
+    P = Object.assign({}, P0, { [key]:(P0[key] || []).filter(id => !clash(I[id], used)) });
+    run();
+    if(qs.length - before < cnt){ qs.length = before; P = P0; run(); }
+    P = P0;
+    if(KK_MOCK_SOLO.has(key)){
+      const U = { w:new Set(used.w), k:new Set(used.k) };
+      for(let j = before; j < qs.length; j++){
+        const it = qs[j].it;
+        if(clash(it, U)){
+          const taken = new Set(qs.slice(before).map(q => q.it.id));
+          const alt = kkShuffle((P0[key] || []).filter(id => !taken.has(id) && !clash(I[id], U) && sameKind(I[id], it)));
+          const pick = alt.find(id => I[id].tier === it.tier) || alt[0];
+          if(pick) qs[j] = kkMakeQ(pick);
+        }
+        note(qs[j].it, U);
+      }
     }
+    qs.slice(before).forEach(q => note(q.it, used));
   });
   return qs;
 }
