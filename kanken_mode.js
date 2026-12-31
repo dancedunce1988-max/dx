@@ -365,6 +365,25 @@ function kkKdata(word){
 
 /* ---------- 問題の組み立て（はじめて開いたときに1回だけ） ---------- */
 // 四字熟語の一言知識（kanken_yoji_notes.js。なぜその字を使うのか・由来）
+// 例文（kanken_reibun.js）：ことばの意味がわからない学習者のために、使い方を一文で見せる
+function kkReibunWords(it){
+  const id = it.id || '', m = id.match(/^(k|ok|s3|jw|jm):(.+)$/);
+  if(m) return [m[2]];
+  if(id.startsWith('t:') && it.word) return [it.word, id.slice(2 + it.word.length)];
+  return it.word ? [it.word] : [];
+}
+function kkReibunHtml(it){
+  const R = window.KANKEN_REIBUN || {}, Y = window.KANKEN_YOJI_YOMI || {};
+  let h = '';
+  const yw = it.sec === 'yoji' && it.word;
+  if(yw && Y[yw]) h += `<div class="kk-rei"><span class="kk-rei-h">読み</span>${kkEsc(yw)}（${kkEsc(Y[yw])}）</div>`;
+  kkReibunWords(it).forEach(w => {
+    const s = R[w]; if(!s) return;
+    h += `<div class="kk-rei"><span class="kk-rei-h">📝 例文</span>${kkEsc(s).split(kkEsc(w)).join(`<b>${kkEsc(w)}</b>`)}</div>`;
+  });
+  return h;
+}
+function kkYojiYomiHtml(w){ const y = (window.KANKEN_YOJI_YOMI || {})[w]; return y ? `<div class="kk-yoji-yomi">${kkEsc(y)}</div>` : ''; }
 function kkYojiNote(w){ const n = (window.KANKEN_YOJI_NOTES || {})[w]; return n ? '\n💡 ' + n : ''; }
 function kkBuild(){
   if(KK_ITEMS) return;
@@ -495,7 +514,7 @@ function kkBuild(){
         ansText:y.w, e:`${y.w}：${y.m}` + kkYojiNote(y.w) });
       // 意味の問題は、本番で意味を問う準2級・2級だけ
       if(meanYoji) add({ id:'jm:' + y.w, sec:'yoji', type:'choice', sub:'mean', word:y.w, tier:T,
-        html:`<span class="kk-big">${kkEsc(y.w)}</span>`, prompt:'この四字熟語の意味は？',
+        html:`<span class="kk-big">${kkEsc(y.w)}</span>${kkYojiYomiHtml(y.w)}`, prompt:'この四字熟語の意味は？',
         mean:y.m, ansText:y.m, e:kkYojiNote(y.w).replace(/^\n/, '') });
     });
 
@@ -1269,7 +1288,7 @@ function kkDrillOpen(){
   const chars = [...it.target].filter(c => kkStrokeMap()[c]);
   if(!chars.length) return;
   kkDrillCss();
-  kkD = { it, chars, ci:0, stage:'see', ok:0, strokes:[], cur:[], drawing:false, reveal:false, busy:false };
+  kkD = { it, chars, ci:0, stage:'see', ok:0, done:{}, strokes:[], cur:[], drawing:false, reveal:false, busy:false };
   const ov = document.createElement('div');
   ov.id = 'kkDrill'; ov.className = 'kk-drill-ov';
   document.body.appendChild(ov);
@@ -1305,9 +1324,10 @@ function kkDrillShow(){
   const steps = [['see', '①書き順を見る'], ['trace', '②なぞる'], ['recall', `③見ないで書く（${KK_DRILL_RECALL}回）`]];
   const si = steps.findIndex(x => x[0] === D.stage);
   const head = `<div class="kk-dhead"><b>✍️ その場で練習</b><button class="kk-quit" onclick="kkDrillClose()">とじる</button></div>
-    <div class="kk-dword">${D.chars.length > 1 ? D.chars.map((x, i) => `<span class="${i === D.ci ? 'on' : i < D.ci ? 'done' : ''}">${kkEsc(x)}</span>`).join('') : ''}
+    <div class="kk-dword">${D.chars.length > 1 ? D.chars.map((x, i) => `<button class="kk-dch ${i === D.ci ? 'on' : D.done[i] ? 'done' : ''}" onclick="kkDrillChar(${i})" aria-label="「${kkEsc(x)}」を練習">${kkEsc(x)}${D.done[i] ? '<i>○</i>' : ''}</button>`).join('') : ''}
       <div class="kk-sub">${kkEsc(it.ansText || it.target)}${it.e ? '　' + kkEsc(it.e) : ''}</div></div>
-    <div class="kk-dsteps">${steps.map((x, i) => `<span class="${i === si ? 'on' : i < si ? 'done' : ''}">${x[1]}</span>`).join('')}</div>`;
+    <div class="kk-dsteps">${steps.map((x, i) => `<button class="kk-dst ${i === si ? 'on' : ''}" onclick="kkDrillGo('${x[0]}')">${x[1]}</button>`).join('')}</div>
+    <div class="kk-dtip">${D.chars.length > 1 ? '字や' : ''}練習のしかたは、タップして自由に選べます</div>`;
   let body;
   if(D.stage === 'see'){
     body = `<div class="kk-dsee">${kkDrillSvg(c, true)}</div>
@@ -1325,6 +1345,7 @@ function kkDrillShow(){
   ov.innerHTML = `<div class="kk-drill card">${head}${body}</div>`;
   if(D.stage !== 'see') kkDrillCanvas();
 }
+function kkDrillChar(i){ if(!kkD || i === kkD.ci && kkD.stage === 'see') return; kkD.ci = i; kkDrillGo('see'); }
 function kkDrillGo(stage){ if(!kkD) return; kkD.stage = stage; kkD.strokes = []; kkD.cur = []; kkD.reveal = false; kkD.busy = false; if(stage !== 'recall') kkD.ok = 0; kkDrillShow(); }
 function kkDrillCanvas(){
   const D = kkD;
@@ -1394,6 +1415,7 @@ function kkDrillJudge(){
   }
   // この字は練習おわり → 次の字／おわり
   if(D.ci + 1 < D.chars.length){
+    D.done[D.ci] = true;
     kkDrillStatus(`○ 「${D.chars[D.ci]}」はばっちり！ 次の字へ`, 'ok');
     setTimeout(() => { if(kkD === D){ D.ci++; kkDrillGo('see'); } }, 800);
     return;
@@ -1418,13 +1440,15 @@ function kkDrillCss(){
   .kk-dhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;}
   .kk-dhead .kk-quit{color:var(--ink);}
   .kk-dword{text-align:center;margin:4px 0 8px;}
-  .kk-dword span{display:inline-block;font-size:1.6rem;width:1.7em;border-bottom:3px solid transparent;color:#aaa;}
-  .kk-dword span.on{color:var(--ink);border-color:var(--accent2);}
-  .kk-dword span.done{color:var(--accent2);}
+  .kk-dword .kk-dch{position:relative;display:inline-block;font:inherit;font-size:1.6rem;width:1.9em;margin:0 3px;padding:2px 0;background:#fff;border:1px solid var(--line);border-bottom:3px solid var(--line);border-radius:8px;color:#999;cursor:pointer;}
+  .kk-dword .kk-dch i{position:absolute;top:-6px;right:-6px;font-style:normal;font-size:.7rem;background:var(--accent2);color:#fff;border-radius:99px;width:1.4em;height:1.4em;line-height:1.4em;}
+  .kk-dword .kk-dch.on{color:var(--ink);border-color:var(--accent2);font-weight:bold;}
+  .kk-dword .kk-dch.done{color:var(--accent2);}
   .kk-dsteps{display:flex;gap:4px;justify-content:center;flex-wrap:wrap;margin:6px 0 10px;font-size:.78rem;}
-  .kk-dsteps span{border:1px solid var(--line);border-radius:99px;padding:2px 10px;color:var(--sub);}
-  .kk-dsteps span.on{background:var(--accent2);border-color:var(--accent2);color:#fff;font-weight:bold;}
-  .kk-dsteps span.done{color:var(--accent2);border-color:var(--accent2);}
+  .kk-dsteps .kk-dst{font:inherit;font-size:.82rem;background:#fff;border:1px solid var(--line);border-radius:99px;padding:6px 10px;color:var(--sub);cursor:pointer;}
+  .kk-dsteps .kk-dst.on{background:var(--accent2);border-color:var(--accent2);color:#fff;font-weight:bold;}
+  .kk-dsteps .kk-dst.done{color:var(--accent2);border-color:var(--accent2);}
+  .kk-dtip{text-align:center;font-size:.75rem;color:var(--sub);margin:-4px 0 8px;}
   .kk-dsee{display:flex;justify-content:center;}
   .kk-dsvg{width:min(70vw,260px);height:auto;}
   .kk-dstroke{stroke-dasharray:1;stroke-dashoffset:1;opacity:0;animation:kkDraw .55s ease forwards;}
@@ -1465,7 +1489,7 @@ function kkFinish(res){
     const verdict = res.correct ? (res.hint ? '○ 正解（ヒントあり）' : '○ 正解！') : '× 残念…';
     const big = (it.type === 'write') ? `<div class="kk-reveal">正しくは <b>${kkEsc(it.okuri ? it.ansText : it.target)}</b></div>` : '';
     fb.className = 'feedback show ' + (res.correct ? 'ok' : 'ng');
-    fb.innerHTML = `<div class="verdict">${verdict}</div>${big}<div>正解：${kkEsc(it.ansText || (it.ans ? it.ans.join('／') : ''))}</div>${it.e ? `<div class="kk-expl">${kkEsc(it.e).replace(/\n/g, '<br>')}</div>` : ''}`;
+    fb.innerHTML = `<div class="verdict">${verdict}</div>${big}<div>正解：${kkEsc(it.ansText || (it.ans ? it.ans.join('／') : ''))}</div>${it.e ? `<div class="kk-expl">${kkEsc(it.e).replace(/\n/g, '<br>')}</div>` : ''}${kkReibunHtml(it)}`;
   }
   kkCtx.onAnswer(res);
   // 選ぶ・読みを入れる・数を入れる問題（練習・復習）：下までスクロールしなくていいように、答えたところに「次へ」を出す
@@ -2059,6 +2083,9 @@ function kkInjectCss(){
   .kk-stage .kk-hintbtn{left:100%;top:0;}
   .kk-hintbtn:disabled{opacity:.45;}
   .kk-wbtns{justify-content:center;}
+  .kk-rei{margin-top:8px;padding:8px 10px;background:rgba(255,255,255,.7);border-radius:8px;font-size:.95rem;line-height:1.6;color:#333;}
+  .kk-rei-h{display:inline-block;margin-right:6px;padding:0 6px;border-radius:6px;background:#2d6e64;color:#fff;font-size:.78rem;vertical-align:1px;}
+  .kk-yoji-yomi{font-size:1rem;color:#666;letter-spacing:.15em;margin-top:2px;}
   .kk-stage.kk-done .kk-undo,.kk-stage.kk-done .kk-hintbtn{display:none;}
   .kk-wdone{position:relative;display:inline-block;}
   .kk-wdone b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#e0322b;font-size:2.4em;font-weight:normal;opacity:.75;pointer-events:none;}
