@@ -1,0 +1,1229 @@
+/* ================= 漢検対策モード（2026-12-31〜、まず3級で試作） =================
+   知識ドリルDX（kokugo_app.html）の中で動く。kokugo_app.htmlの関数・定数をそのまま使う：
+   ・手書きの判定：kwsBuildKanjiData／kwsEvaluateCharacters／kwsProfile／kwsProfileSmall（漢字Questと同じ判定）
+   ・効果音：kwsPlayCorrectSound／kwsPlayWrongSound
+   ・復習：ReviewSystem（間隔反復。間違えた問題を5→15→30→60→100問後にもう一度出す）
+   ・漢字Questのしくみ：間違い箱（3問以内に再出題・3個たまったら箱の中だけから出題・1回正解で消える）／
+     一画目を表示（使うとダメージ半分）／5問連続正解で集中（ダメージ1.5倍）／ボスと戦う（敵の絵はMB_ENEMIES）／
+     戦いのあとの「復習する」（間違えた問題を、全問正解するまで出し直す）
+   データ：kanken3_data.js（KANKEN_LEVEL_CHARS・KANKEN3_DATA）。読み・部首・書き取りは
+   kokugo_data.js／kanji_write_*のデータを、漢検の級でしぼって使う。
+   記録：st.kanken3（hist＝問題ごとの記録とReviewSystemの段階／box＝分野ごとの間違い箱／
+   recent＝分野ごとの直近の正誤／wins＝ボスを倒した回数／mocks＝模擬試験の結果）。
+   ジャンルのレベル・経験値には書き込まない（不正セーブ検出の計算を変えないため）。 */
+
+const KK_SECTIONS = [
+  { key:'yomi',   no:'一', name:'読み',           pts:1, full:30, mini:15, inst:'――線の漢字の読みを、ひらがなで書きなさい。' },
+  { key:'douon',  no:'二', name:'同音・同訓異字', pts:2, full:15, mini:6,  inst:'――線のカタカナにあてはまる漢字を、ア〜オから一つ選びなさい。' },
+  { key:'bushu',  no:'三', name:'部首',           pts:1, full:10, mini:5,  inst:'漢字の部首を選びなさい。' },
+  { key:'kousei', no:'四', name:'熟語の構成',     pts:2, full:10, mini:5,  inst:'熟語の構成のしかたを、ア〜オから一つ選びなさい。' },
+  { key:'yoji',   no:'五', name:'四字熟語',       pts:2, full:15, mini:7,  inst:'カタカナを漢字二字に直しなさい。／意味にあうものを選びなさい。' },
+  { key:'taigi',  no:'六', name:'対義語・類義語', pts:2, full:10, mini:5,  inst:'下のひらがなを使って、対義語・類義語を漢字で書きなさい。' },
+  { key:'okuri',  no:'七', name:'送りがな',       pts:2, full:5,  mini:3,  inst:'カタカナを、漢字一字と送りがな（ひらがな）に直しなさい。' },
+  { key:'goji',   no:'八', name:'誤字訂正',       pts:2, full:5,  mini:3,  inst:'まちがって使われている漢字を見つけ、正しい漢字を書きなさい。' },
+  { key:'kaki',   no:'九', name:'書き取り',       pts:2, full:20, mini:10, inst:'カタカナを漢字に直しなさい。' },
+];
+const KK_SEC = {}; KK_SECTIONS.forEach((s, i) => { s.idx = i; KK_SEC[s.key] = s; });
+const KK_PASS_RATE = 0.7;          // 3級の合格のめやす：200点満点の70％程度（140点）
+const KK_FULL_MAX = 200;
+const KK_MOCK_MINUTES = { full:60, mini:30 };  // 本番の検定時間は60分
+const KK_KOUSEI_TYPES = [
+  { k:'ア', t:'同じような意味の漢字を重ねたもの（例：岩石）' },
+  { k:'イ', t:'反対または対応の意味を表す字を重ねたもの（例：高低）' },
+  { k:'ウ', t:'上の字が下の字を修飾しているもの（例：洋画）' },
+  { k:'エ', t:'下の字が上の字の目的語・補語になっているもの（例：着席）' },
+  { k:'オ', t:'上の字が下の字の意味を打ち消しているもの（例：非常）' },
+];
+const KK_KANA = ['ア','イ','ウ','エ','オ','カ','キ','ク','ケ','コ'];
+// 練習（分野別対策）：1回10問でボスと戦う
+const KK_SESSION_LEN = 10;
+const KK_BOSS_HP = 80;
+const KK_DMG = 12;
+const KK_FOCUS_COUNT = 5;          // 漢字Questと同じ：5問連続正解で集中（1.5倍）
+const KK_FOCUS_MULT = 1.5;
+const KK_HINT_MULT = 0.5;          // 漢字Questと同じ：一画目を表示した問題はダメージ半分
+const KK_WB_GAP = 2;               // 漢字Questの間違い箱と同じ：答えた直後にn+1になるので、n+2＝3問目に出す
+const KK_WB_ONLY = 3;              // 箱に3個たまったら、箱の中からしか出題しない
+const KK_RECENT_N = 20;            // 分野ごとの推定得点に使う、直近の正誤の数
+
+/* ---------- 小さな道具 ---------- */
+function kkEsc(s){ return (typeof esc === 'function') ? esc(s) : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
+function kkShuffle(a){ a = a.slice(); for(let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function kkSample(a, n){ return kkShuffle(a).slice(0, n); }
+function kkHash(s){ let h = 5381; for(let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
+function kkHira(s){ return String(s || '').replace(/[\u30a1-\u30f6]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)); }
+function kkNormYomi(s){ return kkHira(s).replace(/[\s　・、。]/g, ''); }
+function kkIsKanji(c){ return /[\u4e00-\u9fff々]/.test(c); }
+// 《カタカナ》の部分に下線を引く（問題文の表示用）
+function kkMarkHtml(s){ return kkEsc(s).replace(/《(.+?)》/g, '<u class="kk-tg">$1</u>'); }
+
+/* ---------- 漢検の級 ---------- */
+let KK_LEVEL = null; // 字 → '10'〜'3'・'p2'・'2'
+function kkLevelOf(c){
+  if(!KK_LEVEL){
+    KK_LEVEL = {};
+    const src = window.KANKEN_LEVEL_CHARS || {};
+    Object.keys(src).forEach(lv => { for(const c of src[lv]) KK_LEVEL[c] = lv; });
+  }
+  return KK_LEVEL[c];
+}
+const KK_UPTO3 = new Set(['10','9','8','7','6','5','4','3']);
+function kkWithin3(word){ return [...word].filter(kkIsKanji).every(c => c === '々' || KK_UPTO3.has(kkLevelOf(c))); }
+function kkHasLevel(word, lv){ return [...word].some(c => kkLevelOf(c) === lv); }
+function kkAllEasy(word){ return [...word].filter(kkIsKanji).every(c => ['10','9','8'].includes(kkLevelOf(c))); }
+
+/* ---------- 手書き：字ごとの筆順データ（小学校1026字＋中学校1110字ぶん）から、どんな言葉でも組み立てる ---------- */
+let KK_STROKES = null;
+function kkStrokeMap(){
+  if(KK_STROKES) return KK_STROKES;
+  KK_STROKES = {};
+  [window.KANJI_WRITE_ELEM_STROKE_DATA, window.KANJI_WRITE_CHUGAKU_STROKE_DATA, window.KANJI_WRITE_STROKE_DATA].forEach(src => {
+    if(!src) return;
+    Object.keys(src).forEach(id => {
+      const e = src[id];
+      const ks = [...e.kanji];
+      if(ks.length !== e.chars.length) return;
+      ks.forEach((c, i) => { if(!KK_STROKES[c]) KK_STROKES[c] = e.chars[i]; });
+    });
+  });
+  return KK_STROKES;
+}
+function kkCanWrite(word){ const m = kkStrokeMap(); return [...word].every(c => !!m[c]); }
+const kkKdataCache = {};
+function kkKdata(word){
+  if(kkKdataCache[word]) return kkKdataCache[word];
+  if(!kwsHiddenSvgEl){
+    kwsHiddenSvgEl = document.createElementNS(KWS_NS, 'svg');
+    kwsHiddenSvgEl.setAttribute('width', '0');
+    kwsHiddenSvgEl.setAttribute('height', '0');
+    kwsHiddenSvgEl.style.position = 'absolute';
+    kwsHiddenSvgEl.style.visibility = 'hidden';
+    document.body.appendChild(kwsHiddenSvgEl);
+  }
+  const m = kkStrokeMap();
+  const raw = { w: { kanji: word, chars: [...word].map(c => m[c]) } };
+  kkKdataCache[word] = kwsBuildKanjiData(raw).w;
+  return kkKdataCache[word];
+}
+
+/* ---------- 問題の組み立て（はじめて開いたときに1回だけ） ---------- */
+let KK_ITEMS = null;   // id → 問題
+let KK_POOL = null;    // 分野 → 問題idの配列（練習で出すもの）
+function kkBuild(){
+  if(KK_ITEMS) return;
+  KK_ITEMS = {}; KK_POOL = {};
+  KK_SECTIONS.forEach(s => KK_POOL[s.key] = []);
+  const add = it => { KK_ITEMS[it.id] = it; KK_POOL[it.sec].push(it.id); };
+  const QD = (window.QUESTION_DATA && window.QUESTION_DATA.cats) || {};
+  const D = window.KANKEN3_DATA || {};
+
+  // （一）読み：既存の「漢字の読み」から、3級までの字だけでできた言葉。3級・4級の字を含むものを中心に
+  const seenYomi = new Set();
+  ((QD.kanji_yomi && QD.kanji_yomi.items) || []).forEach(q => {
+    const m = q.q.match(/\[(.+?)\]/);
+    if(!m || !q.ans || !q.ans.length) return;
+    const w = m[1];
+    if(!kkWithin3(w) || kkAllEasy(w)) return;
+    if(seenYomi.has(q.q)) return; seenYomi.add(q.q);
+    const tier = kkHasLevel(w, '3') ? 3 : kkHasLevel(w, '4') ? 4 : 5;
+    add({ id:'y:' + kkHash(q.q), sec:'yomi', type:'yomi', tier, word:w, ans:q.ans,
+      html: kkEsc(q.q).replace(/\[(.+?)\]/, '<u class="kk-tg">$1</u>') });
+  });
+
+  // （二）同音・同訓異字：新しく作った5択の組（模試にも使う）＋既存の4択（練習だけ）
+  (D.douon || []).forEach((g, gi) => {
+    g.qs.forEach((q, qi) => add({ id:`d:${gi}:${qi}`, sec:'douon', type:'choice', group:gi, mock:true,
+      html: kkMarkHtml(q.s), opts:g.opts.slice(), a:g.opts.indexOf(q.a), labels:'kana',
+      ansText:`${q.a}（${q.w}）`, e:q.e }));
+  });
+  ((QD.kanji_shiwake && QD.kanji_shiwake.items) || []).forEach(q => {
+    if(q.tag !== 'douon' && q.tag !== 'doukun') return;
+    if(!q.c.every(kkWithin3) || !kkWithin3(q.q)) return;
+    add({ id:'ds:' + kkHash(q.q), sec:'douon', type:'choice', html: kkEsc(q.q).replace(/【(.+?)】/, '<u class="kk-tg">$1</u>'),
+      opts:q.c.slice(), a:q.a, shuffle:true, ansText:q.c[q.a], e:q.e });
+  });
+
+  // （三）部首：既存の「部首」から、3級・4級の字
+  ((QD.busyu && QD.busyu.items) || []).forEach(q => {
+    const lv = kkLevelOf(q.q);
+    if(lv !== '3' && lv !== '4') return;
+    add({ id:'b:' + kkHash(q.q + q.c[q.a]), sec:'bushu', type:'choice', tier: lv === '3' ? 3 : 4,
+      html:`<span class="kk-big">${kkEsc(q.q)}</span>`, prompt:'この漢字の部首（の読み）は？',
+      opts:q.c.slice(), a:q.a, shuffle:true, ansText:q.c[q.a], e:q.e });
+  });
+
+  // （四）熟語の構成
+  (D.kousei || []).forEach(q => add({ id:'k:' + q.w, sec:'kousei', type:'choice', ktype:q.t,
+    html:`<span class="kk-big">${kkEsc(q.w)}</span>`, opts:KK_KOUSEI_TYPES.map(t => t.t), a:'アイウエオ'.indexOf(q.t),
+    labels:'kana', ansText:`${q.t}　${KK_KOUSEI_TYPES['アイウエオ'.indexOf(q.t)].t}`, e:q.e }));
+
+  // （五）四字熟語：カタカナ二字の書き取り＋意味
+  const yojiList = (D.yoji || []).filter(y => kkCanWrite(y.half ? y.w.slice(2) : y.w.slice(0, 2)));
+  yojiList.forEach(y => {
+    const target = y.half ? y.w.slice(2) : y.w.slice(0, 2);
+    const shown = y.half ? kkEsc(y.w.slice(0, 2)) + `<u class="kk-tg">${kkEsc(y.k)}</u>` : `<u class="kk-tg">${kkEsc(y.k)}</u>` + kkEsc(y.w.slice(2));
+    add({ id:'jw:' + y.w, sec:'yoji', type:'write', sub:'write', target, word:y.w,
+      html:`<span class="kk-big kk-yoji">${shown}</span>`, prompt:'カタカナの部分を漢字二字で書こう',
+      ansText:y.w, e:`${y.w}：${y.m}` });
+    add({ id:'jm:' + y.w, sec:'yoji', type:'choice', sub:'mean', word:y.w,
+      html:`<span class="kk-big">${kkEsc(y.w)}</span>`, prompt:'この四字熟語の意味は？',
+      mean:y.m, ansText:y.m, e:'' });
+  });
+
+  // （六）対義語・類義語
+  (D.taigi || []).filter(t => kkCanWrite(t.a)).forEach(t => add({ id:'t:' + t.w + t.a, sec:'taigi', type:'write', tt:t.t,
+    target:t.a, yomi:t.y, word:t.w,
+    html:`<span class="kk-big">${kkEsc(t.w)}</span><span class="kk-tt">${t.t === '対' ? '⇔ 対義語' : '＝ 類義語'}</span>`,
+    ansText:`${t.a}（${t.y}）`, e:`「${t.w}」の${t.t === '対' ? '対義語（反対の意味）' : '類義語（似た意味）'}は「${t.a}」。` }));
+
+  // （七）送りがな：漢字一字を書いて、送りがなを選ぶ
+  (D.okuri || []).forEach(o => {
+    const kanji = o.a.slice(0, o.a.length - o.t.length);
+    if(!kkCanWrite(kanji)) return;
+    const m = o.s.match(/《(.+?)》/);
+    const reading = kkHira(m ? m[1] : '');
+    const stem = reading.slice(0, reading.length - o.t.length);
+    // まちがいの選択肢：送りがなを1字多く送ったもの・1字少なく送ったもの
+    const opts = [o.t];
+    if(stem.length >= 2) opts.push(stem.slice(-1) + o.t);
+    if(o.t.length >= 2) opts.push(o.t.slice(1));
+    else if(stem.length >= 3) opts.push(stem.slice(-2) + o.t);
+    add({ id:'o:' + o.a, sec:'okuri', type:'write', target:kanji, okuri:{ ans:o.t, opts:kkShuffle(opts) },
+      html:kkMarkHtml(o.s), ansText:o.a, e:`「${o.a}」と書く。送りがなは「${o.t}」。` });
+  });
+
+  // （八）誤字訂正：まちがった字をタップしてから、正しい字を書く
+  (D.goji || []).forEach(g => {
+    if(!kkCanWrite(g.a)) return;
+    add({ id:'g:' + kkHash(g.s), sec:'goji', type:'write', target:g.a, goji:{ s:g.s, x:g.x },
+      html:'', ansText:`${g.x} → ${g.a}（${g.w}）`, e:`「${g.x}」はまちがい。正しくは「${g.w}」。` });
+  });
+
+  // （九）書き取り：既存の書き取りの例文（小学校・中学校・高校入試）から、3級までの字の言葉
+  const ST = Object.assign({}, window.KANJI_WRITE_STROKE_DATA || {}, window.KANJI_WRITE_ELEM_STROKE_DATA || {}, window.KANJI_WRITE_CHUGAKU_STROKE_DATA || {});
+  const sentences = [].concat(window.KANJI_WRITE_ELEM_DATA || [], window.KANJI_WRITE_CHUGAKU_DATA || [], (window.KANJI_WRITE_DATA && window.KANJI_WRITE_DATA.ranked) || []);
+  const seenKaki = new Set();
+  sentences.forEach(it => {
+    const s = ST[it.id];
+    if(!s || !it.sentence || !/《.+?》/.test(it.sentence)) return;
+    const target = s.kanji;
+    if(![...target].every(kkIsKanji) || target.length > 3) return;
+    if(!kkWithin3(target) || kkAllEasy(target) || !kkCanWrite(target)) return;
+    if(seenKaki.has(target)) return; seenKaki.add(target);
+    const m = it.sentence.match(/《(.+?)》/);
+    const tier = kkHasLevel(target, '3') ? 3 : kkHasLevel(target, '4') ? 4 : 5;
+    add({ id:'w:' + it.id, sec:'kaki', type:'write', tier, target, srcId:it.id,
+      html:kkMarkHtml(it.sentence), ansText:`${target}（${kkHira(m[1])}）`, e:it.wordMeaning || '' });
+  });
+}
+
+/* ---------- 記録 ---------- */
+function kkStore(st){
+  if(!st.kanken3 || typeof st.kanken3 !== 'object') st.kanken3 = {};
+  const k = st.kanken3;
+  ['hist','box','recent','wins'].forEach(x => { if(!k[x] || typeof k[x] !== 'object') k[x] = {}; });
+  if(!Array.isArray(k.mocks)) k.mocks = [];
+  if(typeof k.bestCombo !== 'number') k.bestCombo = 0;
+  return k;
+}
+function kkBoxOf(k, sec){
+  let b = k.box[sec];
+  if(!b || typeof b !== 'object') b = k.box[sec] = {};
+  if(typeof b.n !== 'number') b.n = 0;
+  if(!b.items || typeof b.items !== 'object') b.items = {};
+  return b;
+}
+// 1問答えたことを記録する（練習・模試・復習のどれからも）。hint＝ヒントを使って正解（間違い箱からは出さない）
+function kkRecord(id, correct, hint){
+  const it = KK_ITEMS[id];
+  if(!it) return;
+  const st = loadStats();
+  const k = kkStore(st);
+  if(!k.hist[id]) k.hist[id] = { t:0, c:0, sec:it.sec };
+  const h = k.hist[id];
+  h.t++; if(correct) h.c++;
+  h.last = Date.now();
+  // 間隔反復（アプリ全体の「復習」と同じReviewSystem）。itemLv＝diffLv＝1にして、間違えたらすぐ復習に登録する
+  try{ ReviewSystem.onAnswer(k.hist, id, correct && !hint, 1, 1); }catch(e){}
+  // 漢字Questの間違い箱
+  const box = kkBoxOf(k, it.sec);
+  box.n++;
+  if(!correct) box.items[id] = { due: box.n + KK_WB_GAP };
+  else if(!hint) delete box.items[id];
+  else box.items[id] = { due: box.n + KK_WB_GAP + 3 }; // ヒントつきの正解は、少しあとにもう一度
+  // 分野ごとの直近の正誤（推定得点用）
+  const r = Array.isArray(k.recent[it.sec]) ? k.recent[it.sec] : (k.recent[it.sec] = []);
+  r.push(correct && !hint ? 1 : 0);
+  while(r.length > KK_RECENT_N) r.shift();
+  saveStats(st);
+}
+
+/* ---------- 練習の出題（漢字Questの間違い箱 → 復習の時期 → まだ解いていない問題・苦手な問題） ---------- */
+function kkPickNext(scope, avoidId){
+  const st = loadStats();
+  const k = kkStore(st);
+  const secs = scope === 'mix' ? KK_SECTIONS.map(s => s.key) : [scope];
+  const pool = [].concat(...secs.map(s => KK_POOL[s]));
+  if(!pool.length) return null;
+  const inScope = new Set(pool);
+  // ① 間違い箱：時期が来たもの
+  const boxIds = [];
+  secs.forEach(s => {
+    const b = kkBoxOf(k, s);
+    Object.keys(b.items).forEach(id => { if(inScope.has(id)) boxIds.push({ id, due:b.items[id].due || 0, n:b.n }); });
+  });
+  const due = boxIds.filter(x => x.id !== avoidId && x.due <= x.n).sort((a, b) => (a.due - a.n) - (b.due - b.n));
+  if(due.length) return { id:due[0].id, why:'box' };
+  // ② 箱に3個以上たまっていたら、箱の中から
+  if(boxIds.length >= KK_WB_ONLY){
+    let c = boxIds.filter(x => x.id !== avoidId);
+    if(!c.length) c = boxIds;
+    return { id:c[Math.floor(Math.random() * c.length)].id, why:'box' };
+  }
+  // ③ 間隔反復の復習の時期が来たもの
+  const sub = {};
+  Object.keys(k.hist).forEach(id => { if(inScope.has(id)) sub[id] = k.hist[id]; });
+  const dueKey = ReviewSystem.getDueKey(sub, avoidId);
+  if(dueKey && KK_ITEMS[dueKey]) return { id:dueKey, why:'review', stage:sub[dueKey].reviewStage };
+  // ④ ふつうの出題：まだ解いていない問題を多めに、よく間違える問題も出やすく（箱の中の問題は時期が来るまで出さない）
+  // 直前と同じ言葉（四字熟語の「書き」と「意味」など）は続けて出さない
+  const avoidWord = avoidId && KK_ITEMS[avoidId] ? KK_ITEMS[avoidId].word : null;
+  let cand = pool.filter(id => id !== avoidId && !boxIds.some(x => x.id === id) && !(avoidWord && KK_ITEMS[id].word === avoidWord));
+  if(!cand.length) cand = pool.filter(id => id !== avoidId);
+  if(!cand.length) cand = pool;
+  const w = cand.map(id => {
+    const h = k.hist[id];
+    if(!h || !h.t) return 3;
+    return Math.max(0.05, Math.min(8, Math.pow(0.75, h.c) * Math.pow(1.5, h.t - h.c)));
+  });
+  let tot = w.reduce((a, b) => a + b, 0), r = Math.random() * tot;
+  for(let i = 0; i < cand.length; i++){ r -= w[i]; if(r <= 0) return { id:cand[i], why:'new' }; }
+  return { id:cand[cand.length - 1], why:'new' };
+}
+
+/* ---------- 1問ぶんの「出し方」をつくる（選択肢の並べかえなど。同じ問題でも出すたびに作り直す） ---------- */
+function kkMakeQ(id, opts){
+  const it = KK_ITEMS[id];
+  const q = { id, it, sec:it.sec };
+  if(it.type === 'choice'){
+    let list;
+    if(it.sub === 'mean'){
+      const others = kkSample(KK_POOL.yoji.filter(x => KK_ITEMS[x].sub === 'mean' && x !== id).map(x => KK_ITEMS[x].mean), 3);
+      list = kkShuffle([{ t:it.mean, ok:true }].concat(others.map(t => ({ t, ok:false }))));
+    }else{
+      list = it.opts.map((t, i) => ({ t, ok:i === it.a }));
+      if(it.shuffle) list = kkShuffle(list);
+    }
+    if(opts && opts.fixedOpts) list = opts.fixedOpts;
+    q.choices = list;
+  }
+  if(it.sec === 'taigi'){
+    // 練習：答え＋同じ種類（対義語／類義語）の読み4つ。模試：その10問の読みをまとめた一覧（opts.bank）
+    q.bank = (opts && opts.bank) || kkShuffle([it.yomi].concat(kkSample(KK_POOL.taigi.filter(x => x !== id && KK_ITEMS[x].tt === it.tt).map(x => KK_ITEMS[x].yomi), 4)));
+  }
+  return q;
+}
+
+/* ================= 画面：メニュー ================= */
+function kkShowMenu(){
+  kkStopTimer();
+  kkInjectCss();
+  kkBuild();
+  kkSession = null; kkMock = null; kkRedo = null;
+  const st = loadStats();
+  const k = kkStore(st);
+  const est = kkPracticeEstimate(k);
+  const last = k.mocks[k.mocks.length - 1];
+  let judgeHtml = '';
+  if(last){
+    const j = kkJudge(last.scaled, k.mocks);
+    judgeHtml = `<div class="kk-judge-mini">
+      <div>最新の模擬試験（${kkDateStr(last.date)}・${last.kind === 'full' ? '本番形式' : 'ミニ'}）</div>
+      <div><b class="kk-rank kk-rank-${j.rank}">${j.rank}判定</b> 合格可能性 <b>${j.pct}%</b>　<span class="kk-sub">${last.kind === 'full' ? last.score + '／200点' : last.score + '／' + last.max + '点（200点換算 ' + last.scaled + '点）'}</span></div>
+    </div>`;
+  }else{
+    judgeHtml = `<div class="kk-judge-mini kk-sub">模擬試験を受けると、ここに合格可能性の判定が出ます。</div>`;
+  }
+  const estHtml = est.ready
+    ? `<div class="kk-est">分野別対策の正答率から見た推定得点：<b>${est.score}</b>／200点（合格ライン140点）</div>`
+    : `<div class="kk-est kk-sub">分野別対策で、どの分野も5問以上答えると、推定得点が出ます（あと${est.missing}分野）。</div>`;
+  const totalBox = KK_SECTIONS.reduce((s, x) => s + Object.keys(kkBoxOf(k, x.key).items).length, 0);
+  const tiles = KK_SECTIONS.map(s => {
+    const r = k.recent[s.key] || [];
+    const acc = r.length ? Math.round(r.reduce((a, b) => a + b, 0) / r.length * 100) : null;
+    const nBox = Object.keys(kkBoxOf(k, s.key).items).length;
+    const nPool = KK_POOL[s.key].length;
+    const mastered = KK_POOL[s.key].filter(id => { const h = k.hist[id]; return h && h.c > 0 && !(h.reviewStage > 0 && h.reviewStage < 6) && !kkBoxOf(k, s.key).items[id]; }).length;
+    const wins = k.wins[s.key] || 0;
+    const boss = kkBossFor(s.key);
+    const img = mbEnemySpriteSrc(boss, 'pose1');
+    return `<div class="kk-tile" onclick="kkStartPractice('${s.key}')">
+      <div class="kk-tile-head"><span class="kk-no">（${s.no}）</span>${kkEsc(s.name)}<span class="kk-pts">${s.full}問・${s.full * s.pts}点</span></div>
+      <div class="kk-tile-body">
+        ${img ? `<img class="kk-tile-boss" src="${img}" alt="">` : `<span class="kk-tile-boss kk-emoji">${boss.icon || '👾'}</span>`}
+        <div class="kk-tile-meta">
+          <div>直近の正答率 <b>${acc == null ? '—' : acc + '%'}</b></div>
+          <div class="kk-bar"><i style="width:${Math.round(mastered / Math.max(1, nPool) * 100)}%"></i></div>
+          <div class="kk-sub">定着 ${mastered}／${nPool}問${nBox ? `・<span class="kk-boxn">間違い箱 ${nBox}</span>` : ''}${wins ? `・🏅×${wins}` : ''}</div>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+  const hist = k.mocks.slice(-5).reverse().map(m => {
+    const j = kkJudge(m.scaled, null);
+    return `<li>${kkDateStr(m.date)}　${m.kind === 'full' ? '本番形式' : 'ミニ'}　<b>${m.scaled}</b>／200（換算）　<span class="kk-rank kk-rank-${j.rank}">${j.rank}</span></li>`;
+  }).join('');
+  screen.innerHTML = `
+    <div class="card kk-hero">
+      <div class="kk-levels"><span class="kk-lv on">3級</span><span class="kk-lv off" title="準備中">4級</span><span class="kk-lv off" title="準備中">準2級</span></div>
+      <h2 class="kk-title">🏅 漢検対策　3級</h2>
+      <p class="kk-sub">中学校卒業程度。200点満点・検定時間60分・合格のめやすは140点（70％）。</p>
+      ${judgeHtml}
+      ${estHtml}
+    </div>
+    <div class="card">
+      <h3 class="section" style="margin-top:0">📝 模擬試験</h3>
+      <p class="kk-sub">本番と同じ9つの大問の形で出題します。採点のあとで、合格可能性を判定します。手書きの問題は、書き終わったら「決定」を押してください（答え合わせは最後にまとめて）。</p>
+      <div class="btn-row">
+        <button class="btn" onclick="kkStartMock('full')">本番形式（200点・60分）</button>
+        <button class="btn secondary" onclick="kkStartMock('mini')">ミニ模試（約100点・30分）</button>
+      </div>
+      ${hist ? `<ul class="kk-hist">${hist}</ul>` : ''}
+    </div>
+    <div class="card">
+      <h3 class="section" style="margin-top:0">⚔️ 分野別対策</h3>
+      <p class="kk-sub">1回10問で、その分野の番人と戦います。正解でダメージ、5問連続正解で集中（1.5倍）。間違えた問題は「間違い箱」に入り、3問以内にもう一度出ます。正解しても、しばらくたってから復習として出ます。</p>
+      ${totalBox ? `<button class="btn secondary kk-mixbtn" onclick="kkStartPractice('mix')">🔥 苦手ミックス（間違い箱 ${totalBox}問・復習の時期の問題から）</button>` : ''}
+      <div class="kk-grid">${tiles}</div>
+    </div>
+    <div class="btn-row"><button class="btn secondary" onclick="showHome()">ホームへ</button></div>`;
+  window.scrollTo(0, 0);
+}
+function kkDateStr(t){ const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}`; }
+function kkBossFor(sec){
+  const list = (typeof MB_ALL_RECRUITABLE !== 'undefined' && MB_ALL_RECRUITABLE.length) ? MB_ALL_RECRUITABLE : [{ id:'x', name:'漢検の番人', icon:'👾' }];
+  if(sec === 'mix') return list[list.length - 1];
+  return list[KK_SEC[sec].idx % list.length];
+}
+// 分野別対策の直近の正答率から、200点満点の推定得点を出す
+function kkPracticeEstimate(k){
+  let score = 0, missing = 0;
+  KK_SECTIONS.forEach(s => {
+    const r = k.recent[s.key] || [];
+    if(r.length < 5){ missing++; return; }
+    score += r.reduce((a, b) => a + b, 0) / r.length * s.full * s.pts;
+  });
+  return { ready: missing === 0, missing, score: Math.round(score) };
+}
+
+/* ================= 合格可能性の判定 =================
+   1回の模試の得点は、問題との相性などで本番とずれる。そのずれ（標準偏差）を本番形式で約12点、
+   ミニ模試で約17点とみて、「本番で140点以上とれる確率」を正規分布で見積もる。
+   模試を2回以上受けていれば、最近3回の重みつき平均（新しいほど重い）を使い、ずれも小さくなる
+   （ただし本番当日の調子もあるので、8点より小さくはしない）。 */
+function kkPhi(z){ // 標準正規分布の累積分布関数
+  const t = 1 / (1 + 0.2316419 * Math.abs(z));
+  const d = 0.3989423 * Math.exp(-z * z / 2);
+  const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
+  return z > 0 ? 1 - p : p;
+}
+function kkJudge(scaled, mocks){
+  let est = scaled, sigma = 12, n = 1;
+  if(mocks && mocks.length >= 2){
+    const recent = mocks.slice(-3).reverse(); // 新しい順
+    const ws = [3, 2, 1].slice(0, recent.length);
+    const wsum = ws.reduce((a, b) => a + b, 0);
+    est = recent.reduce((s, m, i) => s + m.scaled * ws[i], 0) / wsum;
+    const s2 = recent.reduce((s, m, i) => s + Math.pow(ws[i] / wsum, 2) * Math.pow(m.kind === 'full' ? 12 : 17, 2), 0);
+    sigma = Math.max(8, Math.sqrt(s2));
+    n = recent.length;
+  }else if(mocks && mocks.length === 1){
+    sigma = mocks[0].kind === 'full' ? 12 : 17;
+  }
+  const p = kkPhi((est - (KK_FULL_MAX * KK_PASS_RATE - 0.5)) / sigma);
+  const pct = Math.max(1, Math.min(99, Math.round(p * 100 / 5) * 5 || 1));
+  const rank = pct >= 80 ? 'A' : pct >= 60 ? 'B' : pct >= 40 ? 'C' : pct >= 20 ? 'D' : 'E';
+  return { pct, rank, est: Math.round(est), n };
+}
+const KK_RANK_TEXT = {
+  A: '合格圏です。今の力を保ちつつ、まちがえた問題をつぶしておきましょう。',
+  B: '合格の可能性が高いです。弱い分野をもう一押しすれば安心です。',
+  C: '合格ラインの近くです。配点の大きい「書き取り」「四字熟語」「同音・同訓異字」を中心に固めましょう。',
+  D: 'もう少しです。分野別対策で、正答率の低い分野から順に取り組みましょう。',
+  E: 'まずは分野別対策で基本を固めましょう。読み・書き取りから始めるのがおすすめです。',
+};
+
+/* ================= 1問の表示（練習・模試・復習で共通） =================
+   ctx.mode：'practice'（その場で正誤と解説）／'mock'（正誤は最後まで見せない）／'redo'（復習）
+   ctx.onAnswer(result)：答えが決まったら呼ぶ。result＝{correct, hint, given, thumbs} */
+let kkQ = null;       // 今表示している問題（kkMakeQの結果）
+let kkCtx = null;
+let kkW = null;       // 手書きの状態
+function kkQuestionHtml(q, ctx){
+  const it = q.it, sec = KK_SEC[it.sec];
+  let body = '';
+  const prompt = it.prompt ? `<div class="kk-prompt">${kkEsc(it.prompt)}</div>` : '';
+  if(it.type === 'yomi'){
+    body = `<div class="kk-qtext">${it.html}</div>
+      <div class="ans-row"><input id="kkYomiIn" class="ans-input" autocomplete="off" autocapitalize="off" placeholder="ひらがなで" onkeydown="if(event.key==='Enter'&&!event.isComposing)kkSubmitYomi()">
+      <button class="btn inline" onclick="kkSubmitYomi()">${ctx.mode === 'mock' ? '決定' : '答える'}</button></div>`;
+  }else if(it.type === 'choice'){
+    const lab = i => it.labels === 'kana' ? KK_KANA[i] : String(i + 1);
+    body = `<div class="kk-qtext">${it.html}</div>${prompt}
+      <div class="choices kk-choices${it.sec === 'douon' && it.labels === 'kana' ? ' kk-choices-row' : ''}">
+      ${q.choices.map((c, i) => `<button class="choice" id="kkCh${i}" onclick="kkSubmitChoice(${i})"><span class="choice-num">${lab(i)}</span>${kkEsc(c.t)}</button>`).join('')}
+      </div>`;
+  }else{
+    let pre = '';
+    if(it.goji){
+      pre = `<div class="kk-prompt">まちがっている字をタップしよう</div><div class="kk-goji" id="kkGoji">${[...it.goji.s].map((c, i) => kkIsKanji(c) ? `<span class="kk-gc" data-i="${i}" onclick="kkTapGoji(${i})">${kkEsc(c)}</span>` : `<span>${kkEsc(c)}</span>`).join('')}</div>`;
+    }else{
+      pre = `<div class="kk-qtext">${it.html}</div>${prompt}`;
+    }
+    if(q.bank){
+      pre += `<div class="kk-bank">${q.bank.map(y => `<span>${kkEsc(y)}</span>`).join('')}</div>`;
+    }
+    body = pre + `<div id="kkWriteArea" ${it.goji ? 'style="display:none"' : ''}>${kkWriterHtml(ctx)}</div><div id="kkOkuriArea"></div>`;
+  }
+  return `<div class="kk-q">
+    <div class="kk-qhead"><span class="kk-secname">（${sec.no}）${kkEsc(sec.name)}</span>${ctx.tag || ''}</div>
+    ${ctx.mode === 'mock' ? `<div class="kk-inst">${kkEsc(sec.inst)}</div>` : ''}
+    ${body}
+    <div id="kkFeedback" class="feedback"></div>
+  </div>`;
+}
+function kkMountQuestion(q, ctx, el){
+  kkQ = q; kkCtx = ctx; kkW = null;
+  el.innerHTML = kkQuestionHtml(q, ctx);
+  if(q.it.type === 'write' && !q.it.goji) kkWriterStart();
+  const inp = document.getElementById('kkYomiIn');
+  if(inp && ctx.mode !== 'mock') setTimeout(() => { try{ inp.focus(); }catch(e){} }, 50);
+}
+function kkSubmitYomi(){
+  if(!kkQ || kkQ.answered) return;
+  const inp = document.getElementById('kkYomiIn');
+  const v = kkNormYomi(inp.value);
+  if(!v){ inp.focus(); return; }
+  const ok = kkQ.it.ans.some(a => kkNormYomi(a) === v);
+  inp.disabled = true;
+  kkFinish({ correct:ok, given:inp.value.trim() });
+}
+function kkSubmitChoice(i){
+  if(!kkQ || kkQ.answered) return;
+  const ok = !!kkQ.choices[i].ok;
+  if(kkCtx.mode === 'mock'){
+    document.querySelectorAll('.kk-choices .choice').forEach((b, j) => b.classList.toggle('selected', j === i));
+  }else{
+    document.querySelectorAll('.kk-choices .choice').forEach((b, j) => {
+      b.disabled = true;
+      if(kkQ.choices[j].ok) b.classList.add('correct');
+      else if(j === i) b.classList.add('wrong');
+      else b.classList.add('dim');
+    });
+  }
+  kkFinish({ correct:ok, given:kkQ.choices[i].t });
+}
+function kkTapGoji(i){
+  if(!kkQ || kkQ.answered || kkQ.gojiPicked != null) return;
+  const c = kkQ.it.goji.s[i];
+  kkQ.gojiPicked = i;
+  kkQ.gojiOk = (c === kkQ.it.goji.x);
+  document.querySelectorAll('#kkGoji .kk-gc').forEach(el => {
+    el.classList.toggle('on', +el.dataset.i === i);
+    el.onclick = null;
+  });
+  if(!kkQ.gojiOk && kkCtx.mode !== 'mock'){
+    // 練習：まちがった字を選んだ時点で不正解（どの字がまちがいかを見せる）
+    const xi = kkQ.it.goji.s.indexOf(kkQ.it.goji.x);
+    const el = document.querySelector(`#kkGoji .kk-gc[data-i="${xi}"]`);
+    if(el) el.classList.add('x');
+    kkFinish({ correct:false, given:`「${c}」を選んだ` });
+    return;
+  }
+  const area = document.getElementById('kkWriteArea');
+  area.style.display = '';
+  const p = document.createElement('div');
+  p.className = 'kk-prompt';
+  p.textContent = `「${c}」の正しい字を書こう`;
+  area.insertBefore(p, area.firstChild);
+  kkWriterStart();
+}
+
+/* ---------- 手書き（漢字Questの書くマスと同じ判定。1字ずつ書く） ---------- */
+let kkCanvas = null, kkCtx2d = null;
+function kkWriterHtml(ctx){
+  return `<div class="kk-wprog" id="kkWProg"></div>
+    <div class="kk-stage-wrap">
+      <div class="kws-stage kk-stage" id="kkStage">
+        <canvas id="kkCanvas"></canvas>
+        <button class="kws-cornerBtn kws-cornerBtn--undo kk-undo" onclick="kkUndo()">一画戻す</button>
+        ${ctx.mode === 'mock' ? '' : '<button class="kws-cornerBtn mb-hint-btn kk-hintbtn" id="kkHintBtn" onclick="kkHint()">一画目を表示</button>'}
+      </div>
+    </div>
+    <div class="btn-row kk-wbtns">
+      <button class="btn" id="kkWJudge" onclick="kkWriterCommit()">決定</button>
+      <button class="btn secondary" onclick="kkWriterClear()">書き直す</button>
+    </div>
+    <div class="kb-status kk-wstatus" id="kkWStatus"></div>`;
+}
+function kkWriterStart(){
+  const it = kkQ.it;
+  kkW = { target:it.target, kdata:kkKdata(it.target), ci:0, strokes:[], cur:[], drawing:false, pass:[], thumbs:[], hint:{}, hintUsed:false, busy:false, reveal:false };
+  kkCanvas = document.getElementById('kkCanvas');
+  kkCtx2d = kkCanvas.getContext('2d');
+  kkCanvas.width = KWS_CHAR_CELL_PX; kkCanvas.height = KWS_CHAR_CELL_PX;
+  const stage = document.getElementById('kkStage');
+  stage.style.width = 'min(calc(100vw - 148px), 300px)';
+  stage.style.aspectRatio = '1 / 1';
+  kkCanvas.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    if(!kkW || kkW.busy) return;
+    kkCanvas.setPointerCapture(e.pointerId);
+    kkW.drawing = true; kkW.cur = [kkToPx(e)]; kkRender();
+  });
+  kkCanvas.addEventListener('pointermove', e => { if(!kkW || !kkW.drawing) return; kkW.cur.push(kkToPx(e)); kkRender(); });
+  kkCanvas.addEventListener('pointerup', () => { if(!kkW || !kkW.drawing) return; kkW.drawing = false; if(kkW.cur.length >= 2) kkW.strokes.push(kkW.cur); kkW.cur = []; kkRender(); });
+  kkCanvas.addEventListener('pointercancel', () => { if(!kkW) return; kkW.drawing = false; kkW.cur = []; kkRender(); });
+  kkWriterProg();
+  kkRender();
+}
+function kkToPx(e){ const r = kkCanvas.getBoundingClientRect(); return { x:(e.clientX - r.left) * (kkCanvas.width / r.width), y:(e.clientY - r.top) * (kkCanvas.height / r.height) }; }
+function kkWriterProg(){
+  const el = document.getElementById('kkWProg');
+  if(!el || !kkW) return;
+  const n = [...kkW.target].length;
+  el.innerHTML = n > 1 ? [...Array(n)].map((_, i) => {
+    if(i < kkW.ci) return kkW.thumbs[i] ? `<img src="${kkW.thumbs[i]}" alt="">` : '<span>✓</span>';
+    return `<span class="${i === kkW.ci ? 'cur' : ''}">${i + 1}</span>`;
+  }).join('') + `<em>${kkW.ci + 1}字目を書こう（全${n}字）</em>` : '';
+}
+function kkRender(){
+  if(!kkCtx2d || !kkW) return;
+  const c = kkCtx2d, P = KWS_CHAR_CELL_PX;
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.clearRect(0, 0, P, P);
+  c.save(); c.strokeStyle = '#cfcfcf'; c.lineWidth = 1; c.setLineDash([5, 5]);
+  c.strokeRect(1, 1, P - 2, P - 2);
+  c.beginPath(); c.moveTo(P / 2, 0); c.lineTo(P / 2, P); c.moveTo(0, P / 2); c.lineTo(P, P / 2); c.stroke(); c.restore();
+  const kd = kkW.kdata, ci = kkW.ci;
+  const drawTarget = (color, onlyFirst) => {
+    const start = kd.firstStrokeIndices[ci];
+    const end = onlyFirst ? start + 1 : (ci + 1 < kd.charCount ? kd.firstStrokeIndices[ci + 1] : kd.strokes.length);
+    c.save(); c.translate(0, -ci * P); c.strokeStyle = color; c.lineWidth = KWS_REVEAL_WIDTH_PX; c.lineCap = 'round'; c.lineJoin = 'round';
+    for(let i = start; i < end; i++) c.stroke(kd.strokes[i].path2D);
+    c.restore();
+  };
+  if(kkW.reveal) drawTarget('rgba(46,125,50,.45)', false);
+  else if(kkW.hint[ci]) drawTarget('rgba(230,120,40,.55)', true);
+  c.save(); c.strokeStyle = '#3b6fd1'; c.lineWidth = KWS_INK_WIDTH_PX; c.lineCap = 'round'; c.lineJoin = 'round';
+  kkW.strokes.concat([kkW.cur]).forEach(p => {
+    if(p.length < 2) return;
+    c.beginPath(); c.moveTo(p[0].x, p[0].y); for(let i = 1; i < p.length; i++) c.lineTo(p[i].x, p[i].y); c.stroke();
+  });
+  c.restore();
+}
+function kkUndo(){ if(!kkW || kkW.busy || kkW.drawing) return; kkW.strokes.pop(); kkRender(); }
+function kkWriterClear(){ if(!kkW || kkW.busy) return; kkW.strokes = []; kkW.cur = []; kkSetWStatus(''); kkRender(); }
+function kkHint(){
+  if(!kkW || kkW.busy) return;
+  kkW.hint[kkW.ci] = true; kkW.hintUsed = true;
+  const b = document.getElementById('kkHintBtn'); if(b) b.disabled = true;
+  kkSetWStatus('一画目を表示（正解しても、ダメージは半分）');
+  kkRender();
+}
+function kkSetWStatus(t, cls){ const el = document.getElementById('kkWStatus'); if(el){ el.textContent = t; el.className = 'kb-status kk-wstatus' + (cls ? ' ' + cls : ''); } }
+function kkThumb(){
+  try{
+    const t = document.createElement('canvas'); t.width = 72; t.height = 72;
+    const g = t.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 72, 72);
+    g.drawImage(kkCanvas, 0, 0, 72, 72);
+    return t.toDataURL('image/png');
+  }catch(e){ return ''; }
+}
+function kkJudgeCurrentChar(){
+  const kd = kkW.kdata, ci = kkW.ci;
+  if(!kkW.strokes.length) return false;
+  const prev = kwsCtx;
+  kwsCtx = kkCtx2d;
+  let ok = false;
+  try{
+    const logical = kkW.strokes.map(s => ci ? s.map(p => ({ x:p.x, y:p.y + ci * KWS_CHAR_CELL_PX })) : s);
+    const r = kwsEvaluateCharacters(kd, logical, kwsProfile, kwsProfileSmall);
+    ok = !!(r[ci] && r[ci].passCore);
+  }catch(e){ ok = false; }
+  kwsCtx = prev;
+  return ok;
+}
+function kkWriterCommit(){
+  if(!kkW || kkW.busy || !kkQ || kkQ.answered) return;
+  const mock = kkCtx.mode === 'mock';
+  if(!kkW.strokes.length && !mock){ kkSetWStatus('まず書いてから「決定」を押そう', 'ng'); return; }
+  const ok = kkJudgeCurrentChar();
+  kkW.thumbs[kkW.ci] = kkThumb();
+  kkW.pass[kkW.ci] = ok;
+  const n = [...kkW.target].length;
+  const last = kkW.ci >= n - 1;
+  if(!mock){
+    if(!ok){
+      // 漢字Questと同じ：まちがえたら、その場で正しい形を重ねて見せる
+      kkW.busy = true; kkW.reveal = true; kkRender();
+      kwsPlayWrongSound();
+      kkSetWStatus('× 正しい形と違うようです（緑が正しい形）', 'ng');
+      kkFinish({ correct:false, hint:kkW.hintUsed, thumbs:kkW.thumbs.slice() });
+      return;
+    }
+    if(!last){
+      kwsPlayCorrectSound();
+      kkSetWStatus(`○ ${kkW.ci + 1}字目 正解！ 続けて書こう`, 'ok');
+      kkW.busy = true;
+      setTimeout(() => { if(!kkW) return; kkW.ci++; kkW.strokes = []; kkW.busy = false; kkWriterProg(); kkRender(); const b = document.getElementById('kkHintBtn'); if(b) b.disabled = false; }, 550);
+      return;
+    }
+    kkW.busy = true;
+    if(kkQ.it.okuri){ kkSetWStatus('○ 漢字は正解！ つぎに送りがなを選ぼう', 'ok'); kwsPlayCorrectSound(); kkShowOkuri(); return; }
+    kkFinish({ correct:true, hint:kkW.hintUsed, thumbs:kkW.thumbs.slice() });
+    return;
+  }
+  // 模試：その場では正誤を見せず、次の字・次の問題へ
+  if(!last){
+    kkW.ci++; kkW.strokes = []; kkWriterProg(); kkRender();
+    return;
+  }
+  kkW.busy = true;
+  if(kkQ.it.okuri){ kkShowOkuri(); return; }
+  kkFinish({ correct:kkW.pass.every(Boolean) && (!kkQ.it.goji || kkQ.gojiOk), thumbs:kkW.thumbs.slice(),
+    given: kkQ.it.goji && kkQ.gojiPicked != null ? `「${kkQ.it.goji.s[kkQ.gojiPicked]}」を選んだ` : '' });
+}
+// 送りがなを選ぶ（漢字を書いたあと）
+function kkShowOkuri(){
+  const it = kkQ.it, area = document.getElementById('kkOkuriArea');
+  document.getElementById('kkWJudge').disabled = true;
+  area.innerHTML = `<div class="kk-prompt">送りがなを選ぼう：<b>${kkEsc(it.target)}</b>＋？</div>
+    <div class="kk-okuri">${it.okuri.opts.map((o, i) => `<button class="choice" onclick="kkPickOkuri(${i})">${kkEsc(it.target)}<b>${kkEsc(o)}</b></button>`).join('')}</div>`;
+}
+function kkPickOkuri(i){
+  if(!kkQ || kkQ.answered) return;
+  const it = kkQ.it, o = it.okuri.opts[i], okO = o === it.okuri.ans;
+  const btns = document.querySelectorAll('.kk-okuri .choice');
+  btns.forEach((b, j) => { b.disabled = true; if(kkCtx.mode === 'mock') b.classList.toggle('selected', j === i); else if(it.okuri.opts[j] === it.okuri.ans) b.classList.add('correct'); else if(j === i) b.classList.add('wrong'); });
+  const okK = kkW ? kkW.pass.every(Boolean) : false;
+  kkFinish({ correct:okK && okO, hint:kkW && kkW.hintUsed, thumbs:kkW ? kkW.thumbs.slice() : [], given:`送りがな「${o}」` });
+}
+
+// 答えが決まった（全モード共通の後始末）
+function kkFinish(res){
+  if(!kkQ || kkQ.answered) return;
+  kkQ.answered = true;
+  const mock = kkCtx.mode === 'mock';
+  if(!mock){
+    if(res.correct) kwsPlayCorrectSound(); else if(!(kkW && kkW.reveal)) kwsPlayWrongSound();
+    const it = kkQ.it;
+    const fb = document.getElementById('kkFeedback');
+    const verdict = res.correct ? (res.hint ? '○ 正解（ヒントあり）' : '○ 正解！') : '× 残念…';
+    const big = (it.type === 'write') ? `<div class="kk-reveal">正しくは <b>${kkEsc(it.okuri ? it.ansText : it.target)}</b></div>` : '';
+    fb.className = 'feedback show ' + (res.correct ? 'ok' : 'ng');
+    fb.innerHTML = `<div class="verdict">${verdict}</div>${big}<div>正解：${kkEsc(it.ansText || (it.ans ? it.ans.join('／') : ''))}</div>${it.e ? `<div class="kk-expl">${kkEsc(it.e).replace(/\n/g, '<br>')}</div>` : ''}`;
+    const wb = document.querySelectorAll('.kk-wbtns button'); wb.forEach(b => b.disabled = true);
+  }
+  kkCtx.onAnswer(res);
+}
+
+/* ================= 分野別対策（10問でボスと戦う） ================= */
+let kkSession = null;
+function kkStartPractice(scope){
+  kkInjectCss(); kkBuild();
+  if(scope !== 'mix' && !KK_POOL[scope].length){ alert('この分野の問題データを読み込めませんでした'); return; }
+  kkSession = { scope, n:0, hp:KK_BOSS_HP, combo:0, results:[], last:null, boss:kkBossFor(scope) };
+  kkPracticeNext();
+}
+function kkPracticeNext(){
+  const s = kkSession;
+  if(!s) return;
+  if(s.n >= KK_SESSION_LEN || s.hp <= 0){ kkPracticeEnd(); return; }
+  const pick = kkPickNext(s.scope, s.last);
+  if(!pick){ kkShowMenu(); return; }
+  s.last = pick.id; s.n++;
+  const q = kkMakeQ(pick.id);
+  const tag = pick.why === 'box' ? '<span class="kk-tag kk-tag-box">📦 間違い箱</span>' : pick.why === 'review' ? `<span class="kk-tag kk-tag-rv">🔁 復習（段階${pick.stage || 1}）</span>` : '';
+  const title = s.scope === 'mix' ? '苦手ミックス' : `（${KK_SEC[s.scope].no}）${KK_SEC[s.scope].name}`;
+  screen.innerHTML = `
+    <div class="kk-battle">
+      <div class="kk-bhead"><span>⚔️ ${kkEsc(title)}　${s.n}／${KK_SESSION_LEN}問</span><button class="kk-quit" onclick="kkConfirmQuit()">やめる</button></div>
+      ${kkBossBarHtml()}
+    </div>
+    <div class="card" id="kkQCard"></div>
+    <div id="kkNextRow" class="btn-row" style="display:none"><button class="btn" id="kkNextBtn" onclick="kkPracticeNext()">次へ</button></div>`;
+  kkMountQuestion(q, { mode:'practice', tag, onAnswer:kkPracticeAnswered }, document.getElementById('kkQCard'));
+  window.scrollTo(0, 0);
+}
+function kkBossBarHtml(pose){
+  const s = kkSession, b = s.boss;
+  const img = mbEnemySpriteSrc(b, pose || (s.hp <= 0 ? 'defeat' : 'pose1'));
+  const focus = s.combo >= KK_FOCUS_COUNT;
+  return `<div class="kk-boss" id="kkBoss">
+    <div class="kk-boss-img">${img ? `<img id="kkBossImg" src="${img}" alt="">` : `<span class="kk-emoji">${b.icon || '👾'}</span>`}</div>
+    <div class="kk-boss-info">
+      <div class="kk-boss-name">${kkEsc(b.name || '番人')}<span class="kk-sub">（${s.scope === 'mix' ? '苦手の番人' : KK_SEC[s.scope].name + 'の番人'}）</span></div>
+      <div class="kk-hp"><i id="kkHpFill" style="width:${Math.max(0, s.hp) / KK_BOSS_HP * 100}%"></i></div>
+      <div class="kk-combo" id="kkCombo">${s.combo ? `${s.combo}連続正解` : ''}${focus ? '　🔥集中（ダメージ1.5倍）' : ''}</div>
+    </div>
+  </div>`;
+}
+function kkPracticeAnswered(res){
+  const s = kkSession;
+  kkRecord(kkQ.id, res.correct, res.hint);
+  s.results.push({ id:kkQ.id, correct:res.correct, hint:!!res.hint });
+  let dmg = 0;
+  if(res.correct){
+    s.combo++;
+    dmg = KK_DMG * (s.combo > KK_FOCUS_COUNT ? KK_FOCUS_MULT : 1) * (res.hint ? KK_HINT_MULT : 1);
+    s.hp -= dmg;
+    const st = loadStats(); const k = kkStore(st);
+    if(s.combo > k.bestCombo){ k.bestCombo = s.combo; saveStats(st); }
+  }else{
+    s.combo = 0;
+  }
+  // ボスの表示を更新（当たった／外した）
+  const boss = document.getElementById('kkBoss');
+  if(boss){
+    boss.outerHTML = kkBossBarHtml(res.correct ? (s.hp <= 0 ? 'defeat' : 'defense') : 'attack');
+    const nb = document.getElementById('kkBoss');
+    if(nb){
+      nb.classList.add(res.correct ? 'kk-hit' : 'kk-miss');
+      if(dmg){ const d = document.createElement('div'); d.className = 'kk-dmg'; d.textContent = `-${Math.round(dmg)}`; nb.appendChild(d); }
+    }
+  }
+  if(s.hp <= 0){
+    const st = loadStats(); const k = kkStore(st);
+    k.wins[s.scope] = (k.wins[s.scope] || 0) + 1; saveStats(st);
+  }
+  const row = document.getElementById('kkNextRow');
+  if(row){
+    row.style.display = '';
+    const b = document.getElementById('kkNextBtn');
+    b.textContent = (s.hp <= 0 || s.n >= KK_SESSION_LEN) ? '結果を見る' : '次へ';
+    setTimeout(() => { try{ b.focus(); }catch(e){} }, 30);
+  }
+}
+function kkConfirmQuit(){
+  if(confirm('ここでやめて、漢検対策のメニューに戻りますか？')) kkShowMenu();
+}
+function kkPracticeEnd(){
+  const s = kkSession;
+  const okN = s.results.filter(r => r.correct).length;
+  const wrong = s.results.filter(r => !r.correct || r.hint);
+  const won = s.hp <= 0;
+  const title = s.scope === 'mix' ? '苦手ミックス' : `（${KK_SEC[s.scope].no}）${KK_SEC[s.scope].name}`;
+  screen.innerHTML = `
+    <div class="kk-battle">
+      ${kkBossBarHtml(won ? 'defeat' : 'pose2')}
+      <div class="kk-bresult">${won ? `🎉 ${kkEsc(s.boss.name || '番人')}を倒した！` : `${kkEsc(s.boss.name || '番人')}は去っていった…（あと${Math.ceil(s.hp)}）`}</div>
+    </div>
+    <div class="card">
+      <h3 class="section" style="margin-top:0">${kkEsc(title)}　${okN}／${s.results.length}問 正解</h3>
+      ${wrong.length ? `<p>まちがえた問題（ヒントを使った問題をふくむ）は「間違い箱」に入り、3問以内にもう一度出ます（ヒントなしで正解すると箱から出ます）。しばらくたってからも、復習として出ます。</p>
+        <ul class="kk-wlist">${wrong.map(r => kkWrongLi(r.id)).join('')}</ul>` : '<p>全問正解！ この調子！</p>'}
+      <div class="btn-row">
+        ${wrong.length ? `<button class="btn" onclick="kkStartRedo()">📝 復習する（全問正解するまで）</button>` : ''}
+        <button class="btn ${wrong.length ? 'secondary' : ''}" onclick="kkStartPractice('${s.scope}')">もう一戦</button>
+        <button class="btn secondary" onclick="kkShowMenu()">メニューへ</button>
+      </div>
+    </div>`;
+  kkRedoPending = wrong.map(r => r.id);
+  window.scrollTo(0, 0);
+}
+function kkGivenHtml(r){
+  if(!r) return '（答えていない）';
+  const th = (r.thumbs || []).map(t => t ? `<img class="kk-thumb" src="${t}" alt="">` : '').join('');
+  return th + (r.given ? (th ? ' ' : '') + kkEsc(r.given) : '') || '（白紙）';
+}
+function kkWrongLi(id, given){
+  const it = KK_ITEMS[id]; if(!it) return '';
+  let q = '';
+  if(it.type === 'yomi') q = `${it.html}`;
+  else if(it.goji) q = kkEsc(it.goji.s);
+  else q = it.html;
+  return `<li><span class="kk-wsec">${KK_SEC[it.sec].name}</span> ${q}${given ? `<div class="kk-sub">あなたの答え：${given}</div>` : ''}<div class="kk-wans">正解：${kkEsc(it.ansText || (it.ans ? it.ans.join('／') : ''))}</div></li>`;
+}
+
+/* ---------- 復習する（漢字Questの「強敵への道」と同じ：まちがえたら最後に積み直し、全部正解するまで） ---------- */
+let kkRedo = null, kkRedoPending = [];
+function kkStartRedo(ids){
+  const list = (ids || kkRedoPending || []).filter(id => KK_ITEMS[id]);
+  if(!list.length){ kkShowMenu(); return; }
+  kkRedo = { queue:list.slice(), total:list.length, done:0 };
+  kkRedoNext();
+}
+function kkRedoNext(){
+  const r = kkRedo;
+  if(!r) return;
+  if(!r.queue.length){
+    screen.innerHTML = `<div class="card"><h3 class="section" style="margin-top:0">🎉 復習おつかれさま！</h3>
+      <p>まちがえた${r.total}問を、すべて正解できました。</p>
+      <div class="btn-row"><button class="btn" onclick="kkShowMenu()">メニューへ</button></div></div>`;
+    kkRedo = null;
+    return;
+  }
+  const id = r.queue.shift();
+  screen.innerHTML = `
+    <div class="kk-bhead kk-redohead"><span>📝 復習　のこり ${r.queue.length + 1}問</span><button class="kk-quit" onclick="kkConfirmQuit()">やめる</button></div>
+    <div class="card" id="kkQCard"></div>
+    <div id="kkNextRow" class="btn-row" style="display:none"><button class="btn" id="kkNextBtn" onclick="kkRedoNext()">次へ</button></div>`;
+  kkMountQuestion(kkMakeQ(id), { mode:'redo', onAnswer:res => {
+    kkRecord(id, res.correct, res.hint);
+    if(!res.correct || res.hint) r.queue.push(id); else r.done++;
+    document.getElementById('kkNextRow').style.display = '';
+  } }, document.getElementById('kkQCard'));
+  window.scrollTo(0, 0);
+}
+
+/* ================= 模擬試験 ================= */
+let kkMock = null;
+let kkTimerHandle = null;
+function kkStopTimer(){ if(kkTimerHandle){ clearInterval(kkTimerHandle); kkTimerHandle = null; } }
+function kkMockPick(kind){
+  const full = kind === 'full';
+  const P = KK_POOL, I = KK_ITEMS;
+  const n = key => KK_SEC[key][kind];
+  const qs = [];
+  const push = (ids, opts) => ids.forEach(id => qs.push(kkMakeQ(id, opts)));
+  // （一）読み：3級の字をふくむ言葉を中心に（2/3）、残りは4級以下
+  const yt = t => P.yomi.filter(id => I[id].tier === t);
+  const ny = n('yomi'), n3 = Math.round(ny * 2 / 3), n4 = Math.round(ny * 0.23);
+  push(kkShuffle(kkSample(yt(3), n3).concat(kkSample(yt(4), n4), kkSample(yt(5), ny - n3 - n4))));
+  // （二）同音・同訓異字：3問1組（同じ選択肢ア〜オ）
+  const groups = [...new Set(P.douon.filter(id => I[id].mock).map(id => I[id].group))];
+  kkSample(groups, n('douon') / 3).forEach(g => {
+    const ids = P.douon.filter(id => I[id].mock && I[id].group === g);
+    const order = kkShuffle(I[ids[0]].opts.map((t, i) => i));
+    ids.forEach(id => { const q = kkMakeQ(id); q.choices = order.map(i => ({ t:I[id].opts[i], ok:i === I[id].a })); qs.push(q); });
+  });
+  // （三）部首
+  const nb = n('bushu'), nb3 = Math.round(nb * 0.7);
+  push(kkSample(P.bushu.filter(id => I[id].tier === 3), nb3).concat(kkSample(P.bushu.filter(id => I[id].tier === 4), nb - nb3)));
+  // （四）熟語の構成：ア〜オがかたよらないように
+  const nk = n('kousei');
+  const byT = t => kkShuffle(P.kousei.filter(id => I[id].ktype === t));
+  const ks = [];
+  for(let i = 0; ks.length < nk; i++){ const t = 'アイウエオ'[i % 5]; const c = byT(t).find(id => !ks.includes(id)); if(c) ks.push(c); }
+  push(kkShuffle(ks));
+  // （五）四字熟語：書き取り＋意味（意味は、書き取りに出した四字熟語から）
+  const nyw = full ? 10 : 5, nym = n('yoji') - nyw;
+  const yw = kkSample(P.yoji.filter(id => I[id].sub === 'write'), nyw);
+  push(yw);
+  push(kkSample(yw, nym).map(id => 'jm:' + I[id].word));
+  // （六）対義語・類義語：前半が対義語・後半が類義語。読みの一覧は10問（ミニは5問）ぶんをまとめて出す
+  const nt = n('taigi'), ntA = Math.ceil(nt / 2);
+  const tA = kkSample(P.taigi.filter(id => I[id].tt === '対'), ntA), tR = kkSample(P.taigi.filter(id => I[id].tt === '類'), nt - ntA);
+  const bank = tA.concat(tR).map(id => I[id].yomi).sort();
+  push(tA.concat(tR), { bank });
+  // （七）送りがな （八）誤字訂正
+  push(kkSample(P.okuri, n('okuri')));
+  push(kkSample(P.goji, n('goji')));
+  // （九）書き取り：3級・4級の字の言葉を6割、それより下の級の言葉を4割
+  const nw = n('kaki'), nw34 = Math.round(nw * 0.6);
+  push(kkShuffle(kkSample(P.kaki.filter(id => I[id].tier <= 4), nw34).concat(kkSample(P.kaki.filter(id => I[id].tier === 5), nw - nw34))));
+  return qs;
+}
+function kkStartMock(kind){
+  kkInjectCss(); kkBuild();
+  const mins = KK_MOCK_MINUTES[kind];
+  const qs = kkMockPick(kind);
+  const max = qs.reduce((s, q) => s + KK_SEC[q.sec].pts, 0);
+  screen.innerHTML = `<div class="card">
+    <h3 class="section" style="margin-top:0">📝 漢検3級 模擬試験（${kind === 'full' ? '本番形式' : 'ミニ'}）</h3>
+    <ul class="kk-rules">
+      <li>問題数 ${qs.length}問・${max}点満点・制限時間 <b>${mins}分</b></li>
+      <li>（一）読み 〜（九）書き取り の順に出ます。わからない問題は「とばす」で後回しにできます。</li>
+      <li>答え合わせは最後にまとめて行います（本番と同じく、途中では正誤は出ません）。</li>
+      <li>手書きの問題は1字ずつ書いて「決定」。書かずに「決定」すると、その字は×になります。</li>
+      <li>時間になると、そこまでの答えで自動的に採点します。</li>
+    </ul>
+    <div class="btn-row"><button class="btn" id="kkMockGo">はじめる</button><button class="btn secondary" onclick="kkShowMenu()">もどる</button></div>
+  </div>`;
+  document.getElementById('kkMockGo').onclick = () => {
+    kkMock = { kind, qs, max, idx:0, res:{}, skipped:[], start:Date.now(), deadline:Date.now() + mins * 60000, review:false };
+    kkStopTimer();
+    kkTimerHandle = setInterval(kkMockTick, 500);
+    kkMockShow();
+  };
+  window.scrollTo(0, 0);
+}
+function kkMockTick(){
+  const el = document.getElementById('kkMockTimer');
+  // 模試の画面から（ホームへ などで）はなれたら、その模試は中断あつかいにする
+  if(!kkMock || !el){ kkMock = null; kkStopTimer(); return; }
+  const remain = kkMock.deadline - Date.now();
+  if(remain <= 0){ kkStopTimer(); alert('時間です。ここまでの答えで採点します。'); kkMockGrade(); return; }
+  const m = Math.floor(remain / 60000), sec = Math.floor(remain % 60000 / 1000);
+  el.textContent = `残り ${m}:${String(sec).padStart(2, '0')}`;
+  el.classList.toggle('warn', remain < 5 * 60000);
+}
+function kkMockShow(){
+  const M = kkMock;
+  const q = M.qs[M.idx];
+  const sec = KK_SEC[q.sec];
+  const secQs = M.qs.filter(x => x.sec === q.sec);
+  const inSec = secQs.indexOf(q) + 1;
+  const answered = Object.keys(M.res).length;
+  // 解答ずみの問題を「とばした問題」からもどってきて開いたときは、答えなおしになる（前の答えは消える）
+  screen.innerHTML = `
+    <div class="kk-mockbar">
+      <span>（${sec.no}）${kkEsc(sec.name)} ${inSec}／${secQs.length}</span>
+      <span class="kk-sub">全体 ${answered}／${M.qs.length}</span>
+      <span id="kkMockTimer" class="kk-timer"></span>
+      <button class="kk-quit" onclick="kkMockQuit()">中断</button>
+    </div>
+    <div class="kk-mockprog"><i style="width:${answered / M.qs.length * 100}%"></i></div>
+    <div class="card" id="kkQCard"></div>
+    <div class="btn-row kk-mocknav">
+      <button class="btn secondary" onclick="kkMockSkip()">とばす</button>
+      ${M.review ? '<button class="btn secondary" onclick="kkMockFinishConfirm()">採点へ</button>' : ''}
+    </div>`;
+  kkMountQuestion(q, { mode:'mock', onAnswer:kkMockAnswered }, document.getElementById('kkQCard'));
+  kkMockTick();
+  window.scrollTo(0, 0);
+}
+function kkMockAnswered(res){
+  const M = kkMock;
+  M.res[M.idx] = res;
+  M.skipped = M.skipped.filter(i => i !== M.idx);
+  // 選択式は、選んだ印が見えるように一呼吸おいてから次へ
+  setTimeout(kkMockAdvance, kkQ && kkQ.it.type === 'choice' ? 280 : 120);
+}
+function kkMockSkip(){
+  const M = kkMock;
+  if(!M.res[M.idx] && !M.skipped.includes(M.idx)) M.skipped.push(M.idx);
+  kkMockAdvance();
+}
+function kkMockAdvance(){
+  const M = kkMock;
+  if(!M) return;
+  if(!M.review && M.idx + 1 < M.qs.length){ M.idx++; kkMockShow(); return; }
+  M.review = true;
+  const rest = M.skipped.filter(i => !M.res[i]);
+  if(!rest.length){ kkMockFinishConfirm(); return; }
+  const after = rest.filter(i => i > M.idx);
+  M.idx = after.length ? after[0] : rest[0];
+  kkMockShowSkippedNotice(rest.length);
+}
+function kkMockShowSkippedNotice(n){
+  const M = kkMock;
+  if(M.noticeShown){ kkMockShow(); return; }
+  M.noticeShown = true;
+  screen.innerHTML = `<div class="card">
+    <h3 class="section" style="margin-top:0">とばした問題が ${n}問 あります</h3>
+    <p>時間が残っていれば、もどって解きましょう。（「採点へ」でいつでも採点できます）</p>
+    <div class="kk-mockbar"><span id="kkMockTimer" class="kk-timer"></span></div>
+    <div class="btn-row"><button class="btn" onclick="kkMockShow()">とばした問題を解く</button><button class="btn secondary" onclick="kkMockFinishConfirm()">採点へ</button></div>
+  </div>`;
+  kkMockTick();
+}
+function kkMockFinishConfirm(){
+  const M = kkMock;
+  const un = M.qs.length - Object.keys(M.res).length;
+  if(un > 0 && !confirm(`まだ答えていない問題が${un}問あります（0点になります）。採点しますか？`)){
+    const rest = M.skipped.filter(i => !M.res[i]);
+    if(rest.length) M.idx = rest[0];
+    kkMockShow();
+    return;
+  }
+  kkMockGrade();
+}
+function kkMockQuit(){
+  if(confirm('模擬試験を中断しますか？（記録は残りません）')){ kkMock = null; kkStopTimer(); kkShowMenu(); }
+}
+function kkMockGrade(){
+  const M = kkMock;
+  if(!M) return;
+  kkStopTimer();
+  const secs = {};
+  KK_SECTIONS.forEach(s => secs[s.key] = [0, 0]);
+  const wrong = [];
+  M.qs.forEach((q, i) => {
+    const r = M.res[i];
+    const p = KK_SEC[q.sec].pts;
+    secs[q.sec][1] += p;
+    if(r && r.correct) secs[q.sec][0] += p;
+    else wrong.push({ q, r });
+    // 模試の結果も、間違い箱・復習の記録に入れる（答えた問題だけ）
+    if(r) kkRecord(q.id, r.correct, false);
+  });
+  const score = KK_SECTIONS.reduce((s, x) => s + secs[x.key][0], 0);
+  const scaled = Math.round(score / M.max * KK_FULL_MAX);
+  const st = loadStats(); const k = kkStore(st);
+  const rec = { date:Date.now(), kind:M.kind, score, max:M.max, scaled, secs, mins:Math.round((Date.now() - M.start) / 60000) };
+  k.mocks.push(rec);
+  if(k.mocks.length > 30) k.mocks = k.mocks.slice(-30);
+  saveStats(st);
+  const jNow = kkJudge(scaled, null);
+  const jAll = kkJudge(scaled, k.mocks);
+  kkRedoPending = wrong.map(w => w.q.id);
+  const rows = KK_SECTIONS.map(s => {
+    const [g, m] = secs[s.key];
+    const rate = m ? g / m : 0;
+    return `<tr class="${rate < KK_PASS_RATE ? 'kk-low' : ''}"><td>（${s.no}）${kkEsc(s.name)}</td><td class="kk-num">${g}／${m}</td>
+      <td><div class="kk-bar kk-bar-sec"><i style="width:${rate * 100}%"></i><b style="left:${KK_PASS_RATE * 100}%"></b></div></td></tr>`;
+  }).join('');
+  const weak = KK_SECTIONS.map(s => ({ s, rate: secs[s.key][1] ? secs[s.key][0] / secs[s.key][1] : 1, lost: secs[s.key][1] - secs[s.key][0] }))
+    .filter(x => x.rate < 0.8).sort((a, b) => b.lost - a.lost).slice(0, 3);
+  const passLine = Math.round(M.max * KK_PASS_RATE);
+  const hist = k.mocks.slice(-8);
+  const graph = hist.length >= 2 ? `<div class="kk-graph">${hist.map(m => `<div class="kk-gcol"><i style="height:${Math.round(m.scaled / KK_FULL_MAX * 90)}px" class="${m.scaled >= 140 ? 'ok' : ''}"></i><span>${m.scaled}</span></div>`).join('')}<b class="kk-gline" style="bottom:${18 + Math.round(KK_PASS_RATE * 90)}px"></b><em class="kk-glabel" style="bottom:${20 + Math.round(KK_PASS_RATE * 90)}px">合格ライン</em></div>` : '';
+  screen.innerHTML = `
+    <div class="card kk-result">
+      <h3 class="section" style="margin-top:0">📝 模擬試験の結果（${M.kind === 'full' ? '本番形式' : 'ミニ'}）</h3>
+      <div class="kk-score"><b>${score}</b><span>／${M.max}点</span></div>
+      ${M.kind === 'full' ? '' : `<div class="kk-sub" style="text-align:center">200点満点に換算すると <b>${scaled}点</b></div>`}
+      <div class="kk-sub" style="text-align:center">合格のめやす：${passLine}点（${Math.round(KK_PASS_RATE * 100)}％）　かかった時間：${rec.mins}分</div>
+      <div class="kk-verdict kk-rank-bg-${jAll.rank}">
+        <div class="kk-rankbig">${jAll.rank}判定</div>
+        <div>合格可能性 <b class="kk-pct">${jAll.pct}%</b></div>
+        <div class="kk-sub">${jAll.n >= 2 ? `最近${jAll.n}回の模試（新しいほど重く）から見た推定 ${jAll.est}点で判定。今回の得点だけなら ${jNow.pct}%。` : '今回の得点から判定（模試を何回か受けると、判定がより確かになります）。'}</div>
+        <div class="kk-advice">${KK_RANK_TEXT[jAll.rank]}</div>
+      </div>
+      ${graph}
+      <table class="kk-table">${rows}</table>
+      <div class="kk-sub">棒の縦線は合格のめやす（70％）。赤い行は70％に届かなかった分野です。</div>
+      ${weak.length ? `<h4 class="kk-h4">優先して取り組みたい分野</h4><div class="btn-row">${weak.map(w => `<button class="btn secondary" onclick="kkStartPractice('${w.s.key}')">⚔️ ${kkEsc(w.s.name)}（−${w.lost}点）</button>`).join('')}</div>` : ''}
+      <div class="btn-row">
+        ${wrong.length ? `<button class="btn" onclick="kkStartRedo()">📝 まちがえた問題を復習する（${wrong.length}問）</button>` : ''}
+        <button class="btn secondary" onclick="kkShowMenu()">メニューへ</button>
+      </div>
+      <p class="kk-sub" style="margin-top:10px">※ 判定は、この模試の得点から見積もった目安です。手書きの判定は、本番の採点（とめ・はね・はらいまで見る）とは少しちがいます。まちがえた問題は「間違い箱」に入り、分野別対策でもう一度出ます。</p>
+    </div>
+    ${wrong.length ? `<div class="card"><h4 class="kk-h4" style="margin-top:0">まちがえた問題・答えていない問題（${wrong.length}問）</h4>
+      <ul class="kk-wlist">${wrong.map(w => kkWrongLi(w.q.id, kkGivenHtml(w.r))).join('')}</ul></div>` : ''}`;
+  kkMock = null;
+  window.scrollTo(0, 0);
+}
+
+/* ================= 見た目 ================= */
+let kkCssDone = false;
+function kkInjectCss(){
+  if(kkCssDone) return; kkCssDone = true;
+  const css = `
+  .kk-hero{background:linear-gradient(135deg,#fff7e6,#fff);border-left:5px solid #b8860b;}
+  .kk-title{font-size:1.25rem;margin:4px 0;}
+  .kk-sub{color:var(--sub);font-size:.82rem;}
+  .kk-levels{display:flex;gap:6px;}
+  .kk-lv{font-size:.75rem;border-radius:99px;padding:2px 10px;border:1px solid var(--line);}
+  .kk-lv.on{background:#b8860b;color:#fff;border-color:#b8860b;font-weight:bold;}
+  .kk-lv.off{color:#bbb;}
+  .kk-judge-mini{margin-top:10px;padding:10px 12px;background:#fff;border:1px solid var(--line);border-radius:10px;font-size:.9rem;}
+  .kk-est{margin-top:8px;font-size:.88rem;}
+  .kk-rank{display:inline-block;min-width:2.2em;text-align:center;border-radius:6px;padding:0 6px;color:#fff;font-weight:bold;}
+  .kk-rank-A{background:#2e7d32}.kk-rank-B{background:#2c6e63}.kk-rank-C{background:#b8860b}.kk-rank-D{background:#d35400}.kk-rank-E{background:#c0392b}
+  .kk-hist{margin:10px 0 0 1.2em;font-size:.85rem;}
+  .kk-mixbtn{margin:6px 0 10px;width:100%;}
+  .kk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:10px;margin-top:8px;}
+  .kk-tile{border:1px solid var(--line);border-radius:12px;padding:10px;cursor:pointer;background:#fff;transition:transform .1s;}
+  .kk-tile:hover{transform:translateY(-2px);box-shadow:0 4px 10px rgba(0,0,0,.08);}
+  .kk-tile-head{font-weight:bold;font-size:.92rem;display:flex;align-items:baseline;gap:2px;flex-wrap:wrap;}
+  .kk-no{color:#b8860b;}
+  .kk-pts{margin-left:auto;font-weight:normal;font-size:.72rem;color:var(--sub);}
+  .kk-tile-body{display:flex;gap:8px;align-items:center;margin-top:6px;}
+  .kk-tile-boss{width:46px;height:46px;object-fit:contain;flex-shrink:0;}
+  .kk-emoji{font-size:2rem;display:inline-flex;align-items:center;justify-content:center;}
+  .kk-tile-meta{flex:1;font-size:.8rem;}
+  .kk-bar{height:7px;background:#eee;border-radius:99px;overflow:hidden;position:relative;margin:3px 0;}
+  .kk-bar i{display:block;height:100%;background:var(--accent2);}
+  .kk-boxn{color:var(--accent);font-weight:bold;}
+  .kk-battle{background:linear-gradient(180deg,#2b2140,#3d2f5a);color:#fff;border-radius:14px;padding:10px 12px;margin-bottom:12px;}
+  .kk-bhead{display:flex;justify-content:space-between;align-items:center;font-size:.85rem;}
+  .kk-redohead{background:#eef6f4;border-radius:10px;padding:8px 12px;margin-bottom:10px;color:var(--ink);}
+  .kk-quit{background:none;border:1px solid currentColor;color:inherit;border-radius:8px;padding:2px 10px;font-size:.78rem;cursor:pointer;opacity:.8;}
+  .kk-boss{display:flex;gap:12px;align-items:center;position:relative;margin-top:6px;}
+  .kk-boss-img img{width:88px;height:88px;object-fit:contain;}
+  .kk-boss-info{flex:1;}
+  .kk-boss-name{font-weight:bold;}
+  .kk-boss .kk-sub{color:#cbbfe6;}
+  .kk-hp{height:12px;background:rgba(255,255,255,.2);border-radius:99px;overflow:hidden;margin:6px 0 4px;}
+  .kk-hp i{display:block;height:100%;background:linear-gradient(90deg,#e74c3c,#f1c40f);transition:width .4s;}
+  .kk-combo{font-size:.8rem;color:#ffd27a;min-height:1.2em;}
+  .kk-hit .kk-boss-img{animation:kkShake .35s;}
+  .kk-miss{animation:kkFlash .45s;}
+  @keyframes kkShake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+  @keyframes kkFlash{0%{background:rgba(231,76,60,.5)}100%{background:transparent}}
+  .kk-dmg{position:absolute;left:30px;top:0;font-weight:bold;font-size:1.4rem;color:#ffeb3b;text-shadow:0 2px 4px #000;animation:kkUp .9s forwards;pointer-events:none;}
+  @keyframes kkUp{0%{opacity:0;transform:translateY(10px)}20%{opacity:1}100%{opacity:0;transform:translateY(-30px)}}
+  .kk-bresult{text-align:center;font-weight:bold;margin-top:8px;}
+  .kk-qhead{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:.78rem;color:var(--accent2);letter-spacing:.05em;margin-bottom:6px;}
+  .kk-secname{font-weight:bold;}
+  .kk-tag{font-size:.72rem;border-radius:99px;padding:1px 8px;}
+  .kk-tag-box{background:#fdecea;color:var(--accent);}
+  .kk-tag-rv{background:#fff4d6;color:#8a6200;}
+  .kk-inst{font-size:.82rem;color:var(--sub);border-left:3px solid #b8860b;padding-left:8px;margin-bottom:10px;}
+  .kk-qtext{font-size:1.15rem;line-height:2;margin:6px 0 10px;}
+  .kk-tg{text-decoration:none;border-bottom:2px solid var(--accent);font-weight:bold;padding:0 1px;}
+  .kk-big{font-size:2rem;letter-spacing:.12em;font-family:"UD デジタル教科書体 N-R","BIZ UDPMincho","Yu Mincho",serif;}
+  .kk-yoji .kk-tg{font-family:inherit;}
+  .kk-tt{display:inline-block;margin-left:10px;font-size:.9rem;color:var(--sub);vertical-align:middle;}
+  .kk-prompt{font-size:.9rem;color:var(--sub);margin:4px 0 8px;}
+  .kk-choices-row{flex-direction:row;flex-wrap:wrap;}
+  .kk-choices-row .choice{flex:1 1 70px;text-align:center;font-size:1.3rem;}
+  .kk-bank{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px;padding:8px;border:1px dashed var(--line);border-radius:8px;}
+  .kk-bank span{font-size:.85rem;background:var(--bg);border-radius:6px;padding:2px 8px;}
+  .kk-goji{font-size:1.2rem;line-height:2.2;margin:6px 0 10px;}
+  .kk-gc{cursor:pointer;border-radius:4px;padding:1px;}
+  .kk-gc:hover{background:#eef6f4;}
+  .kk-gc.on{background:#ffe08a;outline:2px solid #b8860b;}
+  .kk-gc.x{background:#fdecea;outline:2px solid var(--ng);}
+  .kk-stage-wrap{display:flex;justify-content:center;padding:0 44px;}
+  .kk-stage .kk-undo{left:auto;right:100%;top:0;}
+  .kk-stage .kk-hintbtn{left:100%;top:0;}
+  .kk-hintbtn:disabled{opacity:.45;}
+  .kk-wbtns{justify-content:center;}
+  .kk-wstatus{text-align:center;min-height:1.4em;margin-top:6px;color:var(--sub);}
+  .kk-wstatus.ng{color:var(--ng);font-weight:bold;}
+  .kk-wstatus.ok{color:var(--ok);font-weight:bold;}
+  .kk-wprog{display:flex;justify-content:center;gap:6px;align-items:center;margin-bottom:6px;font-size:.8rem;color:var(--sub);flex-wrap:wrap;}
+  .kk-wprog span,.kk-wprog img{width:30px;height:30px;border:1px solid var(--line);border-radius:6px;display:inline-flex;align-items:center;justify-content:center;background:#fff;}
+  .kk-wprog span.cur{border-color:var(--accent2);color:var(--accent2);font-weight:bold;}
+  .kk-wprog em{font-style:normal;margin-left:4px;}
+  .kk-okuri{display:flex;gap:8px;flex-wrap:wrap;}
+  .kk-okuri .choice{flex:1 1 90px;text-align:center;font-size:1.2rem;}
+  .kk-reveal{font-size:1rem;margin:4px 0;}
+  .kk-reveal b{font-size:2rem;color:var(--accent);letter-spacing:.08em;font-family:"UD デジタル教科書体 N-R","BIZ UDPMincho","Yu Mincho",serif;vertical-align:middle;}
+  .kk-expl{margin-top:6px;font-size:.86rem;color:#444;}
+  .kk-mockbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:.86rem;margin-bottom:4px;}
+  .kk-mockbar .kk-quit{color:var(--sub);margin-left:auto;}
+  .kk-timer{font-weight:bold;color:var(--accent2);font-variant-numeric:tabular-nums;}
+  .kk-timer.warn{color:var(--ng);}
+  .kk-mockprog{height:5px;background:#eee;border-radius:99px;overflow:hidden;margin-bottom:10px;}
+  .kk-mockprog i{display:block;height:100%;background:#b8860b;}
+  .kk-mocknav{justify-content:flex-end;}
+  .kk-rules{margin:6px 0 4px 1.2em;font-size:.9rem;}
+  .kk-score{text-align:center;margin:6px 0;}
+  .kk-score b{font-size:3rem;color:var(--accent2);}
+  .kk-verdict{text-align:center;border-radius:12px;padding:12px;margin:12px 0;color:#fff;}
+  .kk-verdict .kk-sub{color:rgba(255,255,255,.85);}
+  .kk-rank-bg-A{background:linear-gradient(135deg,#2e7d32,#43a047)}.kk-rank-bg-B{background:linear-gradient(135deg,#2c6e63,#3d8f81)}.kk-rank-bg-C{background:linear-gradient(135deg,#b8860b,#d4a017)}.kk-rank-bg-D{background:linear-gradient(135deg,#d35400,#e67e22)}.kk-rank-bg-E{background:linear-gradient(135deg,#c0392b,#e74c3c)}
+  .kk-rankbig{font-size:2rem;font-weight:bold;letter-spacing:.1em;}
+  .kk-pct{font-size:1.6rem;}
+  .kk-advice{margin-top:6px;font-size:.9rem;}
+  .kk-table{width:100%;border-collapse:collapse;font-size:.86rem;margin-top:8px;}
+  .kk-table td{padding:4px 2px;border-bottom:1px solid var(--line);}
+  .kk-table .kk-num{white-space:nowrap;text-align:right;padding-right:8px;}
+  .kk-table tr.kk-low td:first-child{color:var(--ng);font-weight:bold;}
+  .kk-bar-sec{height:10px;min-width:80px;}
+  .kk-bar-sec b{position:absolute;top:0;bottom:0;width:2px;background:#333;}
+  .kk-graph{position:relative;display:flex;gap:6px;align-items:flex-end;height:112px;padding:0 4px;margin:10px 0 6px;}
+  .kk-gcol{flex:1;max-width:60px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;font-size:.7rem;}
+  .kk-gcol i{display:block;width:70%;background:#c9a24a;border-radius:4px 4px 0 0;}
+  .kk-gcol i.ok{background:var(--accent2);}
+  .kk-gcol span{height:18px;line-height:18px;}
+  .kk-glabel{position:absolute;right:0;font-size:.65rem;color:var(--ng);font-style:normal;}
+  .kk-gline{position:absolute;left:0;right:0;border-top:2px dashed var(--ng);}
+  .kk-h4{margin:12px 0 6px;font-size:.95rem;}
+  .kk-wlist{list-style:none;padding:0;margin:8px 0;}
+  .kk-wlist li{border-bottom:1px solid var(--line);padding:8px 0;font-size:.9rem;line-height:1.8;}
+  .kk-wlist .kk-big{font-size:1.3rem;}
+  .kk-wsec{display:inline-block;font-size:.7rem;background:var(--bg);border-radius:6px;padding:0 6px;margin-right:4px;color:var(--sub);}
+  .kk-wans{color:var(--ok);font-weight:bold;}
+  .kk-thumb{width:36px;height:36px;border:1px solid var(--line);border-radius:4px;vertical-align:middle;margin-right:2px;}
+  `;
+  const el = document.createElement('style');
+  el.textContent = css;
+  document.head.appendChild(el);
+}
