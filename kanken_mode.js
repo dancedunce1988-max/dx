@@ -300,6 +300,8 @@ function kkKdata(word){
 }
 
 /* ---------- 問題の組み立て（はじめて開いたときに1回だけ） ---------- */
+// 四字熟語の一言知識（kanken_yoji_notes.js。なぜその字を使うのか・由来）
+function kkYojiNote(w){ const n = (window.KANKEN_YOJI_NOTES || {})[w]; return n ? '\n💡 ' + n : ''; }
 function kkBuild(){
   if(KK_ITEMS) return;
   KK_ITEMS = {}; KK_POOL = {};
@@ -407,10 +409,10 @@ function kkBuild(){
       const T = kkTierOf(y.w);
       add({ id:'jw:' + y.w, sec:'yoji', type:'write', sub:'write', target, word:y.w, tier:T,
         html:`<span class="kk-big kk-yoji">${shown}</span>`, prompt:'カタカナの部分を漢字二字で書こう',
-        ansText:y.w, e:`${y.w}：${y.m}` });
+        ansText:y.w, e:`${y.w}：${y.m}` + kkYojiNote(y.w) });
       add({ id:'jm:' + y.w, sec:'yoji', type:'choice', sub:'mean', word:y.w, tier:T,
         html:`<span class="kk-big">${kkEsc(y.w)}</span>`, prompt:'この四字熟語の意味は？',
-        mean:y.m, ansText:y.m, e:'' });
+        mean:y.m, ansText:y.m, e:kkYojiNote(y.w).replace(/^\n/, '') });
     });
 
     // 対義語・類義語
