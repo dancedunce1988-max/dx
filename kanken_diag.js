@@ -374,8 +374,9 @@ function kdShowStart(){
     <div class="kd-grade"><span>学年（はじめの問題のむずかしさに使います）：</span>
       ${KD_GRADES.map(g => `<label><input type="radio" name="kdGrade" value="${g.k}" ${g.k === (D.grade || '') ? 'checked' : ''}> ${g.name}</label>`).join('')}
     </div>
-    <div class="btn-row"><button class="btn" onclick="kdBegin()">はじめる</button><button class="btn secondary" onclick="kdBack()">もどる</button></div>
+    <div class="btn-row"><button class="btn" id="kdBeginBtn" onclick="kdBegin()">はじめる</button><button class="btn secondary" onclick="kdBack()">もどる</button></div>
   </div>`;
+  if(kkFinePointer()) setTimeout(() => { try{ document.getElementById('kdBeginBtn').focus(); }catch(e){} }, 30);   // パソコンはEnterで始められる
   window.scrollTo(0, 0);
 }
 function kdBegin(){
@@ -407,7 +408,7 @@ function kdNext(){
     </div>
     <div class="kk-mockprog"><i style="width:${(n - 1) / T.total * 100}%"></i></div>
     <div class="card" id="kkQCard"></div>
-    <div class="btn-row kk-mocknav"><button class="btn secondary" onclick="kdDontKnow()">わからない</button></div>`;
+    <div class="btn-row kk-mocknav">${kkFinePointer() ? '<span class="kk-keyguide">⌨️ 数字キーで選んでEnter／何も入れずにEnterで「わからない」</span>' : ''}<button class="btn secondary" id="kkSkipBtn" onclick="kdDontKnow()">わからない</button></div>`;
   kkMountQuestion(q, { mode:'mock', onAnswer:kdAnswered }, document.getElementById('kkQCard'));
   // 診断では級ごとの大問番号は出さず、ジャンル名だけ
   const h = document.querySelector('#kkQCard .kk-secname'); if(h) h.textContent = KD_G[e.g].name;

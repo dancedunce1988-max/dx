@@ -982,7 +982,7 @@ function kkQuestionHtml(q, ctx){
     const lab = i => it.labels === 'kana' ? KK_KANA[i] : String(i + 1);
     body = `<div class="kk-qtext">${it.html}</div>${prompt}
       <div class="choices kk-choices${it.sec === 'douon' && it.labels === 'kana' ? ' kk-choices-row' : ''}${it.shape || it.shiki || it.saku ? ' kk-choices-row kk-shape' : ''}">
-      ${q.choices.map((c, i) => `<button class="choice" id="kkCh${i}" onclick="kkSubmitChoice(${i})"><span class="choice-num">${lab(i)}</span>${kkEsc(c.t)}</button>`).join('')}
+      ${q.choices.map((c, i) => `<button class="choice" id="kkCh${i}" onclick="kkSubmitChoice(${i})"><span class="choice-num">${lab(i)}</span>${kkEsc(c.t)}${it.labels === 'kana' ? kkKeyHint(i) : ''}</button>`).join('')}
       </div>`;
   }else{
     let pre = '';
@@ -1009,8 +1009,13 @@ function kkMountQuestion(q, ctx, el){
   if(q.it.type === 'write' && !q.it.goji) kkWriterStart();
   const inp = document.getElementById('kkYomiIn') || document.getElementById('kkNumIn');
   kkKeySel = null; kkTapNextAt = 0;
-  if(inp && (ctx.mode !== 'mock' || kkFinePointer())) setTimeout(() => { try{ inp.focus(); }catch(e){} }, 50);
+  // 読み・画数：どの場面でも、はじめから入力欄にカーソルを入れておく（2027-01〜、教員の指示「予めキーボードを打てば入力できるように」）
+  if(inp) setTimeout(() => { try{ inp.focus(); }catch(e){} }, 50);
 }
+// 模試の「とばす」・実力診断の「わからない」（何も入れずにEnterを押したとき用）
+function kkSkipBtn(){ const b = document.getElementById('kkSkipBtn'); return b && b.offsetParent && !b.disabled ? b : null; }
+// パソコンでは、ア〜オの選択肢・送りがなの選択肢に、押す数字キーを小さく出す
+function kkKeyHint(i){ return kkFinePointer() ? `<kbd class="kk-kbd">${i === 9 ? 0 : i + 1}</kbd>` : ''; }
 /* ---------- パソコンのキーボード操作（2026-12-31〜、教員の指示「パソコン版では、漢字を書く問題以外はキーボードでできるように」） ----------
    選ぶ問題・送りがな：数字キー（1〜9、10番目は0）か←→↑↓で選び、Enterで答える（本体の4択と同じ）
    誤字訂正の「まちがっている字」：←→（または数字キー）で選んでEnter。読み・画数：入力欄でEnter（これまでどおり）
@@ -1037,6 +1042,13 @@ function kkOnKey(e){
   }
   if(!kkQ || !document.querySelector('.kk-q')) return;
   const t = e.target;
+  // 読み・画数の問題で、ほかの所を押して入力欄からカーソルが外れていても、キーを打てばそのまま入力欄に入る
+  const inp = document.getElementById('kkYomiIn') || document.getElementById('kkNumIn');
+  if(inp && !inp.disabled && !kkQ.answered && document.activeElement !== inp && !(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA'))
+     && (k.length === 1 || k === 'Process' || k === 'Backspace' || k === 'Enter')){
+    if(k === 'Enter'){ e.preventDefault(); kkSubmitAny(); return; }
+    inp.focus(); return;   // preventDefaultしない：打った字はそのまま入力欄に入る
+  }
   if(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;   // 入力欄はそのまま
   if(t && t.tagName === 'BUTTON' && (k === 'Enter' || k === ' ')) return;   // カーソルのあるボタンは、そのボタンが押される
   if(!kkQ.answered){
@@ -1048,7 +1060,8 @@ function kkOnKey(e){
       let n = kkKeyNum(k);
       if(n == null) n = kkKeyMove(list, k);
       if(n != null && n < list.length){ e.preventDefault(); kkKeySel = n; list.forEach((b, j) => b.classList.toggle('selected', j === n)); return; }
-      if(k === 'Enter' && kkKeySel != null && list[kkKeySel] && !list[kkKeySel].disabled){ e.preventDefault(); const b = list[kkKeySel]; kkKeySel = null; b.click(); }
+      if(k === 'Enter' && kkKeySel != null && list[kkKeySel] && !list[kkKeySel].disabled){ e.preventDefault(); const b = list[kkKeySel]; kkKeySel = null; b.click(); return; }
+      if(k === 'Enter' && kkKeySel == null && !okuri.length){ const sb = kkSkipBtn(); if(sb){ e.preventDefault(); sb.click(); } }   // 何も選ばずにEnter：模試はとばす・診断はわからない
       return;
     }
     if(it.goji && kkQ.gojiPicked == null){
@@ -1098,15 +1111,16 @@ function kkSubmitNum(){
   if(!kkQ || kkQ.answered) return;
   const inp = document.getElementById('kkNumIn');
   const v = String(inp.value || '').replace(/[０-９]/g, d => String.fromCharCode(d.charCodeAt(0) - 0xFEE0)).replace(/[^0-9]/g, '');
-  if(!v){ inp.focus(); return; }
+  if(!v){ const sb = kkSkipBtn(); if(sb && !String(inp.value || '').trim()){ sb.click(); return; } inp.focus(); return; }
   inp.disabled = true;
   kkFinish({ correct: +v === kkQ.it.num, given: v });
 }
+function kkSubmitAny(){ if(document.getElementById('kkYomiIn')) kkSubmitYomi(); else if(document.getElementById('kkNumIn')) kkSubmitNum(); }
 function kkSubmitYomi(){
   if(!kkQ || kkQ.answered) return;
   const inp = document.getElementById('kkYomiIn');
   const v = kkNormYomi(inp.value);
-  if(!v){ inp.focus(); return; }
+  if(!v){ const sb = kkSkipBtn(); if(sb){ sb.click(); return; } inp.focus(); return; }
   const ok = kkQ.it.ans.some(a => kkNormYomi(a) === v);
   inp.disabled = true;
   kkFinish({ correct:ok, given:inp.value.trim() });
@@ -1581,7 +1595,7 @@ function kkShowOkuri(){
   kkKeySel = null;
   const j = document.getElementById('kkWJudge'); if(j) j.disabled = true;
   area.innerHTML = `<div class="kk-prompt">送りがなを選ぼう：<b>${kkEsc(it.target)}</b>＋？</div>
-    <div class="kk-okuri">${it.okuri.opts.map((o, i) => `<button class="choice" onclick="kkPickOkuri(${i})">${kkEsc(it.target)}<b>${kkEsc(o)}</b></button>`).join('')}</div>`;
+    <div class="kk-okuri">${it.okuri.opts.map((o, i) => `<button class="choice" onclick="kkPickOkuri(${i})">${kkEsc(it.target)}<b>${kkEsc(o)}</b>${kkKeyHint(i)}</button>`).join('')}</div>`;
 }
 function kkPickOkuri(i){
   if(!kkQ || kkQ.answered) return;
@@ -2067,7 +2081,7 @@ function kkMockShow(){
     ${prev ? `<div class="kk-prevans">この問題は答えずみです（あなたの答え：${kkGivenHtml(prev)}）。もう一度答えると、答えが入れかわります。</div>` : ''}
     <div class="card" id="kkQCard"></div>
     <div class="btn-row kk-mocknav">
-      <button class="btn secondary" onclick="kkMockSkip()">とばす</button>
+      ${kkFinePointer() ? '<span class="kk-keyguide">⌨️ 数字キーで選んでEnter／何も入れずにEnterで「とばす」</span>' : ''}<button class="btn secondary" id="kkSkipBtn" onclick="kkMockSkip()">とばす</button>
       ${M.review ? '<button class="btn secondary" onclick="kkMockFinishConfirm()">採点へ</button>' : ''}
     </div>`;
   q.answered = false; q.gojiPicked = null; q.gojiOk = false; q.dontKnow = false;   // 一覧からもどって答えなおせるように、前に答えたときの印を消す（記録 M.res は答えなおすまで残る）
@@ -2320,7 +2334,9 @@ function kkInjectCss(){
   .kk-timer.warn{color:var(--ng);}
   .kk-mockprog{height:5px;background:#eee;border-radius:99px;overflow:hidden;margin-bottom:10px;}
   .kk-mockprog i{display:block;height:100%;background:#b8860b;}
-  .kk-mocknav{justify-content:flex-end;}
+  .kk-mocknav{justify-content:flex-end;align-items:center;}
+  .kk-keyguide{font-size:.75rem;color:var(--sub);margin-right:auto;}
+  .kk-kbd{display:inline-block;margin-left:6px;min-width:1.3em;padding:0 3px;border:1px solid #ccc;border-bottom-width:2px;border-radius:4px;font-size:.7rem;color:#888;font-family:inherit;line-height:1.3;vertical-align:middle;background:#fafafa;}
   .kk-qno{font-size:1.05rem;color:var(--accent2);}
   .kk-qnav{margin:4px 0 8px;font-size:.84rem;}
   .kk-qnav summary{cursor:pointer;color:var(--sub);padding:2px 0;}
