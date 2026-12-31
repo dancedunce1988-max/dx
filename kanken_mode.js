@@ -1048,12 +1048,50 @@ function kkWriterHtml(ctx){
         ${ctx.mode === 'mock' ? '' : '<button class="kws-cornerBtn mb-hint-btn kk-hintbtn" id="kkHintBtn" onclick="kkHint()">一画目を表示</button>'}
       </div>
     </div>
-    <div class="btn-row kk-wbtns">
-      <button class="btn" id="kkWJudge" onclick="kkWriterCommit()">決定</button>
-      <button class="btn secondary" onclick="kkWriterClear()">書き直す</button>
-      ${ctx.mode === 'mock' ? '' : '<button class="btn secondary kk-dkbtn" onclick="kkDontKnowWrite()">🤔 わからない（その場で練習）</button>'}
-    </div>
+    <div class="btn-row kk-wbtns" id="kkWBtns">${kkWBtnsHtml('write', ctx)}</div>
     <div class="kb-status kk-wstatus" id="kkWStatus"></div>`;
+}
+/* 書くマスの下のボタン（2027-01〜、教員の指示「機能しないボタンを置かない・まちがえたら近くのボタンが変わる」）。
+   状態ごとに、その時に押せるボタンだけを出す：
+   write＝書いている（決定・書き直す・わからない）／okuri＝送りがなを選んでいる（なし）／
+   ok＝正解した（次へ。ヒントを使ったときは練習するも）／ng＝まちがえた・わからない（次へ・書き直す・練習する）／
+   retry＝まちがえたあと書き直している（決定・練習する・次へ。書き直して正解しても記録はまちがいのまま、ジャンルレベルも上がらない） */
+function kkWBtnsHtml(state, ctx, nextLabel){
+  ctx = ctx || kkCtx || {};
+  const mock = ctx.mode === 'mock';
+  const nl = kkEsc(nextLabel || (document.getElementById('kkNextBtn') || {}).textContent || '次へ');
+  const drill = `<button class="btn secondary kk-dkbtn" onclick="kkDrillOpen()">✍️ 練習する</button>`;
+  switch(state){
+    case 'write': return `<button class="btn" id="kkWJudge" onclick="kkWriterCommit()">決定</button>
+      <button class="btn secondary" onclick="kkWriterClear()">書き直す</button>
+      ${mock ? '' : '<button class="btn secondary kk-dkbtn" onclick="kkDontKnowWrite()">🤔 わからない</button>'}`;
+    case 'okuri': return '';
+    case 'ok': return `<button class="btn" id="kkWNext" onclick="kkWNext()">${nl}</button>${kkW && kkW.hintUsed ? drill : ''}`;
+    case 'ng': return `<button class="btn" id="kkWNext" onclick="kkWNext()">${nl}</button>
+      ${kkW && kkW.reveal ? '<button class="btn secondary" onclick="kkWRetry()">書き直す</button>' : ''}${drill}`;
+    case 'retry': return `<button class="btn" id="kkWJudge" onclick="kkWriterCommit()">決定</button>${drill}
+      <button class="btn secondary" id="kkWNext" onclick="kkWNext()">${nl}</button>`;
+  }
+  return '';
+}
+function kkSetWBtns(state, nextLabel){
+  const el = document.getElementById('kkWBtns'); if(!el) return;
+  el.innerHTML = kkWBtnsHtml(state, kkCtx, nextLabel);
+  el.style.display = el.innerHTML.trim() ? '' : 'none';
+  const st = document.getElementById('kkStage');
+  // 答えが決まったあと（書き直し中をのぞく）は、マスの角のボタン（一画戻す・一画目を表示）もかくす
+  if(st) st.classList.toggle('kk-done', state === 'ok' || state === 'ng');
+  const b = document.getElementById('kkWNext') || document.getElementById('kkWJudge');
+  if(b && (state === 'ok' || state === 'ng')) setTimeout(() => { try{ b.focus({ preventScroll:true }); b.scrollIntoView({ block:'nearest', behavior:'smooth' }); }catch(e){} }, 30);
+}
+function kkWNext(){ const b = document.getElementById('kkNextBtn'); if(b) b.click(); }
+// まちがえたあとに書き直す：まちがえた字から、正しい形を消して書き直す（記録は変えない）
+function kkWRetry(){
+  if(!kkW) return;
+  kkW.retry = true; kkW.busy = false; kkW.reveal = false; kkW.strokes = []; kkW.cur = [];
+  kkSetWStatus(`${[...kkW.target].length > 1 ? (kkW.ci + 1) + '字目を' : ''}もう一度書いてみよう（書き直しで正解しても、記録はまちがいのまま・レベルは上がりません）`);
+  kkSetWBtns('retry');
+  kkWriterProg(); kkRender();
 }
 function kkWriterStart(){
   const it = kkQ.it;
@@ -1071,7 +1109,7 @@ function kkWriterStart(){
     kkW.drawing = true; kkW.cur = [kkToPx(e)]; kkRender();
   });
   kkCanvas.addEventListener('pointermove', e => { if(!kkW || !kkW.drawing) return; kkW.cur.push(kkToPx(e)); kkRender(); });
-  kkCanvas.addEventListener('pointerup', () => { if(!kkW || !kkW.drawing) return; kkW.drawing = false; if(kkW.cur.length >= 2) kkW.strokes.push(kkW.cur); kkW.cur = []; kkRender(); kkAutoNextChar(); });
+  kkCanvas.addEventListener('pointerup', () => { if(!kkW || !kkW.drawing) return; kkW.drawing = false; if(kkW.cur.length >= 2) kkW.strokes.push(kkW.cur); kkW.cur = []; kkRender(); });
   kkCanvas.addEventListener('pointercancel', () => { if(!kkW) return; kkW.drawing = false; kkW.cur = []; kkRender(); });
   kkWriterProg();
   kkRender();
@@ -1082,7 +1120,7 @@ function kkWriterProg(){
   if(!el || !kkW) return;
   const n = [...kkW.target].length;
   el.innerHTML = n > 1 ? [...Array(n)].map((_, i) => {
-    if(i < kkW.ci) return kkW.thumbs[i] ? `<img src="${kkW.thumbs[i]}" alt="">` : '<span>✓</span>';
+    if(i < kkW.ci) return `<span class="kk-wdone">${kkW.thumbs[i] ? `<img src="${kkW.thumbs[i]}" alt="">` : ''}<b>○</b></span>`;
     return `<span class="${i === kkW.ci ? 'cur' : ''}">${i + 1}</span>`;
   }).join('') + `<em>${kkW.ci + 1}字目を書こう（全${n}字）</em>` : '';
 }
@@ -1143,29 +1181,20 @@ function kkJudgeCurrentChar(){
   kwsCtx = prev;
   return ok;
 }
-/* 2字以上の言葉（2026-12-31〜、教員の指示「1文字目が当たっている時は、次へを押さなくても、画面タップで2文字目が書けるように」）：
-   練習・復習では、その字の画数まで書いたところで判定し、正しければ「決定」を押さなくても次の字のマスに進む
-   （まちがっているときは何もしない＝そのまま直すか「決定」で答える。模試・実力診断は途中で正誤を見せないので、これまでどおり） */
+/* 2字以上の言葉（2027-01〜、教員の指示「正解していると勝手に2文字目に進むのではなく、丸付けをして、マルなら進む」）：
+   練習・復習では、1字書くごとに「決定」で丸つけをし、○なら次の字のマスに進む（×ならその場で答えが決まる）。
+   模試・実力診断は途中で正誤を見せないので、「決定」で次の字へ進むだけ */
 function kkGoNextChar(){
   kwsPlayCorrectSound();
-  kkSetWStatus(`○ ${kkW.ci + 1}字目 正解！ そのまま${kkW.ci + 2}字目を書こう`, 'ok');
+  kkSetWStatus(`○ ${kkW.ci + 1}字目 正解！ つぎは${kkW.ci + 2}字目`, 'ok');
   kkW.ci++; kkW.strokes = []; kkW.cur = [];
   kkWriterProg(); kkRender();
   const b = document.getElementById('kkHintBtn'); if(b) b.disabled = false;
 }
-function kkAutoNextChar(){
-  if(!kkW || kkW.busy || !kkQ || kkQ.answered || !kkCtx || kkCtx.mode === 'mock') return;
-  const kd = kkW.kdata, ci = kkW.ci;
-  if(ci >= [...kkW.target].length - 1) return; // 最後の字は「決定」で答える
-  const need = kd.firstStrokeIndices[ci + 1] - kd.firstStrokeIndices[ci];
-  if(kkW.strokes.length < need) return;
-  if(!kkJudgeCurrentChar()) return;
-  kkW.thumbs[ci] = kkThumb();
-  kkW.pass[ci] = true;
-  kkGoNextChar();
-}
 function kkWriterCommit(){
-  if(!kkW || kkW.busy || !kkQ || kkQ.answered) return;
+  if(!kkW || kkW.busy || !kkQ) return;
+  if(kkW.retry){ kkRetryCommit(); return; }
+  if(kkQ.answered) return;
   const mock = kkCtx.mode === 'mock';
   if(!kkW.strokes.length && !mock){ kkSetWStatus('まず書いてから「決定」を押そう', 'ng'); return; }
   const ok = kkJudgeCurrentChar();
@@ -1184,7 +1213,8 @@ function kkWriterCommit(){
     }
     if(!last){ kkGoNextChar(); return; }
     kkW.busy = true;
-    if(kkQ.it.okuri){ kkSetWStatus('○ 漢字は正解！ つぎに送りがなを選ぼう', 'ok'); kwsPlayCorrectSound(); kkShowOkuri(); return; }
+    if(kkQ.it.okuri){ kkSetWStatus('○ 漢字は正解！ つぎに送りがなを選ぼう', 'ok'); kwsPlayCorrectSound(); kkSetWBtns('okuri'); kkShowOkuri(); return; }
+    kkSetWStatus('');
     kkFinish({ correct:true, hint:kkW.hintUsed, thumbs:kkW.thumbs.slice() });
     return;
   }
@@ -1197,6 +1227,24 @@ function kkWriterCommit(){
   if(kkQ.it.okuri){ kkShowOkuri(); return; }
   kkFinish({ correct:kkW.pass.every(Boolean) && (!kkQ.it.goji || kkQ.gojiOk), thumbs:kkW.thumbs.slice(),
     given: kkQ.it.goji && kkQ.gojiPicked != null ? `「${kkQ.it.goji.s[kkQ.gojiPicked]}」を選んだ` : '' });
+}
+// 書き直し：丸つけだけをして、記録（間違い箱・復習・ジャンルレベル）には何も入れない
+function kkRetryCommit(){
+  if(!kkW.strokes.length){ kkSetWStatus('まず書いてから「決定」を押そう', 'ng'); return; }
+  const ok = kkJudgeCurrentChar();
+  const last = kkW.ci >= [...kkW.target].length - 1;
+  if(!ok){
+    kkW.busy = true; kkW.reveal = true; kkRender(); kwsPlayWrongSound();
+    kkSetWStatus('× まだ正しい形と違うようです（緑が正しい形）。「練習する」で書き順から確かめよう', 'ng');
+    kkW.retry = false; kkSetWBtns('ng');
+    return;
+  }
+  kkW.thumbs[kkW.ci] = kkThumb();
+  if(!last){ kkGoNextChar(); return; }
+  kwsPlayCorrectSound();
+  kkW.busy = true; kkW.retry = false; kkW.ci = [...kkW.target].length; kkWriterProg(); kkW.ci--;
+  kkSetWStatus('○ 書き直して正解！（記録はまちがいのまま・レベルは上がりません。間違い箱から、もう一度出ます）', 'ok');
+  kkSetWBtns('ok');
 }
 /* ---------- その場で練習（2026-12-31〜、教員の指示「書き取りの練習中に、わからない漢字はその場で練習できる仕組み」） ----------
    分野別対策・復習の手書きの問題で、「わからない」を押したとき／まちがえたときに、答えの字を1字ずつ練習する。
@@ -1211,6 +1259,7 @@ function kkDontKnowWrite(){
   if(!kkQ || kkQ.answered || !kkW || kkW.busy) return;
   kkW.busy = true; kkW.reveal = true; kkRender();
   kkSetWStatus('正しい形（緑）を見て、練習しよう', 'ng');
+  kkQ.dontKnow = true;
   kkFinish({ correct:false, hint:kkW.hintUsed, given:'わからない', thumbs:kkW.thumbs.slice() });
   setTimeout(kkDrillOpen, 350);
 }
@@ -1232,7 +1281,7 @@ function kkDrillClose(){
   if(ov) ov.remove();
   document.body.classList.remove('kk-drill-lock');
   kkD = null; kkDCanvas = null; kkDCtx = null;
-  const b = document.getElementById('kkNextBtn');
+  const b = document.getElementById('kkWNext') || document.getElementById('kkNextBtn');
   if(b){ b.scrollIntoView({ block:'center' }); setTimeout(() => { try{ b.focus(); }catch(e){} }, 30); }
 }
 // 筆順のアニメーション（画を順に描く。画の番号は書きはじめの位置に）
@@ -1391,7 +1440,7 @@ function kkDrillCss(){
 // 送りがなを選ぶ（漢字を書いたあと）
 function kkShowOkuri(){
   const it = kkQ.it, area = document.getElementById('kkOkuriArea');
-  document.getElementById('kkWJudge').disabled = true;
+  const j = document.getElementById('kkWJudge'); if(j) j.disabled = true;
   area.innerHTML = `<div class="kk-prompt">送りがなを選ぼう：<b>${kkEsc(it.target)}</b>＋？</div>
     <div class="kk-okuri">${it.okuri.opts.map((o, i) => `<button class="choice" onclick="kkPickOkuri(${i})">${kkEsc(it.target)}<b>${kkEsc(o)}</b></button>`).join('')}</div>`;
 }
@@ -1417,12 +1466,37 @@ function kkFinish(res){
     const big = (it.type === 'write') ? `<div class="kk-reveal">正しくは <b>${kkEsc(it.okuri ? it.ansText : it.target)}</b></div>` : '';
     fb.className = 'feedback show ' + (res.correct ? 'ok' : 'ng');
     fb.innerHTML = `<div class="verdict">${verdict}</div>${big}<div>正解：${kkEsc(it.ansText || (it.ans ? it.ans.join('／') : ''))}</div>${it.e ? `<div class="kk-expl">${kkEsc(it.e).replace(/\n/g, '<br>')}</div>` : ''}`;
-    const wb = document.querySelectorAll('.kk-wbtns button'); wb.forEach(b => b.disabled = true);
-    if(it.type === 'write' && (!res.correct || res.hint)){
-      fb.insertAdjacentHTML('beforeend', `<div class="btn-row kk-drillrow"><button class="btn secondary" onclick="kkDrillOpen()">✍️ ${kkEsc(it.target)} を練習する（書き順→なぞる→見ないで書く）</button></div>`);
-    }
   }
   kkCtx.onAnswer(res);
+  // 選ぶ・読みを入れる・数を入れる問題（練習・復習）：下までスクロールしなくていいように、答えたところに「次へ」を出す
+  // （読み・数は「答える」ボタンが「次へ」に変わる。選ぶ問題は選択肢のすぐ下に出す）
+  if(!mock && kkQ.it.type !== 'write'){
+    const row = document.getElementById('kkNextRow'), nb = document.getElementById('kkNextBtn');
+    if(row && nb){
+      const label = nb.textContent;
+      row.style.display = 'none';
+      const inl = document.querySelector('.kk-q .ans-row .btn.inline');
+      let btn;
+      if(inl){ inl.outerHTML = `<button class="btn inline" id="kkWNext" onclick="kkWNext()">${kkEsc(label)}</button>`; }
+      else{
+        const ch = document.querySelector('.kk-q .kk-choices');
+        if(ch) ch.insertAdjacentHTML('afterend', `<div class="btn-row kk-wbtns" id="kkWBtns"><button class="btn" id="kkWNext" onclick="kkWNext()">${kkEsc(label)}</button></div>`);
+      }
+      btn = document.getElementById('kkWNext');
+      if(btn) setTimeout(() => { try{ btn.focus({ preventScroll:true }); btn.scrollIntoView({ block:'nearest', behavior:'smooth' }); }catch(e){} }, 30);
+      else row.style.display = '';
+    }
+  }
+  // 手書きの問題（練習・復習）：下の「次へ」はかくし、書くマスのすぐ下のボタンを「次へ」などに変える
+  if(!mock && kkQ.it.type === 'write'){
+    const row = document.getElementById('kkNextRow'), nb = document.getElementById('kkNextBtn');
+    const label = nb ? nb.textContent : '次へ';
+    if(row) row.style.display = 'none';
+    if(!document.getElementById('kkWBtns')){ // 誤字訂正で、字を選びまちがえたとき（まだ書くマスがない）
+      document.getElementById('kkFeedback').insertAdjacentHTML('afterend', '<div class="btn-row kk-wbtns" id="kkWBtns"></div>');
+    }
+    kkSetWBtns(res.correct && !res.hint ? 'ok' : (res.correct ? 'ok' : 'ng'), label);
+  }
 }
 
 /* ================= 分野別対策（10問でボスと戦う） ================= */
@@ -1985,6 +2059,9 @@ function kkInjectCss(){
   .kk-stage .kk-hintbtn{left:100%;top:0;}
   .kk-hintbtn:disabled{opacity:.45;}
   .kk-wbtns{justify-content:center;}
+  .kk-stage.kk-done .kk-undo,.kk-stage.kk-done .kk-hintbtn{display:none;}
+  .kk-wdone{position:relative;display:inline-block;}
+  .kk-wdone b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#e0322b;font-size:2.4em;font-weight:normal;opacity:.75;pointer-events:none;}
   .kk-wstatus{text-align:center;min-height:1.4em;margin-top:6px;color:var(--sub);}
   .kk-wstatus.ng{color:var(--ng);font-weight:bold;}
   .kk-wstatus.ok{color:var(--ok);font-weight:bold;}
