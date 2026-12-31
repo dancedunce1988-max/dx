@@ -719,6 +719,7 @@ function kkShowMenu(){
     return `<li>${kkDateStr(m.date)}　${m.kind === 'full' ? '本番形式' : 'ミニ'}　<b>${m.scaled}</b>／200（換算）　<span class="kk-rank kk-rank-${j.rank}">${j.rank}</span></li>`;
   }).join('');
   screen.innerHTML = `
+    ${typeof kdMenuCard === 'function' ? kdMenuCard() : ''}
     <div class="card kk-hero">
       <div class="kk-levels">${KK_LV_TABS.map(l => `<span class="kk-lv ${l === kkLv ? 'on' : 'pick'}" onclick="kkPickLevel('${l}')">${KK_LEVELS[l].name}</span>`).join('')}</div>
       <h2 class="kk-title">🏅 漢検対策　${cfg.name}</h2>
