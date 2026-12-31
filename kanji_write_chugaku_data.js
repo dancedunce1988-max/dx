@@ -1305,7 +1305,7 @@ window.KANJI_WRITE_CHUGAKU_DATA = [
   "id": "kwc0118",
   "ch": "荒",
   "kanji": "荒",
-  "sentence": "台風で天気が《アレ》る。",
+  "sentence": "台風で天気が《ア》れる。",
   "grade": 1,
   "radicals": [
    "艸（くさかんむり）"
