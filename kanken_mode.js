@@ -264,6 +264,10 @@ function kkBuild(){
       html:`<span class="kk-big">${kkEsc(q.q)}</span>`, prompt:'この漢字の部首（の読み）は？',
       opts:q.c.slice(), a:q.a, shuffle:true, ansText:q.c[q.a], e:q.e });
   });
+  // 3級の字（kanken3_data2.js）：本番と同じく、部首の「形」を4つから選ぶ
+  (D.bushu3 || []).forEach(b => add({ id:'b3:' + b.k, sec:'bushu', type:'choice', tier:3, shape:true,
+    html:`<span class="kk-big">${kkEsc(b.k)}</span>`, prompt:'この漢字の部首は？（形を選ぶ）',
+    opts:[b.b].concat(b.d), a:0, shuffle:true, ansText:`${b.b}（${b.n}）`, e:`「${b.k}」の部首は「${b.b}」。部首名は「${b.n}」。` }));
 
   // （四）熟語の構成
   (D.kousei || []).forEach(q => add({ id:'k:' + q.w, sec:'kousei', type:'choice', ktype:q.t,
@@ -595,7 +599,7 @@ function kkQuestionHtml(q, ctx){
   }else if(it.type === 'choice'){
     const lab = i => it.labels === 'kana' ? KK_KANA[i] : String(i + 1);
     body = `<div class="kk-qtext">${it.html}</div>${prompt}
-      <div class="choices kk-choices${it.sec === 'douon' && it.labels === 'kana' ? ' kk-choices-row' : ''}">
+      <div class="choices kk-choices${it.sec === 'douon' && it.labels === 'kana' ? ' kk-choices-row' : ''}${it.shape ? ' kk-choices-row kk-shape' : ''}">
       ${q.choices.map((c, i) => `<button class="choice" id="kkCh${i}" onclick="kkSubmitChoice(${i})"><span class="choice-num">${lab(i)}</span>${kkEsc(c.t)}</button>`).join('')}
       </div>`;
   }else{
@@ -1029,9 +1033,9 @@ function kkMockPick(kind){
     const order = kkShuffle(I[ids[0]].opts.map((t, i) => i));
     ids.forEach(id => { const q = kkMakeQ(id); q.choices = order.map(i => ({ t:I[id].opts[i], ok:i === I[id].a })); qs.push(q); });
   });
-  // （三）部首
+  // （三）部首：3級の字は本番と同じ「形を選ぶ」問題（kanken3_data2.js）から
   const nb = n('bushu'), nb3 = Math.round(nb * 0.7);
-  push(kkSample(P.bushu.filter(id => I[id].tier === 3), nb3).concat(kkSample(P.bushu.filter(id => I[id].tier === 4), nb - nb3)));
+  push(kkSample(P.bushu.filter(id => I[id].shape), nb3).concat(kkSample(P.bushu.filter(id => I[id].tier === 4), nb - nb3)));
   // （四）熟語の構成：ア〜オがかたよらないように
   const nk = n('kousei');
   const byT = t => kkShuffle(P.kousei.filter(id => I[id].ktype === t));
@@ -1354,6 +1358,7 @@ function kkInjectCss(){
   .kk-wlist .kk-big{font-size:1.3rem;}
   .kk-wsec{display:inline-block;font-size:.7rem;background:var(--bg);border-radius:6px;padding:0 6px;margin-right:4px;color:var(--sub);}
   .kk-wans{color:var(--ok);font-weight:bold;}
+  .kk-choices.kk-shape .choice{font-size:1.7rem;flex:1 1 60px;min-width:0;}
   .kk-lvtoast{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:60;pointer-events:none;text-align:center;
     background:linear-gradient(135deg,#1a7a3a,#2e9a52);color:#fff;font-size:.95rem;padding:9px 20px;border-radius:18px;box-shadow:0 4px 14px rgba(0,0,0,.25);
     animation:kkLvPop 2.4s ease forwards;white-space:nowrap;}
