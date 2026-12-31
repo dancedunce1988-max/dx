@@ -413,6 +413,16 @@ function kkBuild(){
     add({ id:'yy:' + kkHash(y.s), sec:'yomi', type:'yomi', tier:kkTierOf(m[1]), word:m[1], ans:y.ans,
       html: kkEsc(y.s).replace(/［(.+?)］/, '<u class="kk-tg">$1</u>') });
   }));
+  // 読みの追加（kanken_yomi_add.js）：まだなかった音訓と、特別な読み（高校で習う読み・熟字訓）。lvの級より上だけで出し、その級ではその級の問題（tier 3）として扱う
+  ((window.KANKEN_YOMI_ADD_DATA || {}).yomi || []).forEach(y => {
+    if(y.lv && KK_LV_ORDER.indexOf(lv) < KK_LV_ORDER.indexOf(y.lv)) return;
+    if(!within(y.s)) return;
+    const m = y.s.match(/［(.+?)］/); if(!m) return;
+    word2(m[1]);
+    const T = y.lv ? (y.lv === lv ? 3 : y.lv === cfg.below ? 4 : 5) : kkTierOf(m[1]);
+    add({ id:'ya:' + kkHash(y.s), sec:'yomi', type:'yomi', tier:Math.min(T, kkTierOf(m[1])), word:m[1], ans:y.ans,
+      html: kkEsc(y.s).replace(/［(.+?)］/, '<u class="kk-tg">$1</u>') });
+  });
   ((QD.kanji_yomi && QD.kanji_yomi.items) || []).forEach(q => {
     const m = q.q.match(/\[(.+?)\]/);
     if(!m || !q.ans || !q.ans.length) return;
@@ -605,6 +615,14 @@ function kkBuild(){
       html:kkMarkHtml(it.sentence), ansText:`${target}（${kkHira(m[1])}）`, e:it.wordMeaning || '' });
   });
 
+  // 書き取りの追加（kanken_yomi_add.js）：これまでの例文になかったその級の字
+  ((window.KANKEN_YOMI_ADD_DATA || {}).kaki || []).forEach(k => {
+    const target = k.a, m = k.s.match(/《(.+?)》/);
+    if(!m || seenKaki.has(target) || !within(target) || kkAllEasy(target) || !kkCanWrite(target)) return;
+    seenKaki.add(target); word2(target);
+    add({ id:'wa:' + target, sec:'kaki', type:'write', tier:kkTierOf(target), target,
+      html:kkMarkHtml(k.s), ansText:`${target}（${kkHira(m[1])}）`, e:'' });
+  });
   // 対義語・類義語で、同じ言葉に正しい答えが二つ以上あるもの（過去⇔未来・将来など）：もう一方の答えの読みは、ひらがなの一覧に出さない
   KK_TAIGI_ALT = {};
   KK_POOL.taigi && KK_POOL.taigi.forEach(id => { const it = KK_ITEMS[id]; const k = it.word + '|' + it.tt; (KK_TAIGI_ALT[k] = KK_TAIGI_ALT[k] || new Set()).add(it.yomi); });
@@ -735,7 +753,7 @@ function kkPickNext(scope, avoidId){
   const st = loadStats();
   const k = kkStore(st);
   const secs = scope === 'mix' ? KK_SECTIONS.map(s => s.key) : [scope];
-  const pool = [].concat(...secs.map(s => KK_POOL[s]));
+  const pool = [].concat(...secs.map(s => kkPracticePool(s)));
   if(!pool.length) return null;
   const inScope = new Set(pool);
   // ① 間違い箱：時期が来たもの
@@ -836,8 +854,8 @@ function kkShowMenu(){
     const r = k.recent[s.key] || [];
     const acc = r.length ? Math.round(r.reduce((a, b) => a + b, 0) / r.length * 100) : null;
     const nBox = Object.keys(kkBoxOf(k, s.key).items).length;
-    const nPool = KK_POOL[s.key].length;
-    const mastered = KK_POOL[s.key].filter(id => { const h = k.hist[id]; return h && h.c > 0 && !(h.reviewStage > 0 && h.reviewStage < 6) && !kkBoxOf(k, s.key).items[id]; }).length;
+    const nPool = kkPracticePool(s.key).length;
+    const mastered = kkPracticePool(s.key).filter(id => { const h = k.hist[id]; return h && h.c > 0 && !(h.reviewStage > 0 && h.reviewStage < 6) && !kkBoxOf(k, s.key).items[id]; }).length;
     const wins = k.wins[s.key] || 0;
     const boss = kkBossFor(s.key);
     const img = mbEnemySpriteSrc(boss, 'pose1');
@@ -1774,8 +1792,69 @@ function kkPickTier(ids, n, rate){
   return kkShuffle(top.slice(0, nt).concat(rest.slice(0, nr)));
 }
 // 模試の問題を、本番の大問の順に選ぶ（級ごとの形は KK_SECTIONS の並びと、各大問の出し方で決まる）
+/* ---------- 模試専用の問題（2026-12-31〜、教員の指示）：
+   練習でくり返した問題が模試に出ると、判定が実力より高く出る。そこで各分野の問題の一部を「模試専用」に取っておき、練習には出さない。
+   模試は、①模試専用でまだ解いていない問題 → ②（足りなければ）まだ一度も解いていない問題 → ③（それでも足りなければ）全部、の順に出す。
+   組で出す問題（同音異字の組・部首と部首名・画数と筆順・四字熟語の書きと意味など）は、組ごと分ける。どの問題が模試専用かは毎回同じ */
+const KK_SPLIT = new WeakMap(); // KK_POOL → { practice:{分野:ids}, hold:Set }
+function kkHoldKey(it){
+  if(it.group != null) return 'g:' + it.group;
+  if(it.kanji) return 'c:' + it.kanji;
+  if(it.sec === 'yoji' || it.sec === 'taigi') return 'w:' + it.word;
+  return it.id;
+}
+function kkSplitMock(){
+  if(!KK_POOL || KK_SPLIT.has(KK_POOL)) return KK_SPLIT.get(KK_POOL);
+  const practice = {}, hold = new Set();
+  KK_SECTIONS.forEach(sec => {
+    const ids = KK_POOL[sec.key] || [];
+    const N = ids.length, cntFull = (KK_SEC[sec.key] && KK_SEC[sec.key].full) || 0;
+    const target = Math.min(Math.max(Math.ceil(N * 0.2), cntFull * 2), Math.floor(N * 0.35));
+    const byKey = {};
+    ids.forEach(id => { const k = kkHoldKey(KK_ITEMS[id]); (byKey[k] = byKey[k] || []).push(id); });
+    // 模試は段階（tier）や種類（熟語の構成のア〜オなど）ごとに決まった数を出すので、その組ごとに同じ割合で取っておく
+    const strata = {};
+    Object.keys(byKey).forEach(k => { const it = KK_ITEMS[byKey[k][0]]; const st = (it.tier || 0) + '|' + (it.ktype || it.tt || it.sub || ''); (strata[st] = strata[st] || []).push(k); });
+    const frac = N ? target / N : 0;
+    Object.keys(strata).forEach(st => {
+      const keys = strata[st].sort((a, b) => { const x = kkHash(kkLv + '|' + a), y = kkHash(kkLv + '|' + b); return x < y ? -1 : x > y ? 1 : 0; });
+      const size = keys.reduce((t, k) => t + byKey[k].length, 0), want = Math.round(size * frac);
+      let n = 0;
+      for(const k of keys){ if(n >= want) break; byKey[k].forEach(id => hold.add(id)); n += byKey[k].length; }
+    });
+    practice[sec.key] = ids.filter(id => !hold.has(id));
+    if(!practice[sec.key].length){ practice[sec.key] = ids.slice(); ids.forEach(id => hold.delete(id)); }
+  });
+  const r = { practice, hold };
+  KK_SPLIT.set(KK_POOL, r);
+  return r;
+}
+// 練習・苦手ミックスで出す問題（模試専用をのぞく）
+function kkPracticePool(key){ const r = kkSplitMock(); return (r && r.practice[key]) || KK_POOL[key] || []; }
 function kkMockPick(kind){
-  const P = KK_POOL, I = KK_ITEMS, lv = kkLv;
+  kkSplitMock();
+  const hold = KK_SPLIT.get(KK_POOL).hold, hist = kkStore(loadStats()).hist;
+  const full = {};
+  let qs = [];
+  for(let round = 0; round < 3; round++){
+    const P = {};
+    KK_SECTIONS.forEach(sec => {
+      const all = KK_POOL[sec.key] || [], need = Math.max(KK_SEC[sec.key][kind] * 2, 10);
+      const fresh = all.filter(id => !hist[id]);
+      const a = fresh.filter(id => hold.has(id));
+      P[sec.key] = full[sec.key] ? all : a.length >= need ? a : fresh.length >= need ? fresh : all;
+    });
+    qs = kkMockPickFrom(kind, P);
+    // 問題数が足りない分野があれば、その分野は全部の問題から選びなおす
+    const got = {}; qs.forEach(q => { const k = KK_ITEMS[q.id].sec; got[k] = (got[k] || 0) + 1; });
+    const short = KK_SECTIONS.filter(sec => (got[sec.key] || 0) < KK_SEC[sec.key][kind] && !full[sec.key]);
+    if(!short.length) break;
+    short.forEach(sec => full[sec.key] = true);
+  }
+  return qs;
+}
+function kkMockPickFrom(kind, P){
+  const I = KK_ITEMS, lv = kkLv;
   const n = key => KK_SEC[key][kind];
   const qs = [];
   const push = (ids, opts) => ids.forEach(id => qs.push(kkMakeQ(id, opts)));
@@ -1809,7 +1888,7 @@ function kkMockPick(kind){
       case 'douon': {
         const gIds = {};
         P.douon.filter(id => I[id].mock).forEach(id => (gIds[I[id].group] = gIds[I[id].group] || []).push(id));
-        const per = I[P.douon.find(id => I[id].mock)] && I[P.douon.find(id => I[id].mock)].type === 'choice' ? 3 : 2;
+        const per = I[KK_POOL.douon.find(id => I[id].mock)] && I[KK_POOL.douon.find(id => I[id].mock)].type === 'choice' ? 3 : 2;
         const gs = Object.keys(gIds).filter(g => gIds[g].length >= per);
         const ng = Math.floor(cnt / per);
         const tierG = g => Math.min(...gIds[g].map(id => I[id].tier || 5));
@@ -1920,6 +1999,8 @@ function kkStartMock(kind){
       <li>答え合わせは最後にまとめて行います（本番と同じく、途中では正誤は出ません）。</li>
       <li>手書きの問題は1字ずつ書いて「決定」。書かずに「決定」すると、その字は×になります。</li>
       <li>時間になると、そこまでの答えで自動的に採点します。</li>
+      ${(() => { const h = kkStore(loadStats()).hist, seen = qs.filter(q => h[q.id]).length;
+        return `<li>問題は、分野別対策には出ない<b>模試専用の問題</b>から先に出します（初めて見る問題で力をはかるため）。${seen ? `今回、前に解いたことのある問題：${seen}問。` : '今回はすべて初めて見る問題です。'}</li>`; })()}
     </ul>
     ${kkTimePlan(qs, mins)}
     <div class="btn-row"><button class="btn" id="kkMockGo">はじめる</button><button class="btn secondary" onclick="kkShowMenu()">もどる</button></div>
