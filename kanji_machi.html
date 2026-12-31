@@ -145,6 +145,15 @@ header .lv{background:#fff3;border-radius:10px;padding:1px 8px;font-size:13px}
 .res-score{font-size:15px;margin:4px 0;line-height:1.6}
 .res-score b{font-size:34px;color:var(--red)}
 .newrec{color:#d4520b;font-weight:bold}
+#lvupToast{position:fixed;left:50%;top:14px;transform:translate(-50%,-30px);opacity:0;z-index:999;pointer-events:none;
+  background:linear-gradient(135deg,#1a7a3a,#2e9a52);color:#fff;font-size:15px;padding:8px 16px;border-radius:99px;box-shadow:0 4px 14px rgba(0,0,0,.35);
+  transition:opacity .25s,transform .25s;white-space:nowrap}
+#lvupToast.show{opacity:1;transform:translate(-50%,0)}
+#lvupToast b{color:#fff59d}
+.lvgain{background:#e9f8ec;color:#1a7a3a;border:1px solid #9bd3a8;border-radius:8px;padding:6px 10px;margin:0 0 8px;font-size:14px;line-height:1.6}
+.lvgain b{font-size:16px}
+.lvgain small{color:#4a7a5a}
+.lvgain.none{background:#f4efe6;color:#8a6a3a;border-color:#e0d4bd;font-size:12px}
 .res-msg{font-size:14px;font-weight:bold;margin:6px 0;padding:6px 10px;border-radius:8px}
 .res-msg.ok{background:#e9f8ec;color:#1a7a3a}
 .res-msg.ng{background:#fde2e4;color:var(--red)}
@@ -1498,6 +1507,29 @@ function pickItem(){
   if(!pool.length){ ITEMS.forEach(it=>G.used.delete(it.id)); pool=ITEMS.filter(okI); }
   const it=pool[Math.floor(Math.random()*pool.length)]; G.used.add(it.id); return {it,re:false};
 }
+/* 知識ドリルDX本体へのジャンルレベルの反映（2026-12-31〜、教員の指示）：
+   部首の家に届けて正解すると、ジャンル「部首」（busyu）がLv+1。熟語便で正解すると「熟語の構成」（jukugo）がLv+1。
+   まちがえても下がらない（品詞でGO！と同じ）。本体の書き置き kokugo_minigame_pending_lvups_v1 に1ずつ足し、
+   本体に戻ったとき（mgApplyPendingLevelUps）に反映する。上がったことは、その場の表示と結果画面で知らせる。 */
+const MG_PENDING_LVUP_LSKEY="kokugo_minigame_pending_lvups_v1", MG_PLAYED_LSKEY="kokugo_mg_played_v1";
+const MG_CAT_NAME={busyu:"部首",jukugo:"熟語の構成"};
+function mgLvUp(cat){
+  let o={};try{o=JSON.parse(localStorage.getItem(MG_PENDING_LVUP_LSKEY))||{};}catch(e){o={};}
+  if(!o||typeof o!=="object") o={};
+  o[cat]=(Number(o[cat])||0)+1;
+  try{localStorage.setItem(MG_PENDING_LVUP_LSKEY,JSON.stringify(o));}catch(e){}
+  try{const d=new Date();localStorage.setItem(MG_PLAYED_LSKEY,d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"));}catch(e){}
+  if(G){ if(!G.lvGain) G.lvGain={}; G.lvGain[cat]=(G.lvGain[cat]||0)+1; }
+  let el=$("lvupToast"); if(!el){ el=document.createElement("div"); el.id="lvupToast"; document.body.appendChild(el); }
+  el.innerHTML=`📈 ジャンル「${MG_CAT_NAME[cat]}」<b>レベル1UP！</b>`;
+  el.classList.remove("show"); void el.offsetWidth; el.classList.add("show");
+  clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove("show"),1800);
+}
+function lvGainHtml(){
+  const g=(G&&G.lvGain)||{}, keys=Object.keys(g).filter(k=>g[k]>0);
+  if(!keys.length) return `<div class="lvgain none">ジャンルのレベルは上がりませんでした（正解すると「部首」「熟語の構成」のレベルが上がります）</div>`;
+  return `<div class="lvgain">📈 ジャンルレベルUP！　${keys.map(k=>`「${MG_CAT_NAME[k]}」<b>＋${g[k]}</b>`).join("　")}<br><small>知識ドリルDXにもどると反映されます</small></div>`;
+}
 function startGame(epIdx){
   audio();
   const ep=epIdx>=0?PL.eps[epIdx]:null;
@@ -1573,6 +1605,7 @@ function afterLand(){
   if(ok){
     hs[i].classList.add("lit"); revealShape(hs[i],it);
     SND.ok();
+    mgLvUp(it.j?"jukugo":"busyu");
     G.streak++; G.bestStreak=Math.max(G.bestStreak,G.streak); G.delivered++;
     // 点数：基本点＋速さ＋れんぞく（YOMUの打と同じ考え方）。再配達は半分の点で、速さのボーナスなし
     let pts=it.j?150:100, sp=0, label="";
@@ -1767,7 +1800,7 @@ function showResult(){
   const line=h=>h.it.j?`「${esc(h.it.k)}」→ ${esc(h.it.n)}<small>（熟語便）</small>`:`「${esc(h.it.k)}」→ ${esc(nameWithShape(h.it.n))}`;
   let html=`<div style="font-weight:bold;color:#8a6a3a">まちがえた家</div>`;
   html+=miss.length?miss.filter(h=>!seen.has(h.it.id)&&seen.add(h.it.id)).map(h=>`<div><span class="x">✕</span> ${line(h)}<br><small>${esc(h.it.e).replace(/\n/g," ")}</small></div>`).join(""):`<div>なし（ノーミス！）</div>`;
-  $("review").innerHTML=html;
+  $("review").innerHTML=lvGainHtml()+html;
   // 手紙：枚数を数え上げながら、封筒がふってくる
   const L=G.letters, msg=LETTERS[Math.floor(Math.random()*LETTERS.length)];
   $("resLetter").innerHTML=`<div class="lt-n">📮 サンタへの手紙 <b id="ltN">0</b>枚</div><div class="lt-tot">これまでに ${G.lettersTotal}枚（100点で1枚）</div>`+
