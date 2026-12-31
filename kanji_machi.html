@@ -15,7 +15,7 @@
 </script>
 <!--PASS_CHECK_END-->
 <title>漢字の町</title>
-<meta name="claude:search" content="「漢字の町」は、サンタクロースのプレゼント配りをモチーフにした、部首のタイムアタックゲーム。見習いサンタとトナカイのルミが、やさし村（初級）・ふつう町（中級）・むず市（上級）で、漢字のプレゼントを、その漢字の部首の家の煙突に届ける。ときどき熟語の組み立ての家に届ける熟語便も来る。制限時間の中で、速く・まちがえずに届けるほどスコアがのび、目標の数を届けると、お話のよい結末が見られる。町ごとに3話ずつ、全9話。">
+<meta name="claude:search" content="「漢字の町」は、サンタクロースのプレゼント配りをモチーフにした、部首のタイムアタックゲーム。見習いサンタとトナカイのルミが、やさし村（初級）・ふつう町（中級）・むず市（上級）で、漢字のプレゼントを、その漢字の部首の家の煙突に届ける。ときどき熟語の組み立ての家に届ける熟語便も来る。制限時間の中で、速く・まちがえずに届けるほどスコアがのび、目標の数を届けると、お話のよい結末が見られる。町ごとに3話ずつ、全9話で、お話は選ばなくても順に進む。全レベルをまぜて出すランダムモードもある。">
 <script src="mg_save_guard.js?v=13.94" data-keys="kanji_machi_v2"></script><!-- ほかの画面（管理者画面など）で記録が変わったら読み込み直し、古い記録で上書きしない -->
 <!-- 漢字の町（2026-12-30〜、教員の指示：サンタのプレゼント配りをモチーフにした部首のゲーム。熟語の構成の「熟語便」もまぜる）。
      2026-12-30 作り直し（教員の指示：「餅屋に引っ張られすぎ」）。
@@ -250,6 +250,7 @@ header .lv{background:#fff3;border-radius:10px;padding:1px 8px;font-size:13px}
 .orb .tx .prog{color:#ffd54f;letter-spacing:2px;font-size:13px}
 .orb.mura{--c1:#9ff0c0;--c2:#2f8f5a;--glow:rgba(120,255,180,.7)}
 .orb.machi{--c1:#a8d4ff;--c2:#2a5fb0;--glow:rgba(110,180,255,.75)}
+.orb.rand{--c1:#ffe9a8;--c2:#c07a10;--glow:rgba(255,200,90,.75)}
 .orb.shi{--c1:#e0b8ff;--c2:#6a2fa8;--glow:rgba(200,140,255,.75)}
 .orb.chosen{transform:scale(1.06);box-shadow:0 0 40px var(--glow);border-color:#fff}
 .orbs.picked .orb:not(.chosen){opacity:0!important;filter:blur(6px)!important;transform:scale(.9)}
@@ -358,10 +359,10 @@ header .lv{background:#fff3;border-radius:10px;padding:1px 8px;font-size:13px}
       <div class="res-score" id="resScore"></div>
       <div class="res-grid" id="resGrid"></div>
       <div class="review" id="review"></div>
+      <button class="big" id="resNext">つぎへ ▶</button>
       <button class="big" id="again">もう一度</button>
       <div class="btns2">
-        <button class="back" id="resNext" style="border-color:var(--red);color:var(--red)">次のお話へ</button>
-        <button class="back" id="resEps">お話えらびへ</button>
+        <button class="back" id="resEps">町をえらぶ</button>
         <button class="back" onclick="backToApp()">ミニゲーム一覧へ</button>
       </div>
     </div>
@@ -1212,6 +1213,8 @@ const PLACES=[
    pro:[["ルミ","さあ、最後の大仕事だ！"]],
    good:[["","市じゅうに、笑い声がひびく朝。"],["ルミ","きみは、りっぱなサンタだよ。メリークリスマス！"]]}]}
 ];
+// ランダム：やさし村〜むず市の部首と熟語便を、ぜんぶまぜて出す（お話なし・点数をねらう）。lv:0 は「レベルをしぼらない」
+const RAND={id:"rand", name:"ランダム", icon:"🎲", lv:0, time:90, scale:1.25, sub:"ぜんぶまぜて", eps:[], fail:[]};
 const EP_N=PLACES.reduce((a,p)=>a+p.eps.length,0);
 const RANKS=[[0,"見習いサンタ"],[600,"新人サンタ"],[1200,"一人前サンタ"],[1900,"ベテランサンタ"],[2700,"名人サンタ"],[3600,"星のサンタ"],[4500,"伝説のサンタ"]];   // やさし村の点数。ふつう町・むず市は scale 倍
 const rankFor=(score,pl)=>{ let r=RANKS[0][1]; RANKS.forEach(([v,n])=>{ if(score>=Math.round(v*pl.scale)) r=n; }); return r; };
@@ -1351,17 +1354,31 @@ function renderPlaces(delay){
       <span class="tx"><b>${pl.name}<small>${pl.sub}</small></b>
       <span class="prog">${prog}<small style="color:#dfe6ff;letter-spacing:0">${b?`　${b}点`:""}</small></span></span></button>`;
   }).join("");
+  const rb=sv.best.rand||0;
+  $("places").insertAdjacentHTML("beforeend",`<button class="orb rand" data-i="-1" style="animation-delay:${(d0+1.6+PLACES.length*.45).toFixed(2)}s,2.1s">
+      <span class="ball">${RAND.icon}</span>
+      <span class="tx"><b>${RAND.name}<small>${RAND.sub}</small></b>
+      <span class="prog"><small style="color:#dfe6ff;letter-spacing:0">${rb?`最高 ${rb}点`:""}</small></span></span></button>`);
   $("places").querySelectorAll(".orb").forEach(b=>b.onclick=()=>pickPlace(b));
   $("lv").textContent="";
 }
 function pickPlace(b){
   if($("places").classList.contains("picked")) return;
-  audio(); PL=PLACES[+b.dataset.i]; const sv=loadSave(); sv.last=PL.id; saveSave(sv);
+  audio(); const pi=+b.dataset.i; PL=pi<0?RAND:PLACES[pi]; const sv=loadSave(); if(pi>=0){ sv.last=PL.id; saveSave(sv); }
   b.classList.add("chosen"); $("places").classList.add("picked");
   $("drLine").innerHTML=flowHTML(`${PL.name}へ……`,0,.12);
   SND.chime(PL.lv*2); setTimeout(()=>SND.chime(PL.lv*2+2),250);
-  setTimeout(openEps,1300);
+  setTimeout(playNext,1300);
 }
+/* お話は選ばなくても順に進む：まだよい結末を見ていない話のうち、いちばん前の話を始める。
+   ぜんぶ見たら、点数をねらうフリー配達。ランダムはいつもお話なし */
+function nextEpIdx(pl){ const sv=loadSave(); return pl.eps.findIndex((e,i)=>!sv.clear[epKey(pl,i)]); }
+function openEpisode(i){
+  const pl=PL; SKY=SKIES[pl.id];
+  if(i<0){ startGame(-1); return; }
+  openStory(pl.eps[i].pro,{head:`${pl.icon} ${pl.name}　第${i+1}話`,title:pl.eps[i].title,last:"出発！",done:()=>startGame(i)});
+}
+function playNext(){ openEpisode(PL.lv===0?-1:nextEpIdx(PL)); }
 function showTitle(delay){
   ["eps","story","result"].forEach(id=>$(id).classList.add("hide"));
   renderPlaces(delay); $("title").classList.remove("hide");
@@ -1429,12 +1446,14 @@ function pickItem(){
   if(due>=0){ const r=G.retry.splice(due,1)[0]; return {it:r.it,re:true}; }
   if(G.count%JUKU_EVERY===0){
     const lv=PL.lv===1?1:2;
-    let pool=JITEMS.filter(it=>it.t===lv&&!G.used.has(it.id));
-    if(!pool.length){ JITEMS.forEach(it=>G.used.delete(it.id)); pool=JITEMS.filter(it=>it.t===lv); }
+    const okJ=it=>PL.lv===0||it.t===lv;
+    let pool=JITEMS.filter(it=>okJ(it)&&!G.used.has(it.id));
+    if(!pool.length){ JITEMS.forEach(it=>G.used.delete(it.id)); pool=JITEMS.filter(okJ); }
     const it=pool[Math.floor(Math.random()*pool.length)]; G.used.add(it.id); return {it,re:false};
   }
-  let pool=ITEMS.filter(it=>it.t===PL.lv&&!G.used.has(it.id));
-  if(!pool.length){ ITEMS.forEach(it=>G.used.delete(it.id)); pool=ITEMS.filter(it=>it.t===PL.lv); }
+  const okI=it=>PL.lv===0||it.t===PL.lv;
+  let pool=ITEMS.filter(it=>okI(it)&&!G.used.has(it.id));
+  if(!pool.length){ ITEMS.forEach(it=>G.used.delete(it.id)); pool=ITEMS.filter(okI); }
   const it=pool[Math.floor(Math.random()*pool.length)]; G.used.add(it.id); return {it,re:false};
 }
 function startGame(epIdx){
@@ -1445,7 +1464,7 @@ function startGame(epIdx){
   Object.assign(anim,{shake:0,flash:null,floats:[],parts:[],gift:null,slideT:9,dawn:0,chimGlow:null,deerPop:0});
   ["title","eps","story","result"].forEach(id=>$(id).classList.add("hide")); $("result").style.top="";
   $("houses").innerHTML=""; $("info").innerHTML=`漢字の<b>部首の家</b>をタップ！`;
-  $("lv").textContent=PL.name+(ep?`・第${epIdx+1}話`:"・フリー");
+  $("lv").textContent=PL.name+(ep?`・第${epIdx+1}話`:(PL.lv===0?"":"・フリー"));
   SKY=SKIES[PL.id]; hud(); resize();
   // 出発の演出：メッセージが流れる中、ソリが夜空のむこうから飛んでくる
   G.rs=0; SLEIGH.x=-140; $("info").classList.remove("ok","ng"); $("missB").classList.add("hide"); $("explain").classList.add("hide"); $("info").style.visibility="";
@@ -1594,6 +1613,7 @@ function makeSky(seed,hMin,hMax,roofRate,wMin,wMax){ let s=seed; const rnd=()=>{
     for(let yy=6;yy<h-6;yy+=9) for(let xx=4;xx<w-6;xx+=8) win.push({x:xx,y:yy,o:rnd()});
     b.push({x,w,h,win,roof:rnd()<roofRate}); x+=w+(roofRate>.5?8:2); } return b; }
 const SKIES={mura:makeSky(7,14,30,.9,18,30), machi:makeSky(11,22,56,.45,18,34), shi:makeSky(5,40,108,.05,16,30)};
+SKIES.rand=SKIES.machi;
 let SKY=SKIES.mura;
 
 /* ===== 更新 ===== */
@@ -1684,10 +1704,11 @@ function finish(){
 function showResult(){
   const pl=G.pl, sv=loadSave();
   $("resT").textContent=G.success?"🎄 メリークリスマス！ 🎄":"夜が明けてしまった……";
-  if(G.ep>=0){
+  if(G.ep>=0||pl.lv===0){
+    if(pl.lv===0){ $("resMsg").className="res-msg ok"; $("resMsg").textContent="ランダム"; } else {
     $("resMsg").className="res-msg "+(G.success?"ok":"ng");
-    $("resMsg").innerHTML=G.success?(G.firstClear?(G.ep<pl.eps.length-1?`目標達成！ 第${G.ep+2}話が開いたよ`:`目標達成！ ${pl.name}のお話をぜんぶ見た！ フリー配達が開いたよ`):"目標達成！")
-                                     :`目標まで あと ${G.need-G.delivered}個`;
+    $("resMsg").innerHTML=G.success?(G.firstClear?(G.ep<pl.eps.length-1?"目標達成！":`${pl.name}のお話、ぜんぶ見た！`):"目標達成！")
+                                     :`目標まで あと ${G.need-G.delivered}個`; }
   }else{ $("resMsg").className="res-msg ok"; $("resMsg").textContent="フリー配達"; }
   const nb=G.score>G.prevBest;
   $("resRank").textContent=`称号「${rankFor(G.score,pl)}」`;
@@ -1702,16 +1723,19 @@ function showResult(){
   let html=`<div style="font-weight:bold;color:#8a6a3a">まちがえた家</div>`;
   html+=miss.length?miss.filter(h=>!seen.has(h.it.id)&&seen.add(h.it.id)).map(h=>`<div><span class="x">✕</span> ${line(h)}<br><small>${esc(h.it.e).replace(/\n/g," ")}</small></div>`).join(""):`<div>なし（ノーミス！）</div>`;
   $("review").innerHTML=html;
-  const hasNext=G.ep>=0&&G.success&&G.ep<pl.eps.length-1;
+  // 成功したら「つぎへ」で次の話（最後の話のあとはフリー配達）。失敗やフリー・ランダムは「もう一度」
+  const hasNext=G.ep>=0&&G.success;
   $("resNext").classList.toggle("hide",!hasNext);
-  $("again").textContent=G.ep>=0?(G.success?"この話をもう一度":"もう一度挑戦"):"もう一度";
+  $("resNext").textContent=hasNext&&G.ep>=pl.eps.length-1?"フリー配達へ ▶":"つぎへ ▶";
+  $("again").classList.toggle("hide",hasNext);
+  $("again").textContent="もう一度";
   $("result").style.top=(cv.offsetTop+cv.offsetHeight-6)+"px";
   $("result").style.alignItems="flex-start";
   $("result").classList.remove("hide");
 }
-$("again").onclick=()=>{ if(!G) return; const i=G.ep; if(i>=0&&!G.success) startGame(i); else if(i>=0) openStory(PL.eps[i].pro,{head:`${PL.icon} ${PL.name}　第${i+1}話`,title:PL.eps[i].title,last:"出発！",done:()=>startGame(i)}); else startGame(-1); };
-$("resNext").onclick=()=>{ const i=G.ep+1; openStory(PL.eps[i].pro,{head:`${PL.icon} ${PL.name}　第${i+1}話`,title:PL.eps[i].title,last:"出発！",done:()=>startGame(i)}); };
-$("resEps").onclick=()=>{ G=null; openEps(); };
+$("again").onclick=()=>{ if(!G) return; startGame(G.ep); };
+$("resNext").onclick=()=>{ const i=G.ep+1; openEpisode(i<PL.eps.length?i:-1); };
+$("resEps").onclick=()=>{ G=null; showTitle(0); };
 
 /* ===== 描く ===== */
 function rrPath(c,x,y,w,h,rad){ c.beginPath(); c.moveTo(x+rad,y); c.arcTo(x+w,y,x+w,y+h,rad); c.arcTo(x+w,y+h,x,y+h,rad); c.arcTo(x,y+h,x,y,rad); c.arcTo(x,y,x+w,y,rad); c.closePath(); }
