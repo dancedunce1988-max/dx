@@ -388,7 +388,7 @@ function kdBegin(){
     kdBuildBank();
     const avoid = new Set();
     D.tests.slice(-2).forEach(T => (T.items || []).forEach(([k]) => avoid.add(k)));
-    kdT = { grade, prior:kdPriorMean(grade), obs:[], picked:[], used:new Set(), avoid, order:null, res:[], wrong:[], start:Date.now(), total:kdTotal(grade) };
+    kdT = { grade, prior:kdPriorMean(grade), obs:[], picked:[], used:new Set(), avoid, order:null, res:[], wrong:[], right:[], start:Date.now(), total:kdTotal(grade) };
     kdNext();
   });
 }
@@ -426,6 +426,8 @@ function kdAnswered(res){
   const y = res.correct ? 1 : 0;
   T.obs.push({ L:e.L, g:e.g, y, w:1, c });
   T.res.push([e.key, y]);
+  // 結果で見直せるように、問題そのものを取っておく（診断は級をまたいで出すので、id ではなく問題を持つ）
+  (y ? T.right : T.wrongIt = T.wrongIt || []).push({ it:q.it, given:res.given ? kkEsc(res.given) : '', tag:`${KD_G[e.g].name}・${KD_LV_NAME[e.L]}` });
   if(!y){
     const it = q.it;
     T.wrong.push({ g:e.g, L:e.L, q:kdStrip(it.goji ? it.goji.s : it.html) || kdStrip(it.prompt), a:it.ansText || (it.ans ? it.ans.join('／') : ''), given:res.given || '' });
@@ -457,7 +459,7 @@ function kdFinishTest(){
     if(D2.tests.length > 20) D2.tests = D2.tests.slice(-20);
     saveStats(st2);
     kdUse(kdUserLv());
-    kdLastResult = { t:rec.t, wrong:T.wrong, score:rec.score != null ? rec.score : T.res.filter(x => x[1]).length, n:T.res.length };
+    kdLastResult = { t:rec.t, wrong:T.wrong, wrongIt:T.wrongIt || [], right:T.right, score:rec.score != null ? rec.score : T.res.filter(x => x[1]).length, n:T.res.length };
     kdRenderResult(cur, kdLastResult, J);
   });
 }
@@ -509,7 +511,13 @@ function kdRenderResult(cur, fresh, J){
   // 前回からの変化
   const st = loadStats(), tests = kdDiag(st).tests.filter(T => T.pass);
   const histList = tests.slice(-6).reverse().map(T => `<li>${kkDateStr(T.t)}　${T.level ? KD_LV_NAME[T.level] + ' 合格レベル' : KD_LV_NAME[KD_EXAM_LVS[0]] + 'をめざして練習中'}${T.target ? `　→ ${KD_LV_NAME[T.target]} ${kdPct(T.pass[T.target])}%` : ''}${T.score != null ? `　<span class="kk-sub">（${T.score}／${T.n}問正解）</span>` : ''}</li>`).join('');
-  const wrong = fresh && fresh.wrong.length ? `<details class="kd-wrong"><summary>まちがえた問題と正解（${fresh.wrong.length}問）</summary><ul>${fresh.wrong.map(w => `<li><span class="kk-sub">${kkEsc(KD_G[w.g].name)}・${KD_LV_NAME[w.L]}</span><br>${kkEsc(w.q)}<br>正解：<b>${kkEsc(w.a)}</b>${w.given ? `　<span class="kk-sub">あなたの答え：${kkEsc(w.given)}</span>` : ''}</li>`).join('')}</ul></details>` : '';
+  const wrongOld = fresh && fresh.wrong.length ? `<details class="kd-wrong"><summary>まちがえた問題と正解（${fresh.wrong.length}問）</summary><ul>${fresh.wrong.map(w => `<li><span class="kk-sub">${kkEsc(KD_G[w.g].name)}・${KD_LV_NAME[w.L]}</span><br>${kkEsc(w.q)}<br>正解：<b>${kkEsc(w.a)}</b>${w.given ? `　<span class="kk-sub">あなたの答え：${kkEsc(w.given)}</span>` : ''}</li>`).join('')}</ul></details>` : '';
+  // 見直し：まちがえた問題・正解した問題を、解説つきで（解説は「📖 解説を見る」で開く）
+  const wrong = fresh && fresh.wrongIt && fresh.wrongIt.length
+    ? `<details class="kd-wrong"><summary>まちがえた問題と正解（${fresh.wrongIt.length}問）</summary><ul class="kk-wlist">${fresh.wrongIt.map(x => kkWrongLi(x.it, x.given, x.tag)).join('')}</ul></details>`
+    : wrongOld;
+  const right = fresh && fresh.right && fresh.right.length
+    ? `<details class="kd-wrong"><summary>⭕ 正解した問題（${fresh.right.length}問）</summary><ul class="kk-wlist kk-oklist">${fresh.right.map(x => kkWrongLi(x.it, x.given, x.tag)).join('')}</ul></details>` : '';
   screen.innerHTML = `
     <div class="card kd-hero">
       <h2 class="kk-title">🧭 漢検 実力診断の結果</h2>
@@ -535,6 +543,7 @@ function kdRenderResult(cur, fresh, J){
       <details class="kd-hd"><summary>ジャンル×字の級の正答率（実際の答えから）</summary>${heat}
         <div class="kk-sub">同じジャンルで、下の級の字でも落としている → 形式・解き方の課題。どのジャンルでも上の級の字で落としている → その級の字をまだ覚えていない。</div></details>
       ${wrong}
+      ${right}
     </div>
     ${histList ? `<div class="card"><h3 class="section" style="margin-top:0">🕒 これまでの診断</h3><ul class="kk-hist">${histList}</ul></div>` : ''}
     <div class="btn-row">

@@ -1775,7 +1775,8 @@ function kkPracticeEnd(){
         <button class="btn ${wrong.length ? 'secondary' : ''}" onclick="kkStartPractice('${s.scope}')">もう一戦</button>
         <button class="btn secondary" onclick="kkShowMenu()">メニューへ</button>
       </div>
-    </div>`;
+    </div>
+    ${kkRightCardHtml(s.results.filter(r => r.correct && !r.hint).map(r => ({ id:r.id })), true)}`;
   kkRedoPending = wrong.map(r => r.id);
   window.scrollTo(0, 0);
 }
@@ -1784,13 +1785,29 @@ function kkGivenHtml(r){
   const th = (r.thumbs || []).map(t => t ? `<img class="kk-thumb" src="${t}" alt="">` : '').join('');
   return th + (r.given ? (th ? ' ' : '') + kkEsc(r.given) : '') || '（白紙）';
 }
-function kkWrongLi(id, given){
-  const it = KK_ITEMS[id]; if(!it) return '';
+// 結果の一覧の1問（まちがえた問題・正解した問題のどちらにも使う）。id のかわりに問題そのもの（実力診断）も受けつける
+function kkWrongLi(id, given, tag){
+  const it = typeof id === 'object' ? id : KK_ITEMS[id]; if(!it) return '';
   let q = '';
   if(it.type === 'yomi') q = `${it.html}`;
   else if(it.goji) q = kkEsc(it.goji.s);
   else q = it.html;
-  return `<li><span class="kk-wsec">${KK_SEC[it.sec].name}</span> ${q}${given ? `<div class="kk-sub">あなたの答え：${given}</div>` : ''}<div class="kk-wans">正解：${kkEsc(it.ansText || (it.ans ? it.ans.join('／') : ''))}</div></li>`;
+  const secName = tag || (KK_SEC[it.sec] ? KK_SEC[it.sec].name : '');
+  return `<li><span class="kk-wsec">${kkEsc(secName)}</span> ${q}${given ? `<div class="kk-sub">あなたの答え：${given}</div>` : ''}<div class="kk-wans">正解：${kkEsc(it.ansText || (it.ans ? it.ans.join('／') : ''))}</div>${kkExplHtml(it)}</li>`;
+}
+// 解説（答えたときに出るものと同じ：説明・例文・四字熟語の読みや一言知識）。たたんでおき、押すと開く
+function kkExplHtml(it){
+  const body = (it.e ? `<div class="kk-expl">${kkEsc(it.e).replace(/\n/g, '<br>')}</div>` : '') + kkReibunHtml(it);
+  return body ? `<details class="kk-expd"><summary>📖 解説を見る</summary>${body}</details>` : '';
+}
+// 正解した問題の一覧（たたんでおく）。canRedo のときは解きなおすボタンつき
+let kkRightPending = [];
+function kkRightCardHtml(items, canRedo){
+  if(!items.length) return '';
+  kkRightPending = canRedo ? items.map(x => x.id) : [];
+  return `<div class="card"><details class="kk-rightlist"><summary>⭕ 正解した問題（${items.length}問）を見る</summary>
+    <ul class="kk-wlist kk-oklist">${items.map(x => kkWrongLi(x.it || x.id, x.given, x.tag)).join('')}</ul>
+    ${canRedo ? `<div class="btn-row"><button class="btn secondary" onclick="kkStartRedo(kkRightPending)">🔁 正解した問題も解きなおす（${items.length}問）</button></div>` : ''}</details></div>`;
 }
 
 /* ---------- 復習する（漢字Questの「強敵への道」と同じ：まちがえたら最後に積み直し、全部正解するまで） ---------- */
@@ -1806,7 +1823,7 @@ function kkRedoNext(){
   if(!r) return;
   if(!r.queue.length){
     screen.innerHTML = `<div class="card"><h3 class="section" style="margin-top:0">🎉 復習おつかれさま！</h3>
-      <p>まちがえた${r.total}問を、すべて正解できました。</p>
+      <p>${r.total}問を、すべて正解できました。</p>
       ${kkGainsHtml(r.gains)}
       <div class="btn-row"><button class="btn" onclick="kkShowMenu()">メニューへ</button></div></div>`;
     kkRedo = null;
@@ -2309,7 +2326,8 @@ function kkMockGrade(){
       <p class="kk-sub" style="margin-top:10px">※ 判定は、この模試の得点から見積もった目安です。手書きの判定は、本番の採点（とめ・はね・はらいまで見る）とは少しちがいます。まちがえた問題は「間違い箱」に入り、分野別対策でもう一度出ます。</p>
     </div>
     ${wrong.length ? `<div class="card"><h4 class="kk-h4" style="margin-top:0">まちがえた問題・答えていない問題（${wrong.length}問）</h4>
-      <ul class="kk-wlist">${wrong.map(w => kkWrongLi(w.q.id, kkGivenHtml(w.r))).join('')}</ul></div>` : ''}`;
+      <ul class="kk-wlist">${wrong.map(w => kkWrongLi(w.q.id, kkGivenHtml(w.r))).join('')}</ul></div>` : ''}
+    ${kkRightCardHtml(M.qs.map((q, i) => ({ q, r:M.res[i] })).filter(x => x.r && x.r.correct).map(x => ({ id:x.q.id, given:kkGivenHtml(x.r) })), true)}`;
   kkMock = null;
   window.scrollTo(0, 0);
 }
@@ -2467,6 +2485,10 @@ function kkInjectCss(){
   .kk-wlist{list-style:none;padding:0;margin:8px 0;}
   .kk-wlist li{border-bottom:1px solid var(--line);padding:8px 0;font-size:.9rem;line-height:1.8;}
   .kk-wlist .kk-big{font-size:1.3rem;}
+  .kk-expd{margin-top:2px;}
+  .kk-expd summary{cursor:pointer;color:var(--accent2);font-size:.85rem;}
+  .kk-expd .kk-expl{margin:4px 0;}
+  .kk-rightlist>summary{cursor:pointer;font-weight:bold;color:var(--accent2);padding:2px 0;}
   .kk-wsec{display:inline-block;font-size:.7rem;background:var(--bg);border-radius:6px;padding:0 6px;margin-right:4px;color:var(--sub);}
   .kk-wans{color:var(--ok);font-weight:bold;}
   .kk-choices.kk-shape .choice{font-size:1.7rem;flex:1 1 60px;min-width:0;}
