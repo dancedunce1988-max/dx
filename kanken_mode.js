@@ -994,7 +994,8 @@ function kkQuestionHtml(q, ctx){
     if(q.bank){
       pre += `<div class="kk-bank">${q.bank.map(y => `<span>${kkEsc(y)}</span>`).join('')}</div>`;
     }
-    body = pre + `<div id="kkWriteArea" ${it.goji ? 'style="display:none"' : ''}>${kkWriterHtml(ctx)}</div><div id="kkOkuriArea"></div>`;
+    const gbar = it.goji ? `<div class="kk-gojibar"><span class="kk-prompt" id="kkGojiMsg"></span><button class="btn secondary kk-gback" id="kkGojiBack" onclick="kkGojiBack()">◀ 字を選びなおす</button></div>` : '';
+    body = pre + `<div id="kkWriteArea" ${it.goji ? 'style="display:none"' : ''}>${gbar}${kkWriterHtml(ctx)}</div><div id="kkOkuriArea"></div>`;
   }
   return `<div class="kk-q">
     <div class="kk-qhead"><span class="kk-secname">（${sec.no}）${kkEsc(sec.name)}</span>${ctx.tag || ''}</div>
@@ -1051,6 +1052,7 @@ function kkOnKey(e){
   }
   if(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;   // 入力欄はそのまま
   if(t && t.tagName === 'BUTTON' && (k === 'Enter' || k === ' ')) return;   // カーソルのあるボタンは、そのボタンが押される
+  if(!kkQ.answered && kkQ.it.goji && kkQ.gojiPicked != null && k === 'Escape'){ e.preventDefault(); kkGojiBack(); return; }
   if(!kkQ.answered){
     const it = kkQ.it;
     const okuri = [...document.querySelectorAll('.kk-okuri .choice')];
@@ -1140,30 +1142,36 @@ function kkSubmitChoice(i){
   }
   kkFinish({ correct:ok, given:kkQ.choices[i].t });
 }
+// 誤字訂正：字をタップすると直す画面を出す（まちがって触ったときのために「◀ 字を選びなおす」でもどれる）。
+// 正しい字を選んだかどうかは、書いて「決定」を押したときにまとめて判定する
 function kkTapGoji(i){
   if(!kkQ || kkQ.answered || kkQ.gojiPicked != null) return;
   const c = kkQ.it.goji.s[i];
   kkQ.gojiPicked = i;
   kkQ.gojiOk = (c === kkQ.it.goji.x);
-  document.querySelectorAll('#kkGoji .kk-gc').forEach(el => {
-    el.classList.toggle('on', +el.dataset.i === i);
-    el.onclick = null;
-  });
-  if(!kkQ.gojiOk && kkCtx.mode !== 'mock'){
-    // 練習：まちがった字を選んだ時点で不正解（どの字がまちがいかを見せる）
-    const xi = kkQ.it.goji.s.indexOf(kkQ.it.goji.x);
-    const el = document.querySelector(`#kkGoji .kk-gc[data-i="${xi}"]`);
-    if(el) el.classList.add('x');
-    kkFinish({ correct:false, given:`「${c}」を選んだ` });
-    return;
-  }
+  document.querySelectorAll('#kkGoji .kk-gc').forEach(el => { el.classList.toggle('on', +el.dataset.i === i); el.classList.remove('kk-ksel'); });
+  document.getElementById('kkGoji').classList.add('kk-picked');
   const area = document.getElementById('kkWriteArea');
   area.style.display = '';
-  const p = document.createElement('div');
-  p.className = 'kk-prompt';
-  p.textContent = `「${c}」の正しい字を書こう`;
-  area.insertBefore(p, area.firstChild);
-  kkWriterStart();
+  document.getElementById('kkGojiMsg').textContent = `「${c}」を正しい字に直そう`;
+  const bk = document.getElementById('kkGojiBack'); if(bk) bk.style.display = '';
+  if(kkW && kkCanvas && kkCanvas === document.getElementById('kkCanvas')) kkGojiResetWriter();
+  else kkWriterStart();
+  kkKeySel = null;
+}
+function kkGojiResetWriter(){
+  Object.assign(kkW, { ci:0, strokes:[], cur:[], drawing:false, pass:[], thumbs:[], hint:{}, hintUsed:false, busy:false, reveal:false, retry:false });
+  kkSetWStatus('');
+  kkSetWBtns('write');
+  kkWriterProg(); kkRender();
+}
+function kkGojiBack(){
+  if(!kkQ || kkQ.answered || kkQ.gojiPicked == null || !kkQ.it.goji) return;
+  kkQ.gojiPicked = null; kkQ.gojiOk = false;
+  document.querySelectorAll('#kkGoji .kk-gc').forEach(el => el.classList.remove('on'));
+  document.getElementById('kkGoji').classList.remove('kk-picked');
+  if(kkW) kkGojiResetWriter();
+  document.getElementById('kkWriteArea').style.display = 'none';
 }
 
 /* ---------- 手書き（漢字Questの書くマスと同じ判定。1字ずつ書く） ---------- */
@@ -1343,6 +1351,15 @@ function kkWriterCommit(){
   if(kkQ.answered) return;
   const mock = kkCtx.mode === 'mock';
   if(!kkW.strokes.length && !mock){ kkSetWStatus('まず書いてから「決定」を押そう', 'ng'); return; }
+  if(kkQ.it.goji && !kkQ.gojiOk && !mock){
+    // 練習：まちがっていない字を直そうとした → どの字がまちがいかを見せて不正解
+    const g = kkQ.it.goji, xi = g.s.indexOf(g.x);
+    const el = document.querySelector(`#kkGoji .kk-gc[data-i="${xi}"]`);
+    if(el) el.classList.add('x');
+    kkW.thumbs[kkW.ci] = kkThumb(); kkW.pass[kkW.ci] = false;
+    kkFinish({ correct:false, thumbs:kkW.thumbs.slice(), given:`「${g.s[kkQ.gojiPicked]}」を選んだ` });
+    return;
+  }
   const ok = kkJudgeCurrentChar();
   kkW.thumbs[kkW.ci] = kkThumb();
   kkW.pass[kkW.ci] = ok;
@@ -1645,12 +1662,14 @@ function kkFinish(res){
     const row = document.getElementById('kkNextRow'), nb = document.getElementById('kkNextBtn');
     const label = nb ? nb.textContent : '次へ';
     if(row) row.style.display = 'none';
-    if(!document.getElementById('kkWBtns')){ // 誤字訂正で、字を選びまちがえたとき（まだ書くマスがない）
-      document.getElementById('kkFeedback').insertAdjacentHTML('afterend', '<div class="btn-row kk-wbtns" id="kkWBtns"></div>');
-    }
+    // 書くマスが出ていないとき（誤字訂正で字を選ぶ前に終わったときなど）は、ボタンの列を答えのすぐ下に移す
+    const wa = document.getElementById('kkWriteArea'), wb = document.getElementById('kkWBtns');
+    if(!wb) document.getElementById('kkFeedback').insertAdjacentHTML('afterend', '<div class="btn-row kk-wbtns" id="kkWBtns"></div>');
+    else if(wa && wa.style.display === 'none' && wa.contains(wb)) document.getElementById('kkFeedback').after(wb);
     kkSetWBtns(res.correct && !res.hint ? 'ok' : (res.correct ? 'ok' : 'ng'), label);
   }
   kkTapNextAt = (!mock && res.correct) ? Date.now() : 0;
+  const gb = document.getElementById('kkGojiBack'); if(gb) gb.style.display = 'none';
 }
 
 /* ================= 分野別対策（10問でボスと戦う） ================= */
@@ -2305,6 +2324,12 @@ function kkInjectCss(){
   .kk-gc.on{background:#ffe08a;outline:2px solid #b8860b;}
   .kk-gc.kk-ksel{outline:2px dashed var(--accent2);background:#eef6f4;}
   .kk-gc.x{background:#fdecea;outline:2px solid var(--ng);}
+  .kk-goji.kk-picked .kk-gc{cursor:default;}
+  .kk-goji.kk-picked .kk-gc:hover{background:none;}
+  .kk-goji.kk-picked .kk-gc.on{background:#ffe08a;}
+  .kk-gojibar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;}
+  .kk-gojibar .kk-prompt{margin:0;}
+  .kk-gback{font-size:.85rem;padding:6px 10px;}
   .kk-stage-wrap{display:flex;justify-content:center;padding:0 44px;}
   .kk-stage .kk-undo{left:auto;right:100%;top:0;}
   .kk-stage .kk-hintbtn{left:100%;top:0;}
