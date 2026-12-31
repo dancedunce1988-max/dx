@@ -101,7 +101,7 @@ const KK_SECTIONS_6 = [
    tier：その級の字をふくむ問題＝3、一つ下の級の字＝4、それより下＝5（模試で「その級の字」を中心に出すのに使う） */
 let KK_ITEMS = null;   // id → 問題（今の級のもの）
 let KK_POOL = null;    // 分野 → 問題idの配列（練習で出すもの）
-const KK_ALL_DATA = ['KANKEN_678_DATA', 'KANKEN_5_DATA', 'KANKEN_4_DATA', 'KANKEN3_DATA', 'KANKEN_P2_DATA', 'KANKEN_2_DATA', 'KANKEN_ADD_DATA'];
+const KK_ALL_DATA = ['KANKEN_678_DATA', 'KANKEN_5_DATA', 'KANKEN_4_DATA', 'KANKEN3_DATA', 'KANKEN_P2_DATA', 'KANKEN_2_DATA', 'KANKEN_ADD_DATA', 'KANKEN_MOCK_ADD_DATA'];
 /* max＝満点・mins＝検定時間（分。8〜10級は40分、7級より上は60分）・easy＝読み・書き取りで出さない「やさしすぎる字」の級
    （その級の受検者にとって、もう問われない字だけでできた言葉）・bname＝部首名も問う（5級・6級）・nakama＝同じ部首の漢字をえらぶ（7級・8級）・
    kakuOrder＝筆順（何画目）だけを問う（8級）・taiOnly＝対義語だけ（7級・8級）・lowTier＝模試の読み・書き取りを、ほぼその級の字で出す */
@@ -1860,7 +1860,8 @@ function kkSplitMock(){
   KK_SECTIONS.forEach(sec => {
     const ids = KK_POOL[sec.key] || [];
     const N = ids.length, cntFull = (KK_SEC[sec.key] && KK_SEC[sec.key].full) || 0;
-    const target = Math.min(Math.max(Math.ceil(N * 0.2), cntFull * 2), Math.floor(N * 0.35));
+    // 本番形式の模試6回ぶん（分野の問題の4割まで）を模試専用にする（段階や組の都合で余る分を見こむ）。練習を全部終えても、模試を5回は初めて見る問題で受けられる
+    const target = Math.min(Math.max(Math.ceil(N * 0.2), cntFull * 6), Math.floor(N * 0.4));
     const byKey = {};
     ids.forEach(id => { const k = kkHoldKey(KK_ITEMS[id]); (byKey[k] = byKey[k] || []).push(id); });
     // 模試は段階（tier）や種類（熟語の構成のア〜オなど）ごとに決まった数を出すので、その組ごとに同じ割合で取っておく
@@ -1882,6 +1883,16 @@ function kkSplitMock(){
 }
 // 練習・苦手ミックスで出す問題（模試専用をのぞく）
 function kkPracticePool(key){ const r = kkSplitMock(); return (r && r.practice[key]) || KK_POOL[key] || []; }
+// 初めて見る問題がなくなった分野：前に答えてから時間がたっている問題（の半分）から出す。最近の模試で見た問題は出さない（答えを覚えたまま解くことにならないように）
+function kkOldestHalf(all, hist, need){
+  const age = id => (hist[id] && hist[id].last) || 0;
+  const sorted = all.slice().sort((x, y) => age(x) - age(y));
+  const take = new Set(sorted.slice(0, Math.max(need * 2, Math.ceil(all.length / 2))));
+  // 組で出す大問（同音異字・同じ字の読み など）は、組ごとそろえる
+  const gs = new Set([...take].map(id => KK_ITEMS[id].group).filter(Boolean));
+  all.forEach(id => { const g = KK_ITEMS[id].group; if(g && gs.has(g)) take.add(id); });
+  return all.filter(id => take.has(id));
+}
 function kkMockPick(kind){
   kkSplitMock();
   const hold = KK_SPLIT.get(KK_POOL).hold, hist = kkStore(loadStats()).hist;
@@ -1890,10 +1901,13 @@ function kkMockPick(kind){
   for(let round = 0; round < 3; round++){
     const P = {};
     KK_SECTIONS.forEach(sec => {
-      const all = KK_POOL[sec.key] || [], need = Math.max(KK_SEC[sec.key][kind] * 2, 10);
+      const cnt = KK_SEC[sec.key][kind], need = Math.max(cnt * 2, 10);
+      const all = KK_POOL[sec.key] || [];
       const fresh = all.filter(id => !hist[id]);
       const a = fresh.filter(id => hold.has(id));
-      P[sec.key] = full[sec.key] ? all : a.length >= need ? a : fresh.length >= need ? fresh : all;
+      // 模試専用の初めて見る問題 → 初めて見る問題 → 初めて見る問題＋前に答えてから時間がたっている問題 の順
+      P[sec.key] = full[sec.key] ? all : a.length >= Math.max(Math.ceil(cnt * 1.3), 6) ? a : fresh.length >= need ? fresh
+        : fresh.concat(kkOldestHalf(all.filter(id => hist[id]), hist, need - fresh.length));
     });
     qs = kkMockPickFrom(kind, P);
     // 問題数が足りない分野があれば、その分野は全部の問題から選びなおす
