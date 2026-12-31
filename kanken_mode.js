@@ -1177,7 +1177,7 @@ function kkWBtnsHtml(state, ctx, nextLabel){
   const nl = kkEsc(nextLabel || (document.getElementById('kkNextBtn') || {}).textContent || '次へ');
   const drill = `<button class="btn secondary kk-dkbtn" onclick="kkDrillOpen()">✍️ 練習する</button>`;
   switch(state){
-    case 'write': return `<button class="btn" id="kkWJudge" onclick="kkWriterCommit()">決定</button>
+    case 'write': return `${kkW && kkW.ci > 0 ? `<button class="btn secondary" onclick="kkPrevChar()">◀ ${kkW.ci}字目にもどる</button>` : ''}<button class="btn" id="kkWJudge" onclick="kkWriterCommit()">決定</button>
       <button class="btn secondary" onclick="kkWriterClear()">書き直す</button>
       ${mock ? '' : '<button class="btn secondary kk-dkbtn" onclick="kkDontKnowWrite()">🤔 わからない</button>'}`;
     case 'okuri': return '';
@@ -1235,7 +1235,7 @@ function kkWriterProg(){
   if(!el || !kkW) return;
   const n = [...kkW.target].length;
   el.innerHTML = n > 1 ? [...Array(n)].map((_, i) => {
-    if(i < kkW.ci) return `<span class="kk-wdone">${kkW.thumbs[i] ? `<img src="${kkW.thumbs[i]}" alt="">` : ''}<b>○</b></span>`;
+    if(i < kkW.ci) return `<span class="kk-wdone" title="${i + 1}字目にもどる" onclick="kkGoChar(${i})">${kkW.thumbs[i] ? `<img src="${kkW.thumbs[i]}" alt="">` : ''}${kkCtx && kkCtx.mode === 'mock' ? '' : '<b>○</b>'}</span>`;
     return `<span class="${i === kkW.ci ? 'cur' : ''}">${i + 1}</span>`;
   }).join('') + `<em>${kkW.ci + 1}字目を書こう（全${n}字）</em>` : '';
 }
@@ -1302,10 +1302,27 @@ function kkJudgeCurrentChar(){
 function kkGoNextChar(){
   kwsPlayCorrectSound();
   kkSetWStatus(`○ ${kkW.ci + 1}字目 正解！ つぎは${kkW.ci + 2}字目`, 'ok');
-  kkW.ci++; kkW.strokes = []; kkW.cur = [];
-  kkWriterProg(); kkRender();
-  const b = document.getElementById('kkHintBtn'); if(b) b.disabled = false;
+  kkMoveChar(kkW.ci + 1);
 }
+/* 前の字にもどる（2027-01〜、教員の指示「1文字目を書いた後、2文字目を考えているときに1文字目に戻ることもできるように。
+   まちがって次を押した場合に戻れなくて困る」）。書いた線は字ごとに取っておき、もどったときも、また進んだときも、そのまま続きから直せる。
+   もどった字は、もう一度「決定」で丸つけ（模試は記録）し直す */
+function kkMoveChar(to){
+  const W = kkW; if(!W) return;
+  W.saved = W.saved || {};
+  W.saved[W.ci] = W.strokes.slice();
+  W.ci = to; W.strokes = (W.saved[to] || []).slice(); W.cur = [];
+  if(W.pass) W.pass.length = Math.min(W.pass.length, to);
+  kkWriterProg(); kkRender();
+  const b = document.getElementById('kkHintBtn'); if(b) b.disabled = !!W.hint[to];
+  kkSetWBtns('write');
+}
+function kkGoChar(i){
+  if(!kkW || kkW.busy || kkW.retry || kkW.drawing || !kkQ || kkQ.answered || i >= kkW.ci) return;
+  kkSetWStatus(`${i + 1}字目を書き直そう（書き直したら「決定」）`);
+  kkMoveChar(i);
+}
+function kkPrevChar(){ if(kkW) kkGoChar(kkW.ci - 1); }
 function kkWriterCommit(){
   if(!kkW || kkW.busy || !kkQ) return;
   if(kkW.retry){ kkRetryCommit(); return; }
@@ -1335,7 +1352,8 @@ function kkWriterCommit(){
   }
   // 模試：その場では正誤を見せず、次の字・次の問題へ
   if(!last){
-    kkW.ci++; kkW.strokes = []; kkWriterProg(); kkRender();
+    kkSetWStatus('');
+    kkMoveChar(kkW.ci + 1);
     return;
   }
   kkW.busy = true;
@@ -2031,23 +2049,49 @@ function kkMockShow(){
   const secQs = M.qs.filter(x => x.sec === q.sec);
   const inSec = secQs.indexOf(q) + 1;
   const answered = Object.keys(M.res).length;
-  // 解答ずみの問題を「とばした問題」からもどってきて開いたときは、答えなおしになる（前の答えは消える）
+  /* 2027-01〜（教員の指示「模試系の問題について、上のところに問題番号を書くようにして、あとでまたその問題に戻れるように」）：
+     上に「第◯問」を出し、「問題一覧」から番号を押すと、その問題にもどれる（答えた問題・とばした問題・まだの問題を色で分ける）。
+     答えた問題にもどったときは、前の答えをそのまま残し、もう一度答えたときだけ入れかわる */
+  if(M.far == null || M.idx > M.far) M.far = M.idx;
+  const prev = M.res[M.idx];
   screen.innerHTML = `
     <div class="kk-mockbar">
+      <b class="kk-qno">第${M.idx + 1}問</b>
       <span>（${sec.no}）${kkEsc(sec.name)} ${inSec}／${secQs.length}</span>
-      <span class="kk-sub">全体 ${answered}／${M.qs.length}</span>
+      <span class="kk-sub">答えた数 ${answered}／${M.qs.length}</span>
       <span id="kkMockTimer" class="kk-timer"></span>
       <button class="kk-quit" onclick="kkMockQuit()">中断</button>
     </div>
     <div class="kk-mockprog"><i style="width:${answered / M.qs.length * 100}%"></i></div>
+    <details class="kk-qnav"${M.navOpen ? ' open' : ''} ontoggle="kkMock && (kkMock.navOpen = this.open)"><summary>📋 問題一覧（番号を押すと、その問題にもどれる）</summary>${kkMockNavHtml()}</details>
+    ${prev ? `<div class="kk-prevans">この問題は答えずみです（あなたの答え：${kkGivenHtml(prev)}）。もう一度答えると、答えが入れかわります。</div>` : ''}
     <div class="card" id="kkQCard"></div>
     <div class="btn-row kk-mocknav">
       <button class="btn secondary" onclick="kkMockSkip()">とばす</button>
       ${M.review ? '<button class="btn secondary" onclick="kkMockFinishConfirm()">採点へ</button>' : ''}
     </div>`;
+  q.answered = false; q.gojiPicked = null; q.gojiOk = false; q.dontKnow = false;   // 一覧からもどって答えなおせるように、前に答えたときの印を消す（記録 M.res は答えなおすまで残る）
   kkMountQuestion(q, { mode:'mock', onAnswer:kkMockAnswered }, document.getElementById('kkQCard'));
   kkMockTick();
   window.scrollTo(0, 0);
+}
+function kkMockNavHtml(){
+  const M = kkMock;
+  let html = '', curSec = null;
+  M.qs.forEach((q, i) => {
+    if(q.sec !== curSec){ if(curSec != null) html += '</div>'; curSec = q.sec; html += `<div class="kk-qnav-sec"><span class="kk-qnav-name">（${KK_SEC[q.sec].no}）${kkEsc(KK_SEC[q.sec].name)}</span>`; }
+    const cls = i === M.idx ? 'cur' : M.res[i] ? 'done' : M.skipped.includes(i) ? 'skip' : '';
+    html += `<button class="kk-qn ${cls}" onclick="kkMockJump(${i})">${i + 1}</button>`;
+  });
+  return html + (curSec != null ? '</div>' : '') + `<div class="kk-qnav-key"><span class="kk-qn done">　</span>答えた　<span class="kk-qn skip">　</span>とばした　<span class="kk-qn">　</span>まだ</div>`;
+}
+function kkMockJump(i){
+  const M = kkMock;
+  if(!M || i === M.idx || i < 0 || i >= M.qs.length) return;
+  // いま開いていた問題に答えていなければ、「とばした問題」に入れておく
+  if(!M.res[M.idx] && !M.skipped.includes(M.idx)) M.skipped.push(M.idx);
+  M.idx = i;
+  kkMockShow();
 }
 function kkMockAnswered(res){
   const M = kkMock;
@@ -2064,7 +2108,12 @@ function kkMockSkip(){
 function kkMockAdvance(){
   const M = kkMock;
   if(!M) return;
-  if(!M.review && M.idx + 1 < M.qs.length){ M.idx++; kkMockShow(); return; }
+  // 一覧から前の問題にもどって答えたときは、もといた問題（いちばん先まで進んだところ）に帰る
+  if(!M.review){
+    if(M.far != null && M.idx < M.far && !M.res[M.far]){ M.idx = M.far; kkMockShow(); return; }
+    const nxt = Math.max(M.idx, M.far || 0) + 1;
+    if(nxt < M.qs.length){ M.idx = nxt; kkMockShow(); return; }
+  }
   M.review = true;
   const rest = M.skipped.filter(i => !M.res[i]);
   if(!rest.length){ kkMockFinishConfirm(); return; }
@@ -2251,7 +2300,7 @@ function kkInjectCss(){
   .kk-rei-h{display:inline-block;margin-right:6px;padding:0 6px;border-radius:6px;background:#2d6e64;color:#fff;font-size:.78rem;vertical-align:1px;}
   .kk-yoji-yomi{font-size:1rem;color:#666;letter-spacing:.15em;margin-top:2px;}
   .kk-stage.kk-done .kk-undo,.kk-stage.kk-done .kk-hintbtn{display:none;}
-  .kk-wdone{position:relative;display:inline-block;}
+  .kk-wdone{position:relative;display:inline-block;cursor:pointer;}
   .kk-wdone b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#e0322b;font-size:2.4em;font-weight:normal;opacity:.75;pointer-events:none;}
   .kk-wstatus{text-align:center;min-height:1.4em;margin-top:6px;color:var(--sub);}
   .kk-wstatus.ng{color:var(--ng);font-weight:bold;}
@@ -2272,6 +2321,19 @@ function kkInjectCss(){
   .kk-mockprog{height:5px;background:#eee;border-radius:99px;overflow:hidden;margin-bottom:10px;}
   .kk-mockprog i{display:block;height:100%;background:#b8860b;}
   .kk-mocknav{justify-content:flex-end;}
+  .kk-qno{font-size:1.05rem;color:var(--accent2);}
+  .kk-qnav{margin:4px 0 8px;font-size:.84rem;}
+  .kk-qnav summary{cursor:pointer;color:var(--sub);padding:2px 0;}
+  .kk-qnav-sec{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:6px 0;}
+  .kk-qnav-name{width:100%;font-size:.78rem;color:var(--sub);}
+  .kk-qn{min-width:2.2em;height:2em;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);font-size:.8rem;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0 4px;}
+  .kk-qn.done{background:#e3f1ee;border-color:var(--accent2);}
+  .kk-qn.skip{background:#fff1d6;border-color:#d9a441;}
+  .kk-qn.cur{outline:2px solid var(--accent2);font-weight:bold;}
+  .kk-qnav-key{display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin-top:4px;font-size:.75rem;color:var(--sub);}
+  .kk-qnav-key .kk-qn{min-width:1.4em;height:1.2em;cursor:default;}
+  .kk-prevans{font-size:.85rem;background:#fff8e1;border:1px solid #f0d78c;border-radius:8px;padding:6px 10px;margin-bottom:8px;}
+  .kk-prevans .kk-thumb{width:28px;height:28px;vertical-align:middle;}
   .kk-rules{margin:6px 0 4px 1.2em;font-size:.9rem;}
   .kk-score{text-align:center;margin:6px 0;}
   .kk-score b{font-size:3rem;color:var(--accent2);}
