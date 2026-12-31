@@ -15,10 +15,10 @@
    ・診断テストの答えは、分野別対策の記録（間違い箱・復習・ジャンルレベル）には入れない（テストとして独立させる）。
    記録：st.kankenDiag＝{ grade, tests:[{ t, grade, n, mins, items:[[問題のキー, 0/1], …], theta, se, level, target, pass }] }（最新20件） */
 
-const KD_EXAM_LVS = ['5', '4', '3', 'p2', '2'];        // 判定する級（やさしい順）
-const KD_LVS = ['6', '5', '4', '3', 'p2', '2'];        // 問題の字の級（6＝6級以下）
-const KD_LV_NAME = { '6':'6級以下', '5':'5級', '4':'4級', '3':'3級', 'p2':'準2級', '2':'2級' };
-const KD_B = { '6':-2.0, '5':-1.0, '4':0.0, '3':1.0, 'p2':2.0, '2':3.0 };   // 字の級の難しさ（初期値）
+const KD_EXAM_LVS = ['8', '7', '6', '5', '4', '3', 'p2', '2'];        // 判定する級（やさしい順）
+const KD_LVS = ['9', '8', '7', '6', '5', '4', '3', 'p2', '2'];        // 問題の字の級（9＝9級以下）
+const KD_LV_NAME = { '9':'9級以下', '8':'8級', '7':'7級', '6':'6級', '5':'5級', '4':'4級', '3':'3級', 'p2':'準2級', '2':'2級' };
+const KD_B = { '9':-5.0, '8':-4.0, '7':-3.0, '6':-2.0, '5':-1.0, '4':0.0, '3':1.0, 'p2':2.0, '2':3.0 };   // 字の級の難しさ（初期値）
 const KD_GENRES = [   // d＝ジャンルそのものの難しさ（初期値）。power＝3つの力のどれに入るか
   { key:'yomi',   name:'読み',           d:-0.6, power:'read' },
   { key:'bushu',  name:'部首',           d:-0.3, power:'know' },
@@ -34,12 +34,13 @@ const KD_G = {}; KD_GENRES.forEach(g => KD_G[g.key] = g);
 const KD_POWERS = [ { key:'read', name:'読む力', icon:'📖' }, { key:'write', name:'書く力', icon:'✍️' }, { key:'know', name:'ことばの知識', icon:'💡' } ];
 // その級だけの大問は、近いジャンルの力で予想する
 const KD_SEC_GENRE = { yomi:'yomi', bushu:'bushu', kousei:'kousei', okuri:'okuri', douon:'douon', taigi:'taigi', yoji:'yoji', goji:'goji', kaki:'kaki',
-  kakusu:'bushu', ontkun:'yomi', saku:'kousei', shiki:'kousei' };
+  kakusu:'bushu', ontkun:'yomi', saku:'kousei', shiki:'kousei', yomi2:'yomi', erabi:'douon', sanji:'kousei' };
 const KD_GRADES = [
+  { k:'e3', name:'小学3年', lv:'8' }, { k:'e4', name:'小学4年', lv:'7' }, { k:'e5', name:'小学5年', lv:'6' }, { k:'e6', name:'小学6年', lv:'5' },
   { k:'c1', name:'中学1年', lv:'5' }, { k:'c2', name:'中学2年', lv:'4' }, { k:'c3', name:'中学3年', lv:'3' },
   { k:'h',  name:'高校生',  lv:'p2' }, { k:'',  name:'えらばない', lv:'4' },
 ];
-const KD_PER_GENRE = 4;               // 診断テスト：1ジャンル4問（9ジャンルで36問）
+const KD_PER_GENRE = 4;               // 診断テスト：1ジャンル4問（9ジャンルで36問。小学生は学年に合うジャンルだけ：kdGenresFor）
 const KD_THETA_SD = 1.5;              // θ の事前分布の標準偏差
 const KD_DELTA_SD = 0.7;              // δ の事前分布の標準偏差（数問の偶然で「苦手」と決めつけない）
 const KD_HALF_LIFE = 30;              // ふだんの記録・過去のテストの重みが半分になる日数
@@ -89,17 +90,18 @@ function kdEstimate(obs, priorMean){
 function kdSecGuess(lv, key){
   switch(key){
     case 'bushu': case 'ontkun': return 1 / 4;
+    case 'erabi': return 1 / 3;
     case 'kousei': return 1 / 5;
     case 'shiki': case 'saku': return 1 / 10;
     case 'douon': return (lv === '3' || lv === '4') ? 1 / 5 : 0;
   }
   return 0;
 }
-function kdBelow(lv){ return lv === '5' ? '6' : KK_LEVELS[lv].below; }
+function kdBelow(lv){ return KK_LEVELS[lv].below; }
 // その級の本番で：大問ごとの予想正答率・予想得点・合格可能性
 function kdPredict(est, lv){
   const cfg = KK_LEVELS[lv], below = kdBelow(lv);
-  const line = KK_FULL_MAX * cfg.pass - 0.5;
+  const fmax = cfg.max || 200, line = fmax * cfg.pass - 0.5, daySd = KD_DAY_SD * fmax / 200; // 8級は150点満点
   const secsAt = theta => cfg.sections.map(s => {
     const g = KD_SEC_GENRE[s.key];
     const d = est.delta[g] ? est.delta[g].v : 0;
@@ -113,7 +115,7 @@ function kdPredict(est, lv){
     if(w < 1e-5) return;
     const ss = secsAt(t);
     const m = ss.reduce((a, x) => a + x.pts * x.n * x.p, 0);
-    const v = ss.reduce((a, x) => a + x.pts * x.pts * x.n * x.p * (1 - x.p), 0) + KD_DAY_SD * KD_DAY_SD;
+    const v = ss.reduce((a, x) => a + x.pts * x.pts * x.n * x.p * (1 - x.p), 0) + daySd * daySd;
     pass += w * kkPhi((m - line) / Math.sqrt(v));
   });
   const secs = secsAt(est.theta);
@@ -127,7 +129,7 @@ function kdJudgeAll(est){
   KD_EXAM_LVS.forEach(l => { pred[l] = kdPredict(est, l); pass[l] = pred[l].pass; });
   let level = null;
   for(const l of KD_EXAM_LVS){ if(pass[l] >= KD_PASS_OK) level = l; else break; }
-  const target = level == null ? '5' : (KD_EXAM_LVS[KD_EXAM_LVS.indexOf(level) + 1] || null);
+  const target = level == null ? KD_EXAM_LVS[0] : (KD_EXAM_LVS[KD_EXAM_LVS.indexOf(level) + 1] || null);
   const focus = target || '2';
   // ジャンルごと（focus の級の本番の形で）
   const byG = {};
@@ -181,9 +183,9 @@ function kdTextOf(it){
   }
   return kdStrip(it.html) + (it.ansText || '');
 }
-// 問題の字の級（いちばん上の級の字。6級以下は「6」）
+// 問題の字の級（いちばん上の級の字。9級以下は「9」）
 function kdLevelOfItem(it){
-  let mx = KK_LV_ORDER.indexOf('6');
+  let mx = KK_LV_ORDER.indexOf('9');
   for(const c of kdTextOf(it)){
     if(!kkIsKanji(c) || c === '々') continue;
     const i = KK_LV_ORDER.indexOf(kkLevelOf(c));
@@ -270,10 +272,23 @@ function kdHistCount(st){
 
 /* ---------- 診断テストの出題（答えに合わせて字の級を変える） ---------- */
 // T＝{ prior, obs, picked:[問題], used:Set, avoid:Set, order }。次の問題を返す（なければ null）
+/* 出すジャンル：学年をえらんだときは、その学年のめやすの級と一つ上の級の本番に出るジャンルだけ
+   （小学3年生に誤字訂正や四字熟語を出しても、つまずくだけで判定の役に立たないため）。えらばないときは全ジャンル */
+function kdGenresFor(grade){
+  const bank = kdBuildBank();
+  const g = KD_GRADES.find(x => x.k === (grade || ''));
+  let keys = null;
+  if(g && g.k){
+    const i = KD_EXAM_LVS.indexOf(g.lv);
+    keys = new Set();
+    KD_EXAM_LVS.slice(i, i + 2).forEach(lv => KK_LEVELS[lv].sections.forEach(s => { if(KD_G[s.key]) keys.add(s.key); }));
+  }
+  return KD_GENRES.filter(x => (!keys || keys.has(x.key)) && KD_LVS.some(L => bank.byGL[x.key][L].length));
+}
 function kdPickItem(T, rnd){
   rnd = rnd || Math.random;
   const bank = kdBuildBank();
-  const genres = KD_GENRES.filter(g => KD_LVS.some(L => bank.byGL[g.key][L].length));
+  const genres = kdGenresFor(T.grade);
   const total = genres.length * KD_PER_GENRE;
   const i = T.picked.length;
   if(i >= total) return null;
@@ -298,7 +313,7 @@ function kdPickItem(T, rnd){
   }
   return null;
 }
-function kdTotal(){ const bank = kdBuildBank(); return KD_GENRES.filter(g => KD_LVS.some(L => bank.byGL[g.key][L].length)).length * KD_PER_GENRE; }
+function kdTotal(grade){ return kdGenresFor(grade).length * KD_PER_GENRE; }
 
 /* ================= 画面 ================= */
 let kdT = null;          // 診断テストの状態
@@ -308,8 +323,8 @@ function kdMenuCard(){
   let last = null;
   try{ const D = (loadStats().kankenDiag || {}); last = (D.tests || [])[(D.tests || []).length - 1] || null; }catch(e){}
   const sum = last
-    ? `<div class="kd-mini">前回の診断（${kkDateStr(last.t)}）：<b>${last.level ? KD_LV_NAME[last.level] + ' 合格レベル' : '5級をめざして練習中'}</b>${last.target ? `　次の目標 ${KD_LV_NAME[last.target]}（合格可能性 ${kdPct(last.pass[last.target])}%）` : ''}</div>`
-    : `<div class="kd-mini kk-sub">36問（約15分）で、今の級と、課題のあるジャンルを判定します。</div>`;
+    ? `<div class="kd-mini">前回の診断（${kkDateStr(last.t)}）：<b>${last.level ? KD_LV_NAME[last.level] + ' 合格レベル' : KD_LV_NAME[KD_EXAM_LVS[0]] + 'をめざして練習中'}</b>${last.target ? `　次の目標 ${KD_LV_NAME[last.target]}（合格可能性 ${kdPct(last.pass[last.target])}%）` : ''}</div>`
+    : `<div class="kd-mini kk-sub">24〜36問（約10〜15分）で、今の級と、課題のあるジャンルを判定します。</div>`;
   return `<div class="card kd-card">
     <h3 class="section" style="margin-top:0">🧭 実力診断：今、何級くらい？</h3>
     ${sum}
@@ -335,7 +350,7 @@ function kdShowTop(){
       screen.innerHTML = `<div class="card kd-hero">
         <h2 class="kk-title">🧭 漢検 実力診断</h2>
         <p>まだ判定できるだけの答えがありません${cur.nHistRaw ? `（ふだんの記録 ${cur.nHistRaw}問）` : ''}。</p>
-        <p class="kk-sub">診断テスト（36問・約15分）を受けると、今の級と、課題のあるジャンルがわかります。</p>
+        <p class="kk-sub">診断テスト（24〜36問・約10〜15分）を受けると、今の級と、課題のあるジャンルがわかります。</p>
         <div class="btn-row"><button class="btn" onclick="kdShowStart()">診断テストを受ける</button><button class="btn secondary" onclick="kdBack()">もどる</button></div>
       </div>`;
       window.scrollTo(0, 0);
@@ -351,8 +366,8 @@ function kdShowStart(){
   screen.innerHTML = `<div class="card">
     <h3 class="section" style="margin-top:0">🧭 実力診断テスト</h3>
     <ul class="kk-rules">
-      <li>読み・書き取り・部首など9つのジャンルから、4問ずつ・全部で<b>36問</b>（約15分）。</li>
-      <li>5級〜2級の問題がまざって出ます。答えに合わせて、問題のむずかしさが変わります（むずかしい問題が出たら、力がついている証拠）。</li>
+      <li>読み・書き取り・部首などのジャンルから4問ずつ。学年をえらぶと、その学年に合うジャンルだけを出します（小学3年生は6ジャンル・<b>24問</b>・約10分／中学生以上は9ジャンル・<b>36問</b>・約15分）。</li>
+      <li>8級〜2級の問題がまざって出ます。答えに合わせて、問題のむずかしさが変わります（むずかしい問題が出たら、力がついている証拠）。</li>
       <li>答え合わせは最後にまとめて行います。わからないときは「わからない」を押してください（当てずっぽうより正確に判定できます）。</li>
       <li>手書きの問題は1字ずつ書いて「決定」。</li>
     </ul>
@@ -372,7 +387,7 @@ function kdBegin(){
     kdBuildBank();
     const avoid = new Set();
     D.tests.slice(-2).forEach(T => (T.items || []).forEach(([k]) => avoid.add(k)));
-    kdT = { grade, prior:kdPriorMean(grade), obs:[], picked:[], used:new Set(), avoid, order:null, res:[], wrong:[], start:Date.now(), total:kdTotal() };
+    kdT = { grade, prior:kdPriorMean(grade), obs:[], picked:[], used:new Set(), avoid, order:null, res:[], wrong:[], start:Date.now(), total:kdTotal(grade) };
     kdNext();
   });
 }
@@ -488,11 +503,11 @@ function kdRenderResult(cur, fresh, J){
   // ジャンル×字の級の表（実際の正答率。重みつき）
   const cell = {};
   cur.obs.forEach(o => { const k = o.g + '|' + o.L; const c = cell[k] || (cell[k] = { w:0, y:0 }); c.w += o.w; c.y += o.w * o.y; });
-  const heat = `<table class="kd-heat"><tr><th></th>${KD_LVS.map(L => `<th>${L === '6' ? '6級↓' : KD_LV_NAME[L]}</th>`).join('')}</tr>
+  const heat = `<table class="kd-heat"><tr><th></th>${KD_LVS.map(L => `<th>${L === '9' ? '9級↓' : KD_LV_NAME[L].replace('級', '')}</th>`).join('')}</tr>
     ${KD_GENRES.map(G => `<tr><th>${kkEsc(G.name)}</th>${KD_LVS.map(L => { const c = cell[G.key + '|' + L]; if(!c || c.w < 0.5) return '<td class="kd-h0">—</td>'; const r = c.y / c.w; return `<td style="background:hsl(${Math.round(r * 120)},65%,${c.w < 2 ? 88 : 78}%)">${Math.round(r * 100)}%<small>${Math.round(c.w)}</small></td>`; }).join('')}</tr>`).join('')}</table>`;
   // 前回からの変化
   const st = loadStats(), tests = kdDiag(st).tests.filter(T => T.pass);
-  const histList = tests.slice(-6).reverse().map(T => `<li>${kkDateStr(T.t)}　${T.level ? KD_LV_NAME[T.level] + ' 合格レベル' : '5級をめざして練習中'}${T.target ? `　→ ${KD_LV_NAME[T.target]} ${kdPct(T.pass[T.target])}%` : ''}${T.score != null ? `　<span class="kk-sub">（${T.score}／${T.n}問正解）</span>` : ''}</li>`).join('');
+  const histList = tests.slice(-6).reverse().map(T => `<li>${kkDateStr(T.t)}　${T.level ? KD_LV_NAME[T.level] + ' 合格レベル' : KD_LV_NAME[KD_EXAM_LVS[0]] + 'をめざして練習中'}${T.target ? `　→ ${KD_LV_NAME[T.target]} ${kdPct(T.pass[T.target])}%` : ''}${T.score != null ? `　<span class="kk-sub">（${T.score}／${T.n}問正解）</span>` : ''}</li>`).join('');
   const wrong = fresh && fresh.wrong.length ? `<details class="kd-wrong"><summary>まちがえた問題と正解（${fresh.wrong.length}問）</summary><ul>${fresh.wrong.map(w => `<li><span class="kk-sub">${kkEsc(KD_G[w.g].name)}・${KD_LV_NAME[w.L]}</span><br>${kkEsc(w.q)}<br>正解：<b>${kkEsc(w.a)}</b>${w.given ? `　<span class="kk-sub">あなたの答え：${kkEsc(w.given)}</span>` : ''}</li>`).join('')}</ul></details>` : '';
   screen.innerHTML = `
     <div class="card kd-hero">
@@ -533,7 +548,7 @@ let kdCopyText = '';
 function kdSummaryText(J, cur){
   const d = new Date();
   const lines = [`【漢検 実力診断】${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`,
-    `判定級：${J.level ? KD_LV_NAME[J.level] + ' 合格レベル' : '5級をめざして練習中'}`,
+    `判定級：${J.level ? KD_LV_NAME[J.level] + ' 合格レベル' : KD_LV_NAME[KD_EXAM_LVS[0]] + 'をめざして練習中'}`,
     J.target ? `次の目標：${KD_LV_NAME[J.target]}（合格可能性 ${kdPct(J.pass[J.target])}%・${kdRank(J.pass[J.target])}判定）` : '次の目標：なし（2級も合格レベル）',
     `級ごとの合格可能性：${KD_EXAM_LVS.map(l => `${KD_LV_NAME[l]} ${kdPct(J.pass[l])}%`).join('／')}`,
     `課題：${J.tasks.map(g => `${g.name}（＋${Math.round(g.gap)}点）`).join('、') || 'なし'}`,

@@ -1,4 +1,4 @@
-/* ================= 漢検対策モード（2026-12-31〜。3級・準2級・2級） =================
+/* ================= 漢検対策モード（2026-12-31〜。8級〜2級） =================
    知識ドリルDX（kokugo_app.html）の中で動く。kokugo_app.htmlの関数・定数をそのまま使う：
    ・手書きの判定：kwsBuildKanjiData／kwsEvaluateCharacters／kwsProfile／kwsProfileSmall（漢字Questと同じ判定）
    ・効果音：kwsPlayCorrectSound／kwsPlayWrongSound
@@ -58,24 +58,75 @@ const KK_SECTIONS_HI = [
   { key:'okuri',  no:'八', name:'送りがな',       pts:2, full:5,  mini:3,  inst:'カタカナを、漢字一字と送りがな（ひらがな）に直しなさい。' },
   { key:'kaki',   no:'九', name:'書き取り',       pts:2, full:25, mini:12, inst:'カタカナを漢字に直しなさい。' },
 ];
+// 8級の大問（150点・検定時間40分・合格80％）。小学3年生が読めるように、指示はやさしい言葉で
+const KK_SECTIONS_8 = [
+  { key:'yomi',   no:'一', name:'読み',             pts:1, full:30, mini:15, inst:'――せんの漢字の読みがなを、ひらがなで書きましょう。' },
+  { key:'kakusu', no:'二', name:'書き順（筆順）',   pts:1, full:10, mini:5,  inst:'赤いところは、何画目に書きますか。数字で答えましょう。' },
+  { key:'taigi',  no:'三', name:'反対の意味のことば', pts:2, full:5, mini:3, inst:'上のことばと反対の意味のことばを、下のひらがなを使って漢字で書きましょう。' },
+  { key:'bushu',  no:'四', name:'同じ部首の漢字',   pts:2, full:10, mini:5,  inst:'上の漢字と同じ部首の漢字を、ア〜エから一つえらびましょう。' },
+  { key:'douon',  no:'五', name:'同じ読みの漢字',   pts:2, full:10, mini:6,  inst:'――せんのカタカナを漢字になおしましょう。（同じ読みの2問1組）' },
+  { key:'okuri',  no:'六', name:'漢字と送りがな',   pts:2, full:5,  mini:3,  inst:'カタカナを、漢字一字と送りがな（ひらがな）になおしましょう。' },
+  { key:'yomi2',  no:'七', name:'同じ漢字の読み',   pts:1, full:10, mini:6,  inst:'同じ漢字の、ちがう読み方です。――せんの読みがなを書きましょう。（2問1組）' },
+  { key:'kaki',   no:'八', name:'書き取り',         pts:2, full:20, mini:10, inst:'カタカナを漢字になおしましょう。' },
+];
+// 7級の大問（200点・検定時間60分・合格70％）
+const KK_SECTIONS_7 = [
+  { key:'yomi',   no:'一', name:'読み',             pts:1, full:20, mini:10, inst:'――線の漢字の読みがなを、ひらがなで書きましょう。' },
+  { key:'yomi2',  no:'二', name:'同じ漢字の読み',   pts:1, full:10, mini:6,  inst:'同じ漢字の、ちがう読み方です。――線の読みがなを書きましょう。（2問1組）' },
+  { key:'erabi',  no:'三', name:'漢字えらび',       pts:2, full:10, mini:6,  inst:'――線のカタカナにあう漢字を、ア〜ウから一つえらびましょう。（同じ読みの2問1組）' },
+  { key:'kakusu', no:'四', name:'筆順・画数',       pts:1, full:10, mini:6,  inst:'赤い画は何画目か、また総画数は何画か、数字で答えましょう。' },
+  { key:'ontkun', no:'五', name:'音読み・訓読み',   pts:2, full:10, mini:5,  inst:'熟語の読みは、ア〜エのどの組み合わせになっていますか。' },
+  { key:'taigi',  no:'六', name:'対義語',           pts:2, full:5,  mini:3,  inst:'上のことばと反対の意味のことば（対義語）を、下のひらがなを使って漢字で書きましょう。' },
+  { key:'okuri',  no:'七', name:'漢字と送りがな',   pts:2, full:7,  mini:4,  inst:'カタカナを、漢字一字と送りがな（ひらがな）になおしましょう。' },
+  { key:'bushu',  no:'八', name:'同じ部首の漢字',   pts:2, full:10, mini:5,  inst:'上の漢字と同じ部首の漢字を、ア〜エから一つえらびましょう。' },
+  { key:'douon',  no:'九', name:'同じ読みの漢字',   pts:2, full:8,  mini:4,  inst:'――線のカタカナを漢字になおしましょう。（同じ読みの2問1組）' },
+  { key:'saku',   no:'十', name:'熟語作り',         pts:2, full:10, mini:5,  inst:'読みに合うように、□に入る漢字をア〜コから一つえらんで、熟語を作りましょう。' },
+  { key:'kaki',   no:'十一', name:'書き取り',       pts:2, full:20, mini:10, inst:'カタカナを漢字になおしましょう。' },
+];
+// 6級の大問（200点・検定時間60分・合格70％）
+const KK_SECTIONS_6 = [
+  { key:'yomi',   no:'一', name:'読み',             pts:1, full:20, mini:10, inst:'――線の漢字の読みを、ひらがなで書きなさい。' },
+  { key:'kakusu', no:'二', name:'筆順・画数',       pts:1, full:10, mini:6,  inst:'赤い画は何画目か、また総画数は何画か、数字で答えなさい。' },
+  { key:'bushu',  no:'三', name:'部首と部首名',     pts:1, full:10, mini:6,  inst:'漢字の部首と部首名を選びなさい。' },
+  { key:'okuri',  no:'四', name:'送りがな',         pts:2, full:5,  mini:3,  inst:'カタカナを、漢字一字と送りがな（ひらがな）に直しなさい。' },
+  { key:'ontkun', no:'五', name:'音と訓',           pts:2, full:10, mini:5,  inst:'熟語の読みは、ア〜エのどの組み合わせになっているか選びなさい。' },
+  { key:'taigi',  no:'六', name:'対義語・類義語',   pts:2, full:10, mini:5,  inst:'下のひらがなを使って、対義語・類義語を漢字で書きなさい。' },
+  { key:'douon',  no:'七', name:'同じ読みの漢字',   pts:2, full:9,  mini:5,  inst:'――線のカタカナを漢字に直しなさい。（同じ読みの組）' },
+  { key:'saku',   no:'八', name:'熟語作り',         pts:2, full:6,  mini:3,  inst:'読みに合うように、□に入る漢字をア〜コから一つ選んで、熟語を作りなさい。' },
+  { key:'sanji',  no:'九', name:'三字熟語',         pts:2, full:10, mini:5,  inst:'カタカナを漢字一字に直して、三字熟語を完成させなさい。' },
+  { key:'kousei', no:'十', name:'熟語の構成',       pts:2, full:10, mini:5,  inst:'熟語の構成のしかたを、ア〜オから一つ選びなさい。' },
+  { key:'kaki',   no:'十一', name:'書き取り',       pts:2, full:20, mini:10, inst:'カタカナを漢字に直しなさい。' },
+];
 /* 級ごとの設定。order＝その級までにふくまれる配当表の級（やさしい順）。
    tier：その級の字をふくむ問題＝3、一つ下の級の字＝4、それより下＝5（模試で「その級の字」を中心に出すのに使う） */
 let KK_ITEMS = null;   // id → 問題（今の級のもの）
 let KK_POOL = null;    // 分野 → 問題idの配列（練習で出すもの）
-const KK_ALL_DATA = ['KANKEN_5_DATA', 'KANKEN_4_DATA', 'KANKEN3_DATA', 'KANKEN_P2_DATA', 'KANKEN_2_DATA'];
+const KK_ALL_DATA = ['KANKEN_678_DATA', 'KANKEN_5_DATA', 'KANKEN_4_DATA', 'KANKEN3_DATA', 'KANKEN_P2_DATA', 'KANKEN_2_DATA'];
+/* max＝満点・mins＝検定時間（分。8〜10級は40分、7級より上は60分）・easy＝読み・書き取りで出さない「やさしすぎる字」の級
+   （その級の受検者にとって、もう問われない字だけでできた言葉）・bname＝部首名も問う（5級・6級）・nakama＝同じ部首の漢字をえらぶ（7級・8級）・
+   kakuOrder＝筆順（何画目）だけを問う（8級）・taiOnly＝対義語だけ（7級・8級）・lowTier＝模試の読み・書き取りを、ほぼその級の字で出す */
 const KK_LEVELS = {
-  '5':  { key:'5',  name:'5級',  store:'kanken5',  sections:KK_SECTIONS_5,  pass:0.7, below:'6',
+  '8':  { key:'8',  name:'8級',  store:'kanken8',  sections:KK_SECTIONS_8,  pass:0.8, below:'9', max:150, mins:40, easy:[],
+          nakama:true, kakuOrder:true, taiOnly:true, lowTier:true, kid:true,
+          desc:'小学校3年生修了程度（440字）。150点満点・検定時間40分・合格のめやすは120点（80％）。' },
+  '7':  { key:'7',  name:'7級',  store:'kanken7',  sections:KK_SECTIONS_7,  pass:0.7, below:'8', max:200, mins:60, easy:['10'],
+          nakama:true, taiOnly:true, lowTier:true, kid:true,
+          desc:'小学校4年生修了程度（642字。都道府県名の字をふくむ）。200点満点・検定時間60分・合格のめやすは140点（70％）。' },
+  '6':  { key:'6',  name:'6級',  store:'kanken6',  sections:KK_SECTIONS_6,  pass:0.7, below:'7', max:200, mins:60, easy:['10','9'],
+          bname:true, lowTier:true,
+          desc:'小学校5年生修了程度（835字）。200点満点・検定時間60分・合格のめやすは140点（70％）。' },
+  '5':  { key:'5',  name:'5級',  store:'kanken5',  sections:KK_SECTIONS_5,  pass:0.7, below:'6', max:200, mins:60, easy:['10','9'], bname:true,
           desc:'小学校6年生修了程度（小学校で習う漢字1026字）。200点満点・検定時間60分・合格のめやすは140点（70％）。' },
-  '4':  { key:'4',  name:'4級',  store:'kanken4',  sections:KK_SECTIONS_3,  pass:0.7, below:'5',
+  '4':  { key:'4',  name:'4級',  store:'kanken4',  sections:KK_SECTIONS_3,  pass:0.7, below:'5', max:200, mins:60, easy:['10','9','8'],
           desc:'中学校在学程度。200点満点・検定時間60分・合格のめやすは140点（70％）。' },
-  '3':  { key:'3',  name:'3級',  store:'kanken3',  sections:KK_SECTIONS_3,  pass:0.7, below:'4',
+  '3':  { key:'3',  name:'3級',  store:'kanken3',  sections:KK_SECTIONS_3,  pass:0.7, below:'4', max:200, mins:60, easy:['10','9','8'],
           desc:'中学校卒業程度。200点満点・検定時間60分・合格のめやすは140点（70％）。' },
-  'p2': { key:'p2', name:'準2級', store:'kankenP2', sections:KK_SECTIONS_HI, pass:0.7, below:'3',
+  'p2': { key:'p2', name:'準2級', store:'kankenP2', sections:KK_SECTIONS_HI, pass:0.7, below:'3', max:200, mins:60, easy:['10','9','8'],
           desc:'高校在学程度。200点満点・検定時間60分・合格のめやすは140点（70％）。同音・同訓異字は書いて答えます。' },
-  '2':  { key:'2',  name:'2級',  store:'kanken2',  sections:KK_SECTIONS_HI, pass:0.8, below:'p2',
+  '2':  { key:'2',  name:'2級',  store:'kanken2',  sections:KK_SECTIONS_HI, pass:0.8, below:'p2', max:200, mins:60, easy:['10','9','8'],
           desc:'高校卒業・大学・一般程度（常用漢字すべて）。200点満点・検定時間60分・合格のめやすは160点（80％）。' },
 };
-const KK_LV_TABS = ['5', '4', '3', 'p2', '2'];
+const KK_LV_TABS = ['8', '7', '6', '5', '4', '3', 'p2', '2'];
 const KK_LV_ORDER = ['10','9','8','7','6','5','4','3','p2','2'];
 let kkLv = '3';
 let KK_SECTIONS = KK_SECTIONS_3;
@@ -90,12 +141,19 @@ function kkSetLevel(lv){
     KK_SECTIONS = KK_LEVELS[lv].sections;
     KK_SEC = {}; KK_SECTIONS.forEach((x, i) => { x.idx = i; KK_SEC[x.key] = x; });
     KK_PASS_RATE = KK_LEVELS[lv].pass;
+    KK_FULL_MAX = KK_LEVELS[lv].max || 200;
+    KK_MOCK_MINUTES = kkMockMinutes(KK_LEVELS[lv]);
     KK_ITEMS = null; KK_POOL = null;
   }
 }
+let KK_FULL_MAX = 200;                     // 満点（8級は150点）
+let KK_MOCK_MINUTES = { full:60, mini:30 };  // 本番の検定時間（8級は40分）。ミニは、点数の割合で時間も同じ割合にする（ペースの練習になるように）
+function kkMockMinutes(cfg){
+  const full = cfg.mins || 60;
+  const pf = cfg.sections.reduce((a, x) => a + x.pts * x.full, 0), pm = cfg.sections.reduce((a, x) => a + x.pts * x.mini, 0);
+  return { full, mini:Math.max(10, Math.round(full * pm / pf / 5) * 5) };
+}
 kkSetLevel('3');
-const KK_FULL_MAX = 200;
-const KK_MOCK_MINUTES = { full:60, mini:30 };  // 本番の検定時間は60分
 const KK_KOUSEI_TYPES = [
   { k:'ア', t:'同じような意味の漢字を重ねたもの（例：岩石）' },
   { k:'イ', t:'反対または対応の意味を表す字を重ねたもの（例：高低）' },
@@ -130,7 +188,10 @@ const KK_LV_GUARD_ACC = 0.3;       // 直近の正答率がこれ未満なら、
    　　　　　　　　　　　中学校の漢字（kwc…）は「書く 中学校」（kws_chugaku）、高校入試頻出（kw…）は「書く 入試200」（kws_exam） */
 const KK_GENRE_TABLE = [
   { sec:'yomi',   label:'読み',               cats:['kanji_yomi'] },
+  { sec:'yomi2',  label:'同じ漢字の読み',     cats:['kanji_yomi'] },
   { sec:'ontkun', label:'音と訓',             cats:['kanji_yomi'] },
+  { sec:'erabi',  label:'漢字えらび',         cats:['kanji_shiwake'] },
+  { sec:'sanji',  label:'三字熟語',           cats:['jukugo'] },
   { sec:'kakusu', label:'筆順・画数',         cats:['kws_elem'] },
   { sec:'shiki',  label:'漢字識別',           cats:['jukugo'] },
   { sec:'saku',   label:'熟語作り',           cats:['jukugo'] },
@@ -146,7 +207,9 @@ const KK_GENRE_TABLE = [
 const KK_GENRE_NAME = { kws_exam:'書く 入試200', kws_elem:'書く 小学校', kws_chugaku:'書く 中学校' };
 function kkGenreOf(it){
   switch(it.sec){
-    case 'yomi': case 'ontkun': return 'kanji_yomi';
+    case 'yomi': case 'yomi2': case 'ontkun': return 'kanji_yomi';
+    case 'erabi': return 'kanji_shiwake';
+    case 'sanji': return 'jukugo';
     case 'kakusu': return 'kws_elem';
     case 'shiki': case 'saku': return 'jukugo';
     case 'douon': return 'kanji_shiwake';
@@ -231,6 +294,7 @@ function kkAddGain(g, lr, sec){
 
 /* ---------- 小さな道具 ---------- */
 function kkEsc(s){ return (typeof esc === 'function') ? esc(s) : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
+function kkShuffleSeed(a, seed){ a = a.slice(); let x = (seed >>> 0) || 1; for(let i = a.length - 1; i > 0; i--){ x = (x * 1103515245 + 12345) >>> 0; const j = x % (i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function kkShuffle(a){ a = a.slice(); for(let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function kkSample(a, n){ return kkShuffle(a).slice(0, n); }
 function kkHash(s){ let h = 5381; for(let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
@@ -263,7 +327,7 @@ function kkTierOf(word){
   return kkHasLevel(word, c.key) ? 3 : kkHasLevel(word, c.below) ? 4 : 5;
 }
 function kkHasLevel(word, lv){ return [...word].some(c => kkLevelOf(c) === lv); }
-function kkAllEasy(word){ return [...word].filter(kkIsKanji).every(c => ['10','9','8'].includes(kkLevelOf(c))); }
+function kkAllEasy(word){ const e = kkCfg().easy || ['10','9','8']; return e.length > 0 && [...word].filter(kkIsKanji).every(c => e.includes(kkLevelOf(c))); }
 
 /* ---------- 手書き：字ごとの筆順データ（小学校1026字＋中学校1110字ぶん）から、どんな言葉でも組み立てる ---------- */
 let KK_STROKES = null;
@@ -313,7 +377,7 @@ function kkBuild(){
   const has = k => !!KK_SEC[k];
   // 使う問題データ：その級のもの → ほかの級のもの（その級までの字だけでできた問題を使う）。
   // 段階（tier）は問題の中の字で決める：その級の字をふくむ＝3、一つ下の級の字＝4、それより下＝5
-  const ownName = { '5':'KANKEN_5_DATA', '4':'KANKEN_4_DATA', '3':'KANKEN3_DATA', 'p2':'KANKEN_P2_DATA', '2':'KANKEN_2_DATA' }[lv];
+  const ownName = { '8':'KANKEN_678_DATA', '7':'KANKEN_678_DATA', '6':'KANKEN_678_DATA', '5':'KANKEN_5_DATA', '4':'KANKEN_4_DATA', '3':'KANKEN3_DATA', 'p2':'KANKEN_P2_DATA', '2':'KANKEN_2_DATA' }[lv];
   const sets = [ownName].concat(KK_ALL_DATA.filter(n => n !== ownName)).map(n => window[n] || {});
   const choiceDouon = KK_SEC.douon && KK_SEC.douon.inst.indexOf('ア〜オ') >= 0; // 3級・4級：5択の3問1組
   const words2 = new Set(); // 漢字識別・熟語作りに使う二字熟語
@@ -337,8 +401,7 @@ function kkBuild(){
     if(!within(w)) return;
     word2(w);
     if(w.length === 2 && !yomiOf[w] && /^[ぁ-ん]+$/.test(q.ans[0])) yomiOf[w] = q.ans[0];
-    if(kkAllEasy(w) && lv !== '5') return;
-    if(lv === '5' && [...w].filter(kkIsKanji).every(c => ['10','9'].includes(kkLevelOf(c)))) return;
+    if(kkAllEasy(w)) return;
     if(seenYomi.has(q.q)) return; seenYomi.add(q.q);
     add({ id:'y:' + kkHash(q.q), sec:'yomi', type:'yomi', tier:kkTierOf(w), word:w, ans:q.ans,
       html: kkEsc(q.q).replace(/\[(.+?)\]/, '<u class="kk-tg">$1</u>') });
@@ -364,7 +427,8 @@ function kkBuild(){
       });
     }
   }));
-  ((QD.kanji_shiwake && QD.kanji_shiwake.items) || []).forEach(q => {
+  // 本番で選んで答える級（3級・4級）だけ：ほかの級は本番が「書いて答える」形なので、形のちがう問題は出さない
+  if(choiceDouon) ((QD.kanji_shiwake && QD.kanji_shiwake.items) || []).forEach(q => {
     if(q.tag !== 'douon' && q.tag !== 'doukun') return;
     if(!q.c.every(within) || !within(q.q)) return;
     add({ id:'ds:' + kkHash(q.q), sec:'douon', type:'choice', tier:5, html: kkEsc(q.q).replace(/【(.+?)】/, '<u class="kk-tg">$1</u>'),
@@ -374,22 +438,41 @@ function kkBuild(){
   // 部首：本番と同じく、部首の「形」を4つから選ぶ（5級は部首名も選ぶ）
   const names = [];
   sets.forEach(X => [].concat(X.bushu || [], X.bushu3 || []).forEach(b => { if(within(b.k) && names.indexOf(b.n) < 0) names.push(b.n); }));
-  sets.forEach(X => [].concat(X.bushu || [], X.bushu3 || []).forEach(b => {
+  // 7級・8級：「同じ部首の漢字」をえらぶ（本番の形）。部首の形が同じ字を一つ、ちがう字を三つ
+  if(cfg.nakama){
+    const rowsB = []; const seenB = new Set();
+    sets.forEach(X => [].concat(X.bushu || [], X.bushu3 || []).forEach(b => { if(within(b.k) && !seenB.has(b.k)){ seenB.add(b.k); rowsB.push(b); } }));
+    const byShape = {}; rowsB.forEach(b => (byShape[b.b] = byShape[b.b] || []).push(b));
+    rowsB.forEach(b => {
+      const mates = byShape[b.b].filter(x => x.k !== b.k);
+      if(!mates.length || b.k === b.b) return;
+      // 正解は、その級か一つ下の級の字を先に（習ったばかりの字で考えられるように）
+      const mate = mates.slice().sort((x, y) => (kkHashNum(b.k + x.k) % 7) - (kkHashNum(b.k + y.k) % 7))[0];
+      const others = rowsB.filter(x => x.b !== b.b && x.k !== x.b);
+      const dis = []; for(const x of kkShuffleSeed(others, kkHashNum(b.k))){ if(dis.length >= 3) break; if(!dis.includes(x.k)) dis.push(x.k); }
+      if(dis.length < 3) return;
+      add({ id:'bm:' + b.k, sec:'bushu', type:'choice', tier:kkTierOf(b.k), kanji:b.k, labels:'kana',
+        html:`<span class="kk-big">${kkEsc(b.k)}</span>`, prompt:'この漢字と同じ部首の漢字は？',
+        opts:[mate.k].concat(dis), a:0, shuffle:true, ansText:`${mate.k}（部首は「${b.b}」・${b.n}）`,
+        e:`「${b.k}」と「${mate.k}」は、どちらも部首が「${b.b}」（${b.n}）。` + (byShape[b.b].length > 2 ? `ほかに「${byShape[b.b].filter(x => x.k !== b.k && x.k !== mate.k).slice(0, 4).map(x => x.k).join('・')}」も同じなかま。` : '') });
+    });
+  }
+  if(!cfg.nakama) sets.forEach(X => [].concat(X.bushu || [], X.bushu3 || []).forEach(b => {
     if(!within(b.k)) return;
     const tier = kkTierOf(b.k);
     add({ id:'bs:' + b.k, sec:'bushu', type:'choice', tier, shape:true, kanji:b.k,
       html:`<span class="kk-big">${kkEsc(b.k)}</span>`, prompt:'この漢字の部首は？（形を選ぶ）',
       opts:[b.b].concat(b.d), a:0, shuffle:true, ansText:`${b.b}（${b.n}）`, e:`「${b.k}」の部首は「${b.b}」。部首名は「${b.n}」。` });
-    if(lv === '5'){
+    if(cfg.bname){
       const others = kkSample(names.filter(n => n !== b.n && n.split('（')[0] !== b.n.split('（')[0]), 3);
       add({ id:'bn:' + b.k, sec:'bushu', type:'choice', tier, bname:true, kanji:b.k,
         html:`<span class="kk-big">${kkEsc(b.k)}</span>`, prompt:`この漢字の部首「${b.b}」の部首名は？`,
         opts:[b.n].concat(others), a:0, shuffle:true, ansText:b.n, e:`「${b.k}」の部首は「${b.b}」。部首名は「${b.n}」。` });
     }
   }));
-  // 既存の「部首」（部首名を選ぶ）：練習で出る
-  ((QD.busyu && QD.busyu.items) || []).forEach(q => {
-    if(!within(q.q) || KK_LV_ORDER.indexOf(kkLevelOf(q.q)) < KK_LV_ORDER.indexOf(lv === '5' ? '6' : '4')) return;
+  // 既存の「部首」（部首名を選ぶ）：部首名を問う級（5級・6級）の練習だけで出る（4級より上は本番で部首名を問わない）
+  if(cfg.bname) ((QD.busyu && QD.busyu.items) || []).forEach(q => {
+    if(!within(q.q) || KK_LV_ORDER.indexOf(kkLevelOf(q.q)) < KK_LV_ORDER.indexOf(cfg.below)) return;
     add({ id:'b:' + kkHash(q.q + q.c[q.a]), sec:'bushu', type:'choice', tier:kkTierOf(q.q), bname:true,
       html:`<span class="kk-big">${kkEsc(q.q)}</span>`, prompt:'この漢字の部首（の読み）は？',
       opts:q.c.slice(), a:q.a, shuffle:true, ansText:q.c[q.a], e:q.e });
@@ -410,16 +493,18 @@ function kkBuild(){
       add({ id:'jw:' + y.w, sec:'yoji', type:'write', sub:'write', target, word:y.w, tier:T,
         html:`<span class="kk-big kk-yoji">${shown}</span>`, prompt:'カタカナの部分を漢字二字で書こう',
         ansText:y.w, e:`${y.w}：${y.m}` + kkYojiNote(y.w) });
-      add({ id:'jm:' + y.w, sec:'yoji', type:'choice', sub:'mean', word:y.w, tier:T,
+      // 意味の問題は、本番で意味を問う準2級・2級だけ
+      if(meanYoji) add({ id:'jm:' + y.w, sec:'yoji', type:'choice', sub:'mean', word:y.w, tier:T,
         html:`<span class="kk-big">${kkEsc(y.w)}</span>`, prompt:'この四字熟語の意味は？',
         mean:y.m, ansText:y.m, e:kkYojiNote(y.w).replace(/^\n/, '') });
     });
 
     // 対義語・類義語
-    (X.taigi || []).filter(t => within(t.w + t.a) && kkCanWrite(t.a)).forEach(t => { word2(t.w); word2(t.a); add({ id:'t:' + t.w + t.a, sec:'taigi', type:'write', tt:t.t,
-      target:t.a, yomi:t.y, word:t.w, tier:kkTierOf(t.w + t.a),
-      html:`<span class="kk-big">${kkEsc(t.w)}</span><span class="kk-tt">${t.t === '対' ? '⇔ 対義語' : '＝ 類義語'}</span>`,
-      ansText:`${t.a}（${t.y}）`, e:`「${t.w}」の${t.t === '対' ? '対義語（反対の意味）' : '類義語（似た意味）'}は「${t.a}」。` }); });
+    (X.taigi || []).filter(t => within(t.w + t.a) && kkCanWrite(t.a) && !(cfg.taiOnly && t.t !== '対') && !(t.o && !cfg.kid)).forEach(t => { word2(t.w); word2(t.a); add({ id:'t:' + t.w + t.a, sec:'taigi', type:'write', tt:t.t,
+      target:t.a, yomi:t.o ? `${t.y}（${t.o}）` : t.y, word:t.w, tier:kkTierOf(t.w + t.a),
+      // 送りがなのつくことば（8級・7級の「反対の意味のことば」：軽い⇔重い）は、漢字だけを書く
+      html:`<span class="kk-big">${kkEsc(t.w)}</span><span class="kk-tt">${t.t === '対' ? (cfg.kid ? '⇔ 反対の意味' : '⇔ 対義語') : '＝ 類義語'}</span>` + (t.o ? `<div class="kk-sub">（　　）${kkEsc(t.o)}　← 漢字だけを書こう</div>` : ''),
+      ansText:`${t.a}${t.o || ''}（${t.y}${t.o || ''}）`, e:`「${t.w}」の${t.t === '対' ? (cfg.kid ? '反対の意味のことば' : '対義語（反対の意味）') : '類義語（似た意味）'}は「${t.a}${t.o || ''}」。` }); });
 
     // 送りがな：漢字一字を書いて、送りがなを選ぶ
     (X.okuri || []).forEach(o => {
@@ -454,6 +539,33 @@ function kkBuild(){
     });
   });
 
+  // 同じ漢字の読み（7級・8級）：同じ字の音読みと訓読みを2問1組で読む
+  sets.forEach(X => (X.yomi2 || []).forEach(g => {
+    if(!g.qs.every(q => within(q.s))) return;
+    g.qs.forEach((q, qi) => {
+      const w = q.s.match(/\[(.+?)\]/)[1];
+      const other = g.qs[1 - qi];
+      add({ id:`y2:${g.c}:${qi}`, sec:'yomi2', type:'yomi', group:'y2:' + g.c, tier:kkTierOf(g.c), word:w, ans:[q.a],
+        html: kkEsc(q.s).replace(/\[(.+?)\]/, '<u class="kk-tg">$1</u>'), prompt:`「${g.c}」の読み方は？`,
+        ansText:q.a, e:`「${g.c}」は「${w}」では「${q.a}」、「${other.s.match(/\[(.+?)\]/)[1]}」では「${other.a}」と読む。` });
+    });
+  }));
+  // 漢字えらび（7級）：同じ読みの三つの字から選ぶ（2問1組で、選択肢は同じ）
+  sets.forEach((X, si) => (X.erabi || []).forEach((g, gi) => {
+    if(!within(g.opts.join('') + g.qs.map(q => q.s + q.w).join(''))) return;
+    g.qs.forEach((q, qi) => add({ id:`er:${si}:${gi}:${qi}`, sec:'erabi', type:'choice', group:`er:${si}:${gi}`, mock:true, tier:kkTierOf(q.a),
+      html:kkMarkHtml(q.s), opts:g.opts.slice(), a:g.opts.indexOf(q.a), labels:'kana',
+      ansText:`${q.a}（${q.w}）`, e:`「${q.w}」と書く。同じ読みの「${g.opts.filter(o => o !== q.a).join('・')}」とまちがえないように。` }));
+  }));
+  // 三字熟語（6級）：カタカナの一字を書く
+  sets.forEach(X => (X.sanji || []).forEach(t => {
+    const c = t.w[t.i];
+    if(!within(t.w) || !kkCanWrite(c)) return;
+    const shown = [...t.w].map((x, i) => i === t.i ? `<u class="kk-tg">${kkEsc(t.k)}</u>` : kkEsc(x)).join('');
+    add({ id:'s3:' + t.w, sec:'sanji', type:'write', target:c, word:t.w, tier:kkTierOf(t.w),
+      html:`<span class="kk-big">${shown}</span>`, prompt:'カタカナの部分を漢字一字で書こう', ansText:t.w, e:`「${t.w}」。` });
+  }));
+
   // （九）書き取り：既存の書き取りの例文（小学校・中学校・高校入試）から、その級までの字の言葉
   const ST = Object.assign({}, window.KANJI_WRITE_STROKE_DATA || {}, window.KANJI_WRITE_ELEM_STROKE_DATA || {}, window.KANJI_WRITE_CHUGAKU_STROKE_DATA || {});
   const sentences = [].concat(window.KANJI_WRITE_ELEM_DATA || [], window.KANJI_WRITE_CHUGAKU_DATA || [], (window.KANJI_WRITE_DATA && window.KANJI_WRITE_DATA.ranked) || []);
@@ -468,7 +580,7 @@ function kkBuild(){
     if(target.length === 2) kakiWords.add(target);
     const m = it.sentence.match(/《(.+?)》/);
     if(target.length === 2 && !yomiOf[target]) yomiOf[target] = kkHira(m[1]);
-    if((lv === '5' ? [...target].every(c => ['10','9'].includes(kkLevelOf(c))) : kkAllEasy(target)) || !kkCanWrite(target)) return;
+    if(kkAllEasy(target) || !kkCanWrite(target)) return;
     if(seenKaki.has(target)) return; seenKaki.add(target);
     add({ id:'w:' + it.id, sec:'kaki', type:'write', tier:kkTierOf(target), target, srcId:it.id,
       html:kkMarkHtml(it.sentence), ansText:`${target}（${kkHira(m[1])}）`, e:it.wordMeaning || '' });
@@ -497,7 +609,7 @@ function kkBuild(){
   if(has('saku')){
     Object.keys(yomiOf).forEach(w => {
       if(!words2.has(w) || !kakiWords.has(w)) return;
-      const i = [...w].findIndex(c => kkLevelOf(c) === '5');
+      const i = [...w].findIndex(c => kkLevelOf(c) === lv);
       if(i < 0) return;
       const c = w[i];
       const shown = i === 0 ? '□' + w[1] : w[0] + '□';
@@ -509,7 +621,7 @@ function kkBuild(){
   // 筆順・画数（5級）：赤い画が何画目か／総画数（筆順データの画の数で答え合わせ）
   if(has('kakusu')){
     const m = kkStrokeMap();
-    const chars = [...((window.KANKEN_LEVEL_CHARS || {})['5'] || '')].concat([...((window.KANKEN_LEVEL_CHARS || {})['6'] || '')]);
+    const chars = [...((window.KANKEN_LEVEL_CHARS || {})[lv] || '')].concat([...((window.KANKEN_LEVEL_CHARS || {})[cfg.below] || '')]);
     chars.forEach(c => {
       const st = m[c]; if(!st || st.length < 3) return;
       const n = st.length;
@@ -517,7 +629,7 @@ function kkBuild(){
       const tier = kkTierOf(c);
       add({ id:'kn:' + c, sec:'kakusu', type:'num', tier, kanji:c, kaku:{ c, hl:k - 1 }, num:k,
         prompt:'赤い画は、何画目？', ansText:`${k}画目（総画数 ${n}画）`, e:`「${c}」は全部で${n}画。赤い画は${k}画目に書く。` });
-      add({ id:'kt:' + c, sec:'kakusu', type:'num', tier, kanji:c, kaku:{ c, hl:-1 }, num:n,
+      if(!cfg.kakuOrder) add({ id:'kt:' + c, sec:'kakusu', type:'num', tier, kanji:c, kaku:{ c, hl:-1 }, num:n,
         prompt:'総画数は、何画？', ansText:`${n}画`, e:`「${c}」の総画数は${n}画。` });
     });
   }
@@ -685,14 +797,14 @@ function kkShowMenu(){
     const j = kkJudge(last.scaled, k.mocks);
     judgeHtml = `<div class="kk-judge-mini">
       <div>最新の模擬試験（${kkDateStr(last.date)}・${last.kind === 'full' ? '本番形式' : 'ミニ'}）</div>
-      <div><b class="kk-rank kk-rank-${j.rank}">${j.rank}判定</b> 合格可能性 <b>${j.pct}%</b>　<span class="kk-sub">${last.kind === 'full' ? last.score + '／200点' : last.score + '／' + last.max + '点（200点換算 ' + last.scaled + '点）'}</span></div>
+      <div><b class="kk-rank kk-rank-${j.rank}">${j.rank}判定</b> 合格可能性 <b>${j.pct}%</b>　<span class="kk-sub">${last.kind === 'full' ? last.score + '／' + KK_FULL_MAX + '点' : last.score + '／' + last.max + '点（' + KK_FULL_MAX + '点換算 ' + last.scaled + '点）'}</span></div>
     </div>`;
   }else{
     judgeHtml = `<div class="kk-judge-mini kk-sub">模擬試験を受けると、ここに合格可能性の判定が出ます。</div>`;
   }
   const cfg = kkCfg();
   const estHtml = est.ready
-    ? `<div class="kk-est">分野別対策の正答率から見た推定得点：<b>${est.score}</b>／200点（合格ライン${Math.round(KK_FULL_MAX * KK_PASS_RATE)}点）</div>`
+    ? `<div class="kk-est">分野別対策の正答率から見た推定得点：<b>${est.score}</b>／${KK_FULL_MAX}点（合格ライン${Math.round(KK_FULL_MAX * KK_PASS_RATE)}点）</div>`
     : `<div class="kk-est kk-sub">分野別対策で、どの分野も5問以上答えると、推定得点が出ます（あと${est.missing}分野）。</div>`;
   const totalBox = KK_SECTIONS.reduce((s, x) => s + Object.keys(kkBoxOf(k, x.key).items).length, 0);
   const tiles = KK_SECTIONS.map(s => {
@@ -718,7 +830,7 @@ function kkShowMenu(){
   }).join('');
   const hist = k.mocks.slice(-5).reverse().map(m => {
     const j = kkJudge(m.scaled, null);
-    return `<li>${kkDateStr(m.date)}　${m.kind === 'full' ? '本番形式' : 'ミニ'}　<b>${m.scaled}</b>／200（換算）　<span class="kk-rank kk-rank-${j.rank}">${j.rank}</span></li>`;
+    return `<li>${kkDateStr(m.date)}　${m.kind === 'full' ? '本番形式' : 'ミニ'}　<b>${m.scaled}</b>／${KK_FULL_MAX}（換算）　<span class="kk-rank kk-rank-${j.rank}">${j.rank}</span></li>`;
   }).join('');
   screen.innerHTML = `
     ${typeof kdMenuCard === 'function' ? kdMenuCard() : ''}
@@ -733,8 +845,8 @@ function kkShowMenu(){
       <h3 class="section" style="margin-top:0">📝 模擬試験</h3>
       <p class="kk-sub">本番と同じ${KK_SECTIONS.length}の大問の形で出題します。採点のあとで、合格可能性を判定します。手書きの問題は、書き終わったら「決定」を押してください（答え合わせは最後にまとめて）。</p>
       <div class="btn-row">
-        <button class="btn" onclick="kkStartMock('full')">本番形式（200点・60分）</button>
-        <button class="btn secondary" onclick="kkStartMock('mini')">ミニ模試（約100点・30分）</button>
+        <button class="btn" onclick="kkStartMock('full')">本番形式（${KK_FULL_MAX}点・${KK_MOCK_MINUTES.full}分）</button>
+        <button class="btn secondary" onclick="kkStartMock('mini')">ミニ模試（約${Math.round(KK_SECTIONS.reduce((a, x) => a + x.pts * x.mini, 0) / 10) * 10}点・${KK_MOCK_MINUTES.mini}分）</button>
       </div>
       ${hist ? `<ul class="kk-hist">${hist}</ul>` : ''}
     </div>
@@ -780,17 +892,17 @@ function kkPhi(z){ // 標準正規分布の累積分布関数
   return z > 0 ? 1 - p : p;
 }
 function kkJudge(scaled, mocks){
-  let est = scaled, sigma = 12, n = 1;
+  let est = scaled, sigma = 12 * KK_FULL_MAX / 200, n = 1;  // ずれの大きさは満点に比例（8級は150点）
   if(mocks && mocks.length >= 2){
     const recent = mocks.slice(-3).reverse(); // 新しい順
     const ws = [3, 2, 1].slice(0, recent.length);
     const wsum = ws.reduce((a, b) => a + b, 0);
     est = recent.reduce((s, m, i) => s + m.scaled * ws[i], 0) / wsum;
-    const s2 = recent.reduce((s, m, i) => s + Math.pow(ws[i] / wsum, 2) * Math.pow(m.kind === 'full' ? 12 : 17, 2), 0);
-    sigma = Math.max(8, Math.sqrt(s2));
+    const s2 = recent.reduce((s, m, i) => s + Math.pow(ws[i] / wsum, 2) * Math.pow((m.kind === 'full' ? 12 : 17) * KK_FULL_MAX / 200, 2), 0);
+    sigma = Math.max(8 * KK_FULL_MAX / 200, Math.sqrt(s2));
     n = recent.length;
   }else if(mocks && mocks.length === 1){
-    sigma = mocks[0].kind === 'full' ? 12 : 17;
+    sigma = (mocks[0].kind === 'full' ? 12 : 17) * KK_FULL_MAX / 200;
   }
   const p = kkPhi((est - (KK_FULL_MAX * KK_PASS_RATE - 0.5)) / sigma);
   const pct = Math.max(1, Math.min(99, Math.round(p * 100 / 5) * 5 || 1));
@@ -1499,7 +1611,17 @@ function kkMockPick(kind){
   KK_SECTIONS.forEach(sec => {
     const key = sec.key, cnt = n(key);
     switch(key){
-      case 'yomi': push(kkPickTier(P.yomi, cnt, 0.65)); break;
+      // 6〜8級：本番の読み・書き取りは、ほぼその級の字をふくむ言葉なので、模試もそれに合わせる
+      case 'yomi': push(kkPickTier(P.yomi, cnt, kkCfg().lowTier ? 0.9 : 0.65)); break;
+      case 'yomi2': case 'erabi': {
+        // 2問1組（同じ字・同じ読み）で出す
+        const gIds = {};
+        P[key].forEach(id => (gIds[I[id].group] = gIds[I[id].group] || []).push(id));
+        const gs = kkShuffle(Object.keys(gIds).filter(g => gIds[g].length >= 2));
+        const top = gs.filter(g => gIds[g].some(id => I[id].tier === 3)), rest = gs.filter(g => !top.includes(g));
+        top.concat(rest).slice(0, Math.ceil(cnt / 2)).forEach(g => push(gIds[g].slice(0, 2)));
+        break;
+      }
       case 'douon': {
         const gIds = {};
         P.douon.filter(id => I[id].mock).forEach(id => (gIds[I[id].group] = gIds[I[id].group] || []).push(id));
@@ -1519,17 +1641,22 @@ function kkMockPick(kind){
             ids.forEach(id => { const q = kkMakeQ(id); q.choices = order.map(i => ({ t:I[id].opts[i], ok:i === I[id].a })); qs.push(q); });
           }else push(ids);
         });
+        // 6級は9問：組の数で割り切れないぶんは、ほかの組から1問足す
+        const extra = cnt - pickG.length * per;
+        if(extra > 0) push(kkSample(P.douon.filter(id => I[id].mock && !pickG.includes(I[id].group)), extra));
         break;
       }
       case 'shiki': case 'saku': shared(key, cnt); break;
       case 'bushu':
-        if(lv === '5'){
-          // 5級：一つの字について、部首（形）と部首名を続けて出す
+        if(kkCfg().nakama) push(kkPickTier(P.bushu, cnt, 0.7));
+        else if(kkCfg().bname){
+          // 5級・6級：一つの字について、部首（形）と部首名を続けて出す
           const ks = kkPickTier(P.bushu.filter(id => I[id].shape && P.bushu.includes('bn:' + I[id].kanji)), Math.ceil(cnt / 2), 0.7);
           ks.forEach(id => push([id, 'bn:' + I[id].kanji]));
         }else push(kkPickTier(P.bushu.filter(id => I[id].shape), cnt, 0.7));
         break;
       case 'kakusu': {
+        if(kkCfg().kakuOrder){ push(kkPickTier(P.kakusu, cnt, 0.7)); break; } // 8級：筆順（何画目）だけ
         const cs = kkPickTier(P.kakusu.filter(id => id.indexOf('kn:') === 0), Math.ceil(cnt / 2), 0.7);
         cs.forEach(id => push([id, 'kt:' + I[id].kanji]));
         break;
@@ -1563,14 +1690,14 @@ function kkMockPick(kind){
         break;
       }
       case 'taigi': {
-        const ntA = Math.ceil(cnt / 2);
+        const ntA = kkCfg().taiOnly ? cnt : Math.ceil(cnt / 2);   // 7級・8級は対義語だけ
         const tA = kkPickTier(P.taigi.filter(id => I[id].tt === '対'), ntA, 0.6), tR = kkPickTier(P.taigi.filter(id => I[id].tt === '類'), cnt - ntA, 0.6);
         const bank = tA.concat(tR).map(id => I[id].yomi).sort();
         push(tA.concat(tR), { bank });
         break;
       }
       case 'kaki': {
-        const n34 = Math.round(cnt * 0.6);
+        const n34 = Math.round(cnt * (kkCfg().lowTier ? 0.9 : 0.6));
         push(kkShuffle(kkPickTier(P.kaki.filter(id => I[id].tier <= 4), n34, 0.5).concat(kkSample(P.kaki.filter(id => I[id].tier === 5), cnt - n34))));
         break;
       }
@@ -1578,6 +1705,20 @@ function kkMockPick(kind){
     }
   });
   return qs;
+}
+/* 時間の使い方の目安：大問ごとの1問あたりの重さ（選ぶ問題は軽く、書く問題は重く）で制限時間の85％を分け、
+   残りの15％を見直しにあてる。本番で時間が足りなくなるのを防ぎ、ペースをつかむための表示。 */
+const KK_SEC_SECONDS = { yomi:15, yomi2:15, kakusu:20, bushu:20, ontkun:20, erabi:15, saku:20, shiki:30, kousei:25,
+  douon:40, okuri:40, taigi:45, sanji:35, yoji:45, goji:50, kaki:45 };
+function kkTimePlan(qs, mins){
+  const cnt = {}; qs.forEach(q => cnt[q.sec] = (cnt[q.sec] || 0) + 1);
+  const raw = KK_SECTIONS.map(x => (cnt[x.key] || 0) * (KK_SEC_SECONDS[x.key] || 30));
+  const tot = raw.reduce((a, b) => a + b, 0) || 1;
+  let acc = 0;
+  const rows = KK_SECTIONS.map((x, i) => { if(!cnt[x.key]) return ''; const m = mins * 0.85 * raw[i] / tot; acc += m;
+    return `<tr><td>（${x.no}）${kkEsc(x.name)}</td><td>${cnt[x.key]}問</td><td>約${Math.max(1, Math.round(m))}分</td><td class="kk-sub">開始から${Math.round(acc)}分まで</td></tr>`; }).join('');
+  return `<details class="kk-plan"><summary>⏱ 時間の使い方の目安（見直しに約${Math.round(mins * 0.15)}分のこす）</summary><table>${rows}</table>
+    <div class="kk-sub">読みや選ぶ問題はテンポよく。書き取りなど書く問題に時間をのこしておこう。</div></details>`;
 }
 function kkStartMock(kind){
   kkInjectCss(); kkBuild();
@@ -1593,6 +1734,7 @@ function kkStartMock(kind){
       <li>手書きの問題は1字ずつ書いて「決定」。書かずに「決定」すると、その字は×になります。</li>
       <li>時間になると、そこまでの答えで自動的に採点します。</li>
     </ul>
+    ${kkTimePlan(qs, mins)}
     <div class="btn-row"><button class="btn" id="kkMockGo">はじめる</button><button class="btn secondary" onclick="kkShowMenu()">もどる</button></div>
   </div>`;
   document.getElementById('kkMockGo').onclick = () => {
@@ -1729,7 +1871,7 @@ function kkMockGrade(){
     <div class="card kk-result">
       <h3 class="section" style="margin-top:0">📝 模擬試験の結果（${M.kind === 'full' ? '本番形式' : 'ミニ'}）</h3>
       <div class="kk-score"><b>${score}</b><span>／${M.max}点</span></div>
-      ${M.kind === 'full' ? '' : `<div class="kk-sub" style="text-align:center">200点満点に換算すると <b>${scaled}点</b></div>`}
+      ${M.kind === 'full' ? '' : `<div class="kk-sub" style="text-align:center">${KK_FULL_MAX}点満点に換算すると <b>${scaled}点</b></div>`}
       <div class="kk-sub" style="text-align:center">合格のめやす：${passLine}点（${Math.round(KK_PASS_RATE * 100)}％）　かかった時間：${rec.mins}分</div>
       <div class="kk-verdict kk-rank-bg-${jAll.rank}">
         <div class="kk-rankbig">${jAll.rank}判定</div>
@@ -1762,11 +1904,11 @@ function kkInjectCss(){
   .kk-hero{background:linear-gradient(135deg,#fff7e6,#fff);border-left:5px solid #b8860b;}
   .kk-title{font-size:1.25rem;margin:4px 0;}
   .kk-sub{color:var(--sub);font-size:.82rem;}
-  .kk-levels{display:flex;gap:6px;}
+  .kk-levels{display:flex;flex-wrap:wrap;gap:6px;}
   .kk-lv{font-size:.75rem;border-radius:99px;padding:2px 10px;border:1px solid var(--line);}
   .kk-lv.on{background:#b8860b;color:#fff;border-color:#b8860b;font-weight:bold;}
   .kk-lv.off{color:#bbb;}
-  .kk-levels .kk-lv{font-size:.9rem;padding:5px 14px;cursor:pointer;}
+  .kk-levels .kk-lv{font-size:.9rem;padding:5px 12px;cursor:pointer;white-space:nowrap;}
   .kk-lv.pick{background:#fff8e6;color:#8a6508;border-color:#e2c27a;}
   .kk-lv.pick:hover{background:#fdecc0;}
   .kk-judge-mini{margin-top:10px;padding:10px 12px;background:#fff;border:1px solid var(--line);border-radius:10px;font-size:.9rem;}
@@ -1811,6 +1953,7 @@ function kkInjectCss(){
   .kk-secname{font-weight:bold;}
   .kk-tag{font-size:.72rem;border-radius:99px;padding:1px 8px;}
   .kk-tag-box{background:#fdecea;color:var(--accent);}
+  .kk-plan{margin:8px 0;font-size:14px;} .kk-plan table{border-collapse:collapse;margin:6px 0;} .kk-plan td{padding:2px 8px;border-bottom:1px solid #eee;white-space:nowrap;} .kk-plan td:first-child{white-space:normal;}
   .kk-tag-rv{background:#fff4d6;color:#8a6200;}
   .kk-inst{font-size:.82rem;color:var(--sub);border-left:3px solid #b8860b;padding-left:8px;margin-bottom:10px;}
   .kk-qtext{font-size:1.15rem;line-height:2;margin:6px 0 10px;}
