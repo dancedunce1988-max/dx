@@ -42,6 +42,7 @@ header{position:relative;display:flex;align-items:center;gap:10px;padding:8px 12
 header::after{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;background:repeating-linear-gradient(45deg,#c8102e 0 8px,#fff 8px 16px)}   /* キャンディケインのしましま */
 header .sp{flex:1}
 header .lv{background:#fff3;border-radius:10px;padding:1px 8px;font-size:13px}
+#pause{background:#fff;color:var(--green);border:none;border-radius:8px;font-size:15px;font-weight:bold;min-width:40px;min-height:32px;padding:2px 10px;cursor:pointer;box-shadow:0 2px 0 rgba(0,0,0,.25)}
 #mute{background:none;border:1px solid #fff8;color:#fff;border-radius:8px;font-size:14px;padding:2px 8px;cursor:pointer}
 #cv{display:block;width:100%;touch-action:manipulation;background:#14204a}
 /* 家（答えのボタン）：キャンバスの下の端にかいた屋根の下に、壁として続く */
@@ -284,6 +285,8 @@ header .lv{background:#fff3;border-radius:10px;padding:1px 8px;font-size:13px}
 #inTitle .eng{display:block;white-space:nowrap}   /* 一文字ずつの span でも、スマホで途中改行しない */
 .dr-title .eng{white-space:nowrap}
 #inTitle small,.dr-title small{font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;font-style:normal;letter-spacing:4px}
+.ps-col{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.ps-col .back{width:100%;min-height:44px}
 .hide{display:none!important}
 </style>
 </head>
@@ -293,6 +296,7 @@ header .lv{background:#fff3;border-radius:10px;padding:1px 8px;font-size:13px}
     <span>🎅 <span class="eng">Merry Christmas</span></span>
     <span class="sp"></span>
     <span class="lv" id="lv"></span>
+    <button id="pause" class="hide" title="一時停止" aria-label="一時停止">⏸</button>
     <button id="mute" title="音のオン・オフ">♪ ON</button>
   </header>
   <canvas id="cv"></canvas>
@@ -332,7 +336,7 @@ header .lv{background:#fff3;border-radius:10px;padding:1px 8px;font-size:13px}
       <div class="dr-mail hide" id="drMail"></div>
       <div class="dr-line" id="drLine"></div>
       <div class="orbs" id="places"></div>
-      <button class="dr-back" onclick="backToApp()">ミニゲーム一覧へ戻る</button>
+      <button class="dr-back toApp" onclick="backToApp()">知識ドリルDXへもどる</button>
     </div>
   </div>
 
@@ -364,6 +368,20 @@ header .lv{background:#fff3;border-radius:10px;padding:1px 8px;font-size:13px}
     </div>
   </div>
 
+  <!-- 一時停止（2026-12-31〜、教員の指示：途中で止めるボタン） -->
+  <div class="overlay hide" id="pauseO" style="z-index:8">
+    <div class="panel" style="text-align:center;max-width:320px">
+      <h2 style="margin:4px 0 2px">⏸ 一時停止</h2>
+      <div style="font-size:13px;color:#7a6a50;margin-bottom:12px">時間は止まっているよ</div>
+      <button class="big" id="psGo">つづける ▶</button>
+      <div class="ps-col">
+        <button class="back" id="psRe">はじめからやり直す</button>
+        <button class="back" id="psTown">配る町をえらびなおす</button>
+        <button class="back toApp" onclick="backToApp()">知識ドリルDXへもどる</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 結果 -->
   <div class="overlay hide" id="result">
     <div class="panel">
@@ -378,7 +396,7 @@ header .lv{background:#fff3;border-radius:10px;padding:1px 8px;font-size:13px}
       <button class="big" id="again">もう一度</button>
       <div class="btns2">
         <button class="back" id="resEps">町をえらぶ</button>
-        <button class="back" onclick="backToApp()">ミニゲーム一覧へ</button>
+        <button class="back toApp" onclick="backToApp()">知識ドリルDXへもどる</button>
       </div>
     </div>
   </div>
@@ -1490,6 +1508,7 @@ function startGame(epIdx){
   $("houses").innerHTML=""; $("info").innerHTML=`漢字の<b>部首の家</b>をタップ！`;
   $("lv").textContent=PL.name+(ep?`・第${epIdx+1}話`:(PL.lv===0?"":"・フリー"));
   SKY=SKIES[PL.id]; hud(); resize();
+  $("pause").classList.remove("hide"); $("pauseO").classList.add("hide");
   // 出発の演出：メッセージが流れる中、ソリが夜空のむこうから飛んでくる
   G.rs=0; SLEIGH.x=-140; $("info").classList.remove("ok","ng"); $("missB").classList.add("hide"); $("explain").classList.add("hide"); $("info").style.visibility="";
   $("ready").innerHTML=`<div class="rl">${flowHTML(G.ep>=0?`🎁×${G.need}`:"🎁",0,.1)}</div>`; $("ready").classList.remove("hide");
@@ -1658,7 +1677,7 @@ function update(dt){
     anim.parts.push({x:SLEIGH.x-36,y:SLEIGH.y+8+bob,vx:-40-Math.random()*30,vy:(Math.random()-.5)*14,life:1,max:1,r:.8+Math.random()*1.4,color:["#fff59d","#ffffff","#ffd54f"][Math.floor(Math.random()*3)],g:6,drag:0}); }
   if(anim.shoot){ anim.shoot.t+=dt; if(anim.shoot.t>0.9) anim.shoot=null; }
   else if(Math.random()<dt*0.12) anim.shoot={x:40+Math.random()*220,y:10+Math.random()*40,t:0};
-  if(!G) return;
+  if(!G||G.paused) return;   // 一時停止中は、時間も動きも止める（雪や星はそのまま動く）
   G.pt+=dt;
   const p=G.phase, g=anim.gift;
   if(p==="ready"){
@@ -1703,6 +1722,7 @@ function update(dt){
   }
 }
 function startDawn(){
+  $("pause").classList.add("hide");
   G.timeLeft=0; anim.gift=null; setButtons(false); hud();
   $("houses").querySelectorAll(".house").forEach(b=>b.classList.add("lit"));
   $("missB").classList.add("hide");
@@ -1992,10 +2012,33 @@ function loop(now){
   requestAnimationFrame(loop);
 }
 
+/* ===== 一時停止 ===== */
+// 配達中（出発の演出〜夜明けの前）だけ止められる
+const canPause=()=>G&&!G.paused&&G.phase!=="dawn"&&!G.shown&&$("result").classList.contains("hide")&&$("story").classList.contains("hide");
+function pauseGame(){
+  if(!canPause()) return;
+  G.paused=true; G.wasOn=[...document.querySelectorAll(".house")].some(b=>!b.disabled); setButtons(false); G.pausedAt=anim.time;
+  $("pauseO").classList.remove("hide");
+}
+function resumeGame(){
+  if(!G||!G.paused) return;
+  G.paused=false; $("pauseO").classList.add("hide"); if(G.wasOn) setButtons(true);
+  G.shownAt+=anim.time-G.pausedAt;   // 止めていた時間は「答えるまでの速さ」に入れない
+}
+function quitGame(){ if(G) G.paused=false; $("pauseO").classList.add("hide"); $("pause").classList.add("hide"); $("ready").classList.add("hide"); $("missB").classList.add("hide"); $("explain").classList.add("hide"); }
+$("pause").onclick=()=>{ audio(); pauseGame(); };
+$("psGo").onclick=resumeGame;
+$("psRe").onclick=()=>{ const ep=G.ep; quitGame(); startGame(ep); };
+$("psTown").onclick=()=>{ quitGame(); G=null; anim.gift=null; showTitle(0); };
+// 別のタブやアプリに切りかえたら、自動で止める
+document.addEventListener("visibilitychange",()=>{ if(document.hidden) pauseGame(); });
+
 /* ===== 操作 ===== */
 // 知識ドリルDXのミニゲーム一覧へ戻る（kokugo_app.html側の ?from=minigame 参照）
 function backToApp(){ location.href = "kokugo_app.html?from=minigame"; }
 window.addEventListener("keydown",e=>{
+  if(e.key==="Escape"){ if(G&&G.paused) resumeGame(); else pauseGame(); return; }
+  if(G&&G.paused) return;
   if(e.key>="1"&&e.key<="4"){ const b=document.querySelectorAll(".house")[+e.key-1]; if(b&&!b.disabled) b.click(); }
   if((e.key==="Enter"||e.key===" ")&&!$("story").classList.contains("hide")){ e.preventDefault(); storyNext(); }
   if((e.key==="Enter"||e.key===" ")&&!$("explain").classList.contains("hide")){ e.preventDefault(); closeExplain(); }
