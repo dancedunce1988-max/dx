@@ -15,7 +15,7 @@
 </script>
 <!--PASS_CHECK_END-->
 <title>漢字の町</title>
-<meta name="claude:search" content="「漢字の町」は、サンタクロースのプレゼント配りをモチーフにした、部首のタイムアタックゲーム。見習いサンタとトナカイのルミが、やさし村（初級）・ふつう町（中級）・むず市（上級）で、漢字のプレゼントを、その漢字の部首の家の煙突に届ける。ときどき熟語の組み立ての家に届ける熟語便も来る。制限時間の中で、速く・まちがえずに届けるほどスコアがのび、目標の数を届けると、お話のよい結末が見られる。町ごとに3話ずつ、全9話で、お話は選ばなくても順に進む。全レベルをまぜて出すランダムモードもある。">
+<meta name="claude:search" content="「漢字の町」は、サンタクロースのプレゼント配りをモチーフにした、部首のタイムアタックゲーム。見習いサンタとトナカイのルミが、やさし村（初級）・ふつう町（中級）・むず市（上級）で、漢字のプレゼントを、その漢字の部首の家の煙突に届ける。ときどき熟語の組み立ての家に届ける熟語便も来る。制限時間の中で、速く・まちがえずに届けるほどスコアがのび、目標の数を届けると、お話のよい結末が見られる。町ごとに3話ずつ、全9話で、お話は選ばなくても順に進む。点数100点につき1枚、サンタへの手紙が返ってくる。全レベルをまぜて出すランダムモードもある。">
 <script src="mg_save_guard.js?v=13.94" data-keys="kanji_machi_v2"></script><!-- ほかの画面（管理者画面など）で記録が変わったら読み込み直し、古い記録で上書きしない -->
 <!-- 漢字の町（2026-12-30〜、教員の指示：サンタのプレゼント配りをモチーフにした部首のゲーム。熟語の構成の「熟語便」もまぜる）。
      2026-12-30 作り直し（教員の指示：「餅屋に引っ張られすぎ」）。
@@ -147,6 +147,14 @@ header .lv{background:#fff3;border-radius:10px;padding:1px 8px;font-size:13px}
 .res-msg{font-size:14px;font-weight:bold;margin:6px 0;padding:6px 10px;border-radius:8px}
 .res-msg.ok{background:#e9f8ec;color:#1a7a3a}
 .res-msg.ng{background:#fde2e4;color:var(--red)}
+.res-letter{margin:8px 0;padding:10px 12px;border-radius:12px;background:#fff;border:2px dashed #e0b84a;text-align:center;position:relative;overflow:hidden}
+.res-letter .lt-n{font-size:20px;font-weight:bold;color:var(--red)}
+.res-letter .lt-n b{font-size:30px}
+.res-letter .lt-tot{font-size:12.5px;color:#8a6a3a}
+.res-letter .lt-msg{margin-top:6px;font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;font-size:15px;background:#fffaf0;border-radius:8px;padding:6px 10px;display:inline-block;box-shadow:0 2px 6px rgba(0,0,0,.12);transform:rotate(-1.5deg)}
+.res-letter .env{position:absolute;top:-30px;font-size:22px;animation:envFall 1.4s ease-in forwards;pointer-events:none}
+@keyframes envFall{0%{transform:translateY(0) rotate(0);opacity:0}15%{opacity:1}100%{transform:translateY(130px) rotate(var(--r));opacity:0}}
+.dr-mail{display:inline-block;margin-top:8px;font-size:13.5px;color:#fff6c8;background:rgba(255,255,255,.08);border:1px solid rgba(255,214,90,.45);border-radius:14px;padding:3px 12px;text-shadow:0 0 6px #ffd54f}
 .res-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}
 .res-grid div{background:#fff;border-radius:8px;padding:4px 2px;font-size:11.5px;color:#7a6a50}
 .res-grid b{display:block;font-size:18px;color:var(--ink)}
@@ -316,6 +324,7 @@ header .lv{background:#fff3;border-radius:10px;padding:1px 8px;font-size:13px}
     <div class="sky-aurora"></div><div class="sky-stars"></div>
     <div class="dream-wrap">
       <div class="dr-title"><span class="shine2">漢字の町</span><small>～ 聖夜の部首配達 ～</small></div>
+      <div class="dr-mail hide" id="drMail"></div>
       <div class="dr-line" id="drLine"></div>
       <div class="orbs" id="places"></div>
       <button class="dr-back" onclick="backToApp()">ミニゲーム一覧へ戻る</button>
@@ -357,6 +366,7 @@ header .lv{background:#fff3;border-radius:10px;padding:1px 8px;font-size:13px}
       <div class="res-msg" id="resMsg"></div>
       <div class="res-rank" id="resRank"></div>
       <div class="res-score" id="resScore"></div>
+      <div class="res-letter" id="resLetter"></div>
       <div class="res-grid" id="resGrid"></div>
       <div class="review" id="review"></div>
       <button class="big" id="resNext">つぎへ ▶</button>
@@ -1176,7 +1186,7 @@ const JITEMS=JU.map(([k,n,w,l,e])=>({k,n,w,t:Math.min(2,l),e,id:k,j:1}));
    話し手："" はナレーション、"ルミ" は相棒のトナカイ、それ以外は町の人（子どもなど）。
    need：その話で届ける目標の数。time：制限時間（秒）。scale：称号の点数の目安を何倍にするか。 */
 const PLACES=[
- {id:"mura", name:"やさし村", icon:"🏡", lv:1, time:60, scale:1, sub:"初級", desc:"",
+ {id:"mura", name:"やさし村", icon:"🏡", lv:1, time:60, scale:1, mul:1, sub:"初級", desc:"",
   fail:[["ルミ","夜が明けちゃった……もう一度！"]],
   eps:[
   {title:"はじめての配達", need:8,
@@ -1188,7 +1198,7 @@ const PLACES=[
   {title:"広場のツリーの星", need:12,
    pro:[["","広場のツリーの星が、光っていない。"],["ルミ","たくさん届けると、星がまた光るんだって！"]],
    good:[["","広場の星が、ぽうっと光った。"],["ルミ","次は、ふつう町へ！"]]}]},
- {id:"machi", name:"ふつう町", icon:"🕰️", lv:2, time:75, scale:1.25, sub:"中級", desc:"",
+ {id:"machi", name:"ふつう町", icon:"🕰️", lv:2, time:75, scale:1.05, mul:1.3, sub:"中級", desc:"",
   fail:[["ルミ","町の人たち、まだ待ってる。もう一回！"]],
   eps:[
   {title:"止まった時計台", need:10,
@@ -1200,7 +1210,7 @@ const PLACES=[
   {title:"パン屋さんのクッキー", need:14,
    pro:[["ルミ","クッキーのにおい！ ……配り終わるまで、おあずけ。"]],
    good:[["","お皿には、星のクッキーと『いつもありがとう』。"],["ルミ","次は、むず市だね。"]]}]},
- {id:"shi", name:"むず市", icon:"🏙️", lv:3, time:90, scale:1.5, sub:"上級", desc:"",
+ {id:"shi", name:"むず市", icon:"🏙️", lv:3, time:90, scale:1.15, mul:1.7, sub:"上級", desc:"",
   fail:[["ルミ","むず市は手ごわい。もう一度！"]],
   eps:[
   {title:"ビルの谷間のえんとつ", need:12,
@@ -1214,7 +1224,15 @@ const PLACES=[
    good:[["","市じゅうに、笑い声がひびく朝。"],["ルミ","きみは、りっぱなサンタだよ。メリークリスマス！"]]}]}
 ];
 // ランダム：やさし村〜むず市の部首と熟語便を、ぜんぶまぜて出す（お話なし・点数をねらう）。lv:0 は「レベルをしぼらない」
-const RAND={id:"rand", name:"ランダム", icon:"🎲", lv:0, time:90, scale:1.25, sub:"ぜんぶまぜて", eps:[], fail:[]};
+const RAND={id:"rand", name:"ランダム", icon:"🎲", lv:0, time:90, scale:1.6, mul:1.6, sub:"ぜんぶまぜて", eps:[], fail:[]};
+/* 点数のバランス（2026-12-31〜、教員の指示：ランダムがいちばん点数が高くなりやすいように）
+   1問ごとの点数に、行き先ごとの倍率 mul をかける。やさし村×1、ふつう町×1.3、むず市×1.7、ランダム×1.6。
+   中学生の目安（考える時間・まちがい率をレベルごとに変えた試算）で、平均点は 村 約2700／町 約2800／市 約3100／ランダム 約4300。
+   ランダムは、むず市と同じ90秒で、やさしい部首もまざって答えるテンポが上がるうえに倍率がいちばん高いので、点数がいちばんのびる。
+   称号の基準（scale）も、それぞれのふつうの点数に合わせている */
+/* サンタへの手紙（2026-12-31〜、教員の指示）：点数100点につき1枚、子どもたちから手紙が返ってくる。ためた枚数は sv.letters */
+const LETTER_PER=100;
+const LETTERS=["サンタさん、ありがとう！ 大切にします。","来年も、ぜったい来てね！","トナカイさんにも、よろしくね。","プレゼントの漢字、読めたよ！","えんとつ、せまかったでしょう？ ありがとう。","ねないで待ってたけど、ねちゃった……。","ことしは、いい子にしてたよ！","サンタさんのソリ、見てみたいな。","メリークリスマス！ だいすき！","ルミくんへ。にんじん置いておいたよ。"];
 const EP_N=PLACES.reduce((a,p)=>a+p.eps.length,0);
 const RANKS=[[0,"見習いサンタ"],[600,"新人サンタ"],[1200,"一人前サンタ"],[1900,"ベテランサンタ"],[2700,"名人サンタ"],[3600,"星のサンタ"],[4500,"伝説のサンタ"]];   // やさし村の点数。ふつう町・むず市は scale 倍
 const rankFor=(score,pl)=>{ let r=RANKS[0][1]; RANKS.forEach(([v,n])=>{ if(score>=Math.round(v*pl.scale)) r=n; }); return r; };
@@ -1345,19 +1363,20 @@ $("inSkip").onclick=e=>{ e.stopPropagation(); introEnd(); };
 function renderPlaces(delay){
   const sv=loadSave(), d0=delay||0;
   $("drLine").innerHTML=flowHTML("どの町へ？",d0,.12);
+  $("drMail").textContent=`📮 サンタへの手紙 ${sv.letters||0}枚`; $("drMail").classList.toggle("hide",!sv.letters);
   $("places").classList.remove("picked");
   $("places").innerHTML=PLACES.map((pl,i)=>{
     const c=clearedIn(sv,pl), b=sv.best[pl.id]||0;
     const prog="★".repeat(c)+"☆".repeat(pl.eps.length-c);
     return `<button class="orb ${pl.id}" data-i="${i}" style="animation-delay:${(d0+1.6+i*.45).toFixed(2)}s,${(i*.7).toFixed(1)}s">
       <span class="ball">${pl.icon}</span>
-      <span class="tx"><b>${pl.name}<small>${pl.sub}</small></b>
+      <span class="tx"><b>${pl.name}<small>${pl.sub}・点数×${pl.mul}</small></b>
       <span class="prog">${prog}<small style="color:#dfe6ff;letter-spacing:0">${b?`　${b}点`:""}</small></span></span></button>`;
   }).join("");
   const rb=sv.best.rand||0;
   $("places").insertAdjacentHTML("beforeend",`<button class="orb rand" data-i="-1" style="animation-delay:${(d0+1.6+PLACES.length*.45).toFixed(2)}s,2.1s">
       <span class="ball">${RAND.icon}</span>
-      <span class="tx"><b>${RAND.name}<small>${RAND.sub}</small></b>
+      <span class="tx"><b>${RAND.name}<small>${RAND.sub}・点数×${RAND.mul}</small></b>
       <span class="prog"><small style="color:#dfe6ff;letter-spacing:0">${rb?`最高 ${rb}点`:""}</small></span></span></button>`);
   $("places").querySelectorAll(".orb").forEach(b=>b.onclick=()=>pickPlace(b));
   $("lv").textContent="";
@@ -1537,7 +1556,7 @@ function afterLand(){
     else if(G.answerT<2){ sp=50; label="はやい！"; G.fast++; }
     else if(G.answerT<4){ sp=20; label="いいね！"; }
     const combo=G.streak>=2?Math.min(100,(G.streak-1)*10):0;
-    pts+=sp+combo; G.score+=pts;
+    pts=Math.round((pts+sp+combo)*(G.pl.mul||1)); G.score+=pts;
     if(sp===50) SND.fast();
     if(G.streak>1&&G.streak<=MAX_DEER-1){ anim.deerPop=1; setTimeout(()=>SND.deer(),120); }
     spray(cx,cy,22,{cols:["#fff59d","#ffffff","#ffd54f","#ff8a9a","#9be7a0"],r:2,speed:200,g:60,omni:true});
@@ -1693,6 +1712,7 @@ function finish(){
   if(G.ep>=0&&G.success) sv.clear[epKey(pl,G.ep)]=(sv.clear[epKey(pl,G.ep)]||0)+1;
   G.prevBest=sv.best[pl.id]||0;
   if(G.score>G.prevBest) sv.best[pl.id]=G.score;
+  G.letters=Math.floor(G.score/LETTER_PER); sv.letters=(sv.letters||0)+G.letters; G.lettersTotal=sv.letters;
   sv.plays=(sv.plays||0)+1; sv.delivered=(sv.delivered||0)+G.delivered; sv.deer=Math.max(sv.deer||0,Math.min(MAX_DEER,1+G.bestStreak));
   saveSave(sv); refreshCleared();
   if(G.ep>=0){
@@ -1723,6 +1743,14 @@ function showResult(){
   let html=`<div style="font-weight:bold;color:#8a6a3a">まちがえた家</div>`;
   html+=miss.length?miss.filter(h=>!seen.has(h.it.id)&&seen.add(h.it.id)).map(h=>`<div><span class="x">✕</span> ${line(h)}<br><small>${esc(h.it.e).replace(/\n/g," ")}</small></div>`).join(""):`<div>なし（ノーミス！）</div>`;
   $("review").innerHTML=html;
+  // 手紙：枚数を数え上げながら、封筒がふってくる
+  const L=G.letters, msg=LETTERS[Math.floor(Math.random()*LETTERS.length)];
+  $("resLetter").innerHTML=`<div class="lt-n">📮 サンタへの手紙 <b id="ltN">0</b>枚</div><div class="lt-tot">これまでに ${G.lettersTotal}枚（100点で1枚）</div>`+
+    (L?`<div class="lt-msg">「${esc(msg)}」</div>`:"");
+  for(let i=0;i<Math.min(L,14);i++){ const e=document.createElement("span"); e.className="env"; e.textContent="✉️";
+    e.style.left=(6+Math.random()*84)+"%"; e.style.animationDelay=(i*.12)+"s"; e.style.setProperty("--r",(Math.random()*60-30)+"deg"); $("resLetter").appendChild(e); }
+  let c=0; const step=Math.max(1,Math.ceil(L/30));
+  const tm=setInterval(()=>{ c=Math.min(L,c+step); const n=$("ltN"); if(n) n.textContent=c; if(c%3===0) SND.page(); if(c>=L) clearInterval(tm); },40);
   // 成功したら「つぎへ」で次の話（最後の話のあとはフリー配達）。失敗やフリー・ランダムは「もう一度」
   const hasNext=G.ep>=0&&G.success;
   $("resNext").classList.toggle("hide",!hasNext);
