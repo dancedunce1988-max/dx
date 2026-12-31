@@ -990,7 +990,85 @@ function kkMountQuestion(q, ctx, el){
   el.innerHTML = kkQuestionHtml(q, ctx);
   if(q.it.type === 'write' && !q.it.goji) kkWriterStart();
   const inp = document.getElementById('kkYomiIn') || document.getElementById('kkNumIn');
-  if(inp && ctx.mode !== 'mock') setTimeout(() => { try{ inp.focus(); }catch(e){} }, 50);
+  kkKeySel = null; kkTapNextAt = 0;
+  if(inp && (ctx.mode !== 'mock' || kkFinePointer())) setTimeout(() => { try{ inp.focus(); }catch(e){} }, 50);
+}
+/* ---------- パソコンのキーボード操作（2026-12-31〜、教員の指示「パソコン版では、漢字を書く問題以外はキーボードでできるように」） ----------
+   選ぶ問題・送りがな：数字キー（1〜9、10番目は0）か←→↑↓で選び、Enterで答える（本体の4択と同じ）
+   誤字訂正の「まちがっている字」：←→（または数字キー）で選んでEnter。読み・画数：入力欄でEnter（これまでどおり）
+   書く問題：Enterで「決定」、BackSpaceで「一画戻す」。答えたあと：Enter（またはスペース）で「次へ」。その場で練習：Enterで決定、Escでとじる */
+let kkKeySel = null, kkTapNextAt = 0;
+function kkFinePointer(){ try{ return matchMedia('(pointer:fine)').matches; }catch(e){ return false; } }
+function kkKeyNum(k){ if(k >= '1' && k <= '9' && k.length === 1) return +k - 1; if(k === '0') return 9; return null; }
+function kkKeyMove(list, k){
+  const d = (k === 'ArrowRight' || k === 'ArrowDown') ? 1 : (k === 'ArrowLeft' || k === 'ArrowUp') ? -1 : 0;
+  if(!d) return null;
+  return kkKeySel == null ? (d > 0 ? 0 : list.length - 1) : (kkKeySel + d + list.length) % list.length;
+}
+function kkOnKey(e){
+  if(e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key;
+  const drill = document.getElementById('kkDrill');
+  if(drill){
+    if(k === 'Escape'){ e.preventDefault(); kkDrillClose(); return; }
+    if(k === 'Enter'){
+      const b = drill.querySelector('#kkDJudge') || drill.querySelector('.btn');
+      if(b && !b.disabled){ e.preventDefault(); b.click(); }
+    }else if(k === 'Backspace' && kkD && kkD.stage !== 'see'){ e.preventDefault(); kkDrillUndo(); }
+    return;
+  }
+  if(!kkQ || !document.querySelector('.kk-q')) return;
+  const t = e.target;
+  if(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;   // 入力欄はそのまま
+  if(t && t.tagName === 'BUTTON' && (k === 'Enter' || k === ' ')) return;   // カーソルのあるボタンは、そのボタンが押される
+  if(!kkQ.answered){
+    const it = kkQ.it;
+    const okuri = [...document.querySelectorAll('.kk-okuri .choice')];
+    const list = okuri.length ? okuri : it.type === 'choice' ? [...document.querySelectorAll('.kk-choices .choice')] : null;
+    if(list){
+      if(list.every(b => b.disabled)) return;
+      let n = kkKeyNum(k);
+      if(n == null) n = kkKeyMove(list, k);
+      if(n != null && n < list.length){ e.preventDefault(); kkKeySel = n; list.forEach((b, j) => b.classList.toggle('selected', j === n)); return; }
+      if(k === 'Enter' && kkKeySel != null && list[kkKeySel] && !list[kkKeySel].disabled){ e.preventDefault(); const b = list[kkKeySel]; kkKeySel = null; b.click(); }
+      return;
+    }
+    if(it.goji && kkQ.gojiPicked == null){
+      const cs = [...document.querySelectorAll('#kkGoji .kk-gc')];
+      if(!cs.length) return;
+      let n = kkKeyNum(k);
+      if(n == null) n = kkKeyMove(cs, k);
+      if(n != null && n < cs.length){ e.preventDefault(); kkKeySel = n; cs.forEach((c, j) => c.classList.toggle('kk-ksel', j === n)); return; }
+      if(k === 'Enter' && kkKeySel != null && cs[kkKeySel]){ e.preventDefault(); const i = +cs[kkKeySel].dataset.i; kkKeySel = null; kkTapGoji(i); }
+      return;
+    }
+    if(it.type === 'write' && kkW){
+      if(k === 'Enter'){ e.preventDefault(); kkWriterCommit(); }
+      else if(k === 'Backspace'){ e.preventDefault(); kkUndo(); }
+    }
+    return;
+  }
+  if(k === 'Enter' || k === ' '){
+    if(kkW && kkW.retry){ if(k === 'Enter'){ e.preventDefault(); kkWriterCommit(); } return; }   // 書き直し中のEnterは「決定」
+    const b = kkVisibleNext();
+    if(b){ e.preventDefault(); b.click(); }
+  }
+}
+document.addEventListener('keydown', kkOnKey);
+/* 正解したあとは、画面のどこをタップしても「次へ」（ボタン・リンク・入力欄の上は、それぞれの働きのまま）。
+   書き終えて指を離したときのタップで飛ばないよう、答えてから少し待つ */
+document.addEventListener('click', e => {
+  if(!kkTapNextAt || Date.now() - kkTapNextAt < 400) return;
+  if(!kkQ || !kkQ.answered || !document.querySelector('.kk-q') || document.getElementById('kkDrill')) return;
+  if(e.target.closest && e.target.closest('button, a, input, textarea, select, label, summary')) return;
+  if(kkW && kkW.retry) return;
+  const b = kkVisibleNext();
+  if(b){ kkTapNextAt = 0; b.click(); }
+});
+// 見えている「次へ」：答えたところの「次へ」（#kkWNext）か、下の「次へ」
+function kkVisibleNext(){
+  for(const id of ['kkWNext', 'kkNextBtn']){ const b = document.getElementById(id); if(b && b.offsetParent && !b.disabled) return b; }
+  return null;
 }
 // 筆順データの線で字をかく（hl＝赤くする画の番号。-1なら全部黒）
 function kkKakuSvg(c, hl){
@@ -1464,6 +1542,7 @@ function kkDrillCss(){
 // 送りがなを選ぶ（漢字を書いたあと）
 function kkShowOkuri(){
   const it = kkQ.it, area = document.getElementById('kkOkuriArea');
+  kkKeySel = null;
   const j = document.getElementById('kkWJudge'); if(j) j.disabled = true;
   area.innerHTML = `<div class="kk-prompt">送りがなを選ぼう：<b>${kkEsc(it.target)}</b>＋？</div>
     <div class="kk-okuri">${it.okuri.opts.map((o, i) => `<button class="choice" onclick="kkPickOkuri(${i})">${kkEsc(it.target)}<b>${kkEsc(o)}</b></button>`).join('')}</div>`;
@@ -1521,6 +1600,7 @@ function kkFinish(res){
     }
     kkSetWBtns(res.correct && !res.hint ? 'ok' : (res.correct ? 'ok' : 'ng'), label);
   }
+  kkTapNextAt = (!mock && res.correct) ? Date.now() : 0;
 }
 
 /* ================= 分野別対策（10問でボスと戦う） ================= */
@@ -1850,6 +1930,7 @@ function kkStartMock(kind){
     kkTimerHandle = setInterval(kkMockTick, 500);
     kkMockShow();
   };
+  if(kkFinePointer()) setTimeout(() => { try{ document.getElementById('kkMockGo').focus(); }catch(e){} }, 30);   // パソコンはEnterで始められる
   window.scrollTo(0, 0);
 }
 function kkMockTick(){
@@ -1918,8 +1999,9 @@ function kkMockShowSkippedNotice(n){
     <h3 class="section" style="margin-top:0">とばした問題が ${n}問 あります</h3>
     <p>時間が残っていれば、もどって解きましょう。（「採点へ」でいつでも採点できます）</p>
     <div class="kk-mockbar"><span id="kkMockTimer" class="kk-timer"></span></div>
-    <div class="btn-row"><button class="btn" onclick="kkMockShow()">とばした問題を解く</button><button class="btn secondary" onclick="kkMockFinishConfirm()">採点へ</button></div>
+    <div class="btn-row"><button class="btn" id="kkMockBack" onclick="kkMockShow()">とばした問題を解く</button><button class="btn secondary" onclick="kkMockFinishConfirm()">採点へ</button></div>
   </div>`;
+  if(kkFinePointer()) setTimeout(() => { try{ document.getElementById('kkMockBack').focus(); }catch(e){} }, 30);
   kkMockTick();
 }
 function kkMockFinishConfirm(){
@@ -2077,6 +2159,7 @@ function kkInjectCss(){
   .kk-gc{cursor:pointer;border-radius:4px;padding:1px;}
   .kk-gc:hover{background:#eef6f4;}
   .kk-gc.on{background:#ffe08a;outline:2px solid #b8860b;}
+  .kk-gc.kk-ksel{outline:2px dashed var(--accent2);background:#eef6f4;}
   .kk-gc.x{background:#fdecea;outline:2px solid var(--ng);}
   .kk-stage-wrap{display:flex;justify-content:center;padding:0 44px;}
   .kk-stage .kk-undo{left:auto;right:100%;top:0;}
