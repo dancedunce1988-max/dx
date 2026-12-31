@@ -40,16 +40,17 @@ const KK_SECTIONS_5 = [
   { key:'okuri',  no:'四', name:'送りがな',       pts:2, full:5,  mini:3,  inst:'カタカナを、漢字一字と送りがな（ひらがな）に直しなさい。' },
   { key:'ontkun', no:'五', name:'音と訓',         pts:2, full:10, mini:5,  inst:'熟語の読みは、ア〜エのどの組み合わせになっているか選びなさい。' },
   { key:'yoji',   no:'六', name:'四字熟語',       pts:2, full:10, mini:5,  inst:'カタカナを漢字に直して、四字熟語を完成させなさい。' },
-  { key:'taigi',  no:'七', name:'対義語・類義語', pts:2, full:10, mini:5,  inst:'下のひらがなを使って、対義語・類義語を漢字で書きなさい。' },
+  { key:'taigi',  no:'七', name:'対義語・類義語', pts:2, full:10, mini:5,  inst:'下のひらがなを漢字に直して□に入れ、対義語・類義語を作りなさい。（ひらがなは一度だけ使う）' },
   { key:'saku',   no:'八', name:'熟語作り',       pts:2, full:5,  mini:3,  inst:'読みに合うように、□に入る漢字をア〜コから一つ選んで、熟語を作りなさい。' },
   { key:'kousei', no:'九', name:'熟語の構成',     pts:2, full:10, mini:5,  inst:'熟語の構成のしかたを、ア〜オから一つ選びなさい。' },
   { key:'douon',  no:'十', name:'同じ読みの漢字', pts:2, full:10, mini:6,  inst:'――線のカタカナを漢字に直しなさい。（同じ読みの2問1組）' },
   { key:'kaki',   no:'十一', name:'書き取り',     pts:2, full:20, mini:10, inst:'カタカナを漢字に直しなさい。' },
 ];
 // 準2級・2級の大問（本番の順。同音・同訓異字は選ぶのではなく書く・同じ読みの2問1組。書き取りは25問）
+// 2026年度第1回から、（二）は部首にかわって「音読みと訓読み」（一つの漢字の音読みと訓読みを両方答える・10問）になった
 const KK_SECTIONS_HI = [
   { key:'yomi',   no:'一', name:'読み',           pts:1, full:30, mini:15, inst:'――線の漢字の読みを、ひらがなで書きなさい。' },
-  { key:'bushu',  no:'二', name:'部首',           pts:1, full:10, mini:5,  inst:'漢字の部首を選びなさい。' },
+  { key:'onkun',  no:'二', name:'音読みと訓読み', pts:1, full:10, mini:5,  inst:'漢字の音読みをカタカナで、訓読みをひらがな（送りがなもつける）で書きなさい。' },
   { key:'kousei', no:'三', name:'熟語の構成',     pts:2, full:10, mini:5,  inst:'熟語の構成のしかたを、ア〜オから一つ選びなさい。' },
   { key:'yoji',   no:'四', name:'四字熟語',       pts:2, full:15, mini:7,  inst:'カタカナを漢字二字に直しなさい。／意味にあうものを選びなさい。' },
   { key:'taigi',  no:'五', name:'対義語・類義語', pts:2, full:10, mini:5,  inst:'下のひらがなを使って、対義語・類義語を漢字で書きなさい。' },
@@ -76,7 +77,7 @@ const KK_SECTIONS_7 = [
   { key:'erabi',  no:'三', name:'漢字えらび',       pts:2, full:10, mini:6,  inst:'――線のカタカナにあう漢字を、ア〜ウから一つえらびましょう。（同じ読みの2問1組）' },
   { key:'kakusu', no:'四', name:'筆順・画数',       pts:1, full:10, mini:6,  inst:'赤い画は何画目か、また総画数は何画か、数字で答えましょう。' },
   { key:'ontkun', no:'五', name:'音読み・訓読み',   pts:2, full:10, mini:5,  inst:'熟語の読みは、ア〜エのどの組み合わせになっていますか。' },
-  { key:'taigi',  no:'六', name:'対義語',           pts:2, full:5,  mini:3,  inst:'上のことばと反対の意味のことば（対義語）を、下のひらがなを使って漢字で書きましょう。' },
+  { key:'taigi',  no:'六', name:'対義語',           pts:2, full:5,  mini:3,  inst:'上のことばと反対の意味のことば（対義語）になるように、下のひらがなを漢字に直して□に入れましょう。' },
   { key:'okuri',  no:'七', name:'漢字と送りがな',   pts:2, full:7,  mini:4,  inst:'カタカナを、漢字一字と送りがな（ひらがな）になおしましょう。' },
   { key:'bushu',  no:'八', name:'同じ部首の漢字',   pts:2, full:10, mini:5,  inst:'上の漢字と同じ部首の漢字を、ア〜エから一つえらびましょう。' },
   { key:'douon',  no:'九', name:'同じ読みの漢字',   pts:2, full:8,  mini:4,  inst:'――線のカタカナを漢字になおしましょう。（同じ読みの2問1組）' },
@@ -90,7 +91,7 @@ const KK_SECTIONS_6 = [
   { key:'bushu',  no:'三', name:'部首と部首名',     pts:1, full:10, mini:6,  inst:'漢字の部首と部首名を選びなさい。' },
   { key:'okuri',  no:'四', name:'送りがな',         pts:2, full:5,  mini:3,  inst:'カタカナを、漢字一字と送りがな（ひらがな）に直しなさい。' },
   { key:'ontkun', no:'五', name:'音と訓',           pts:2, full:10, mini:5,  inst:'熟語の読みは、ア〜エのどの組み合わせになっているか選びなさい。' },
-  { key:'taigi',  no:'六', name:'対義語・類義語',   pts:2, full:10, mini:5,  inst:'下のひらがなを使って、対義語・類義語を漢字で書きなさい。' },
+  { key:'taigi',  no:'六', name:'対義語・類義語',   pts:2, full:10, mini:5,  inst:'下のひらがなを漢字に直して□に入れ、対義語・類義語を作りなさい。（ひらがなは一度だけ使う）' },
   { key:'douon',  no:'七', name:'同じ読みの漢字',   pts:2, full:9,  mini:5,  inst:'――線のカタカナを漢字に直しなさい。（同じ読みの組）' },
   { key:'saku',   no:'八', name:'熟語作り',         pts:2, full:6,  mini:3,  inst:'読みに合うように、□に入る漢字をア〜コから一つ選んで、熟語を作りなさい。' },
   { key:'sanji',  no:'九', name:'三字熟語',         pts:2, full:10, mini:5,  inst:'カタカナを漢字一字に直して、三字熟語を完成させなさい。' },
@@ -104,18 +105,18 @@ let KK_POOL = null;    // 分野 → 問題idの配列（練習で出すもの�
 const KK_ALL_DATA = ['KANKEN_678_DATA', 'KANKEN_5_DATA', 'KANKEN_4_DATA', 'KANKEN3_DATA', 'KANKEN_P2_DATA', 'KANKEN_2_DATA', 'KANKEN_ADD_DATA', 'KANKEN_MOCK_ADD_DATA'];
 /* max＝満点・mins＝検定時間（分。8〜10級は40分、7級より上は60分）・easy＝読み・書き取りで出さない「やさしすぎる字」の級
    （その級の受検者にとって、もう問われない字だけでできた言葉）・bname＝部首名も問う（5級・6級）・nakama＝同じ部首の漢字をえらぶ（7級・8級）・
-   kakuOrder＝筆順（何画目）だけを問う（8級）・taiOnly＝対義語だけ（7級・8級）・lowTier＝模試の読み・書き取りを、ほぼその級の字で出す */
+   kakuOrder＝筆順（何画目）だけを問う（8級）・taiOne＝対義語・類義語は答えの一字を□に入れる（5〜7級。kanken_taigi_one.js）・taiOnly＝対義語だけ（7級・8級）・lowTier＝模試の読み・書き取りを、ほぼその級の字で出す */
 const KK_LEVELS = {
   '8':  { key:'8',  name:'8級',  store:'kanken8',  sections:KK_SECTIONS_8,  pass:0.8, below:'9', max:150, mins:40, easy:[],
           nakama:true, kakuOrder:true, taiOnly:true, lowTier:true, kid:true,
           desc:'小学校3年生修了程度（440字）。150点満点・検定時間40分・合格のめやすは120点（80％）。' },
   '7':  { key:'7',  name:'7級',  store:'kanken7',  sections:KK_SECTIONS_7,  pass:0.7, below:'8', max:200, mins:60, easy:['10'],
-          nakama:true, taiOnly:true, lowTier:true, kid:true,
+          nakama:true, taiOnly:true, lowTier:true, kid:true, taiOne:true,
           desc:'小学校4年生修了程度（642字。都道府県名の字をふくむ）。200点満点・検定時間60分・合格のめやすは140点（70％）。' },
   '6':  { key:'6',  name:'6級',  store:'kanken6',  sections:KK_SECTIONS_6,  pass:0.7, below:'7', max:200, mins:60, easy:['10','9'],
-          bname:true, lowTier:true,
+          bname:true, lowTier:true, taiOne:true,
           desc:'小学校5年生修了程度（835字）。200点満点・検定時間60分・合格のめやすは140点（70％）。' },
-  '5':  { key:'5',  name:'5級',  store:'kanken5',  sections:KK_SECTIONS_5,  pass:0.7, below:'6', max:200, mins:60, easy:['10','9'], bname:true,
+  '5':  { key:'5',  name:'5級',  store:'kanken5',  sections:KK_SECTIONS_5,  pass:0.7, below:'6', max:200, mins:60, easy:['10','9'], bname:true, taiOne:true,
           desc:'小学校6年生修了程度（小学校で習う漢字1026字）。200点満点・検定時間60分・合格のめやすは140点（70％）。' },
   '4':  { key:'4',  name:'4級',  store:'kanken4',  sections:KK_SECTIONS_3,  pass:0.7, below:'5', max:200, mins:60, easy:['10','9','8'],
           desc:'中学校在学程度。200点満点・検定時間60分・合格のめやすは140点（70％）。' },
@@ -197,6 +198,7 @@ const KK_GENRE_TABLE = [
   { sec:'saku',   label:'熟語作り',           cats:['jukugo'] },
   { sec:'douon',  label:'同音・同訓異字',     cats:['kanji_shiwake'] },
   { sec:'bushu',  label:'部首',               cats:['busyu'] },
+  { sec:'onkun',  label:'音読みと訓読み',     cats:['kanji_yomi'] },
   { sec:'kousei', label:'熟語の構成',         cats:['jukugo'] },
   { sec:'yoji',   label:'四字熟語（書き・意味）', cats:['yoji'] },
   { sec:'taigi',  label:'対義語・類義語',     cats:['taigigo','ruigigo'], note:'対義語の問題は「対義語」、類義語の問題は「類義語」' },
@@ -207,7 +209,7 @@ const KK_GENRE_TABLE = [
 const KK_GENRE_NAME = { kws_exam:'書く 入試200', kws_elem:'書く 小学校', kws_chugaku:'書く 中学校' };
 function kkGenreOf(it){
   switch(it.sec){
-    case 'yomi': case 'yomi2': case 'ontkun': return 'kanji_yomi';
+    case 'yomi': case 'yomi2': case 'ontkun': case 'onkun': return 'kanji_yomi';
     case 'erabi': return 'kanji_shiwake';
     case 'sanji': return 'jukugo';
     case 'kakusu': return 'kws_elem';
@@ -464,6 +466,20 @@ function kkBuild(){
       opts:q.c.slice(), a:q.a, shuffle:true, ansText:q.c[q.a], e:q.e });
   });
 
+  // 音読みと訓読み（準2級・2級）：その級までの字で、常用漢字表に音読みも訓読みもある字
+  if(has('onkun')) ((window.KANKEN_ONKUN_DATA || {}).onkun || []).forEach(r => {
+    const [k, on, kun] = r.split('|');
+    if(!within(k)) return;
+    const ons = on.split('、'), kuns = kun.split('、');
+    const main = a => a.filter(x => x.indexOf('*') < 0), clean = x => x.replace(/\*/g, '');
+    const showOn = main(ons).concat(ons.filter(x => x.indexOf('*') >= 0)).map(clean), showKun = main(kuns).concat(kuns.filter(x => x.indexOf('*') >= 0)).map(clean);
+    add({ id:'on:' + k, sec:'onkun', type:'onkun', tier:kkTierOf(k), kanji:k,
+      on:showOn, kun:showKun.map(x => x.replace(/[（）]/g, '')),
+      html:`<span class="kk-big">${kkEsc(k)}</span>`,
+      ansText:`音：${showOn.join('・')}　訓：${showKun.join('・')}`,
+      e:`「${k}」の音読みは「${main(ons).map(clean).join('・')}」、訓読みは「${main(kuns).map(clean).join('・')}」。${/（/.test(kun) ? '（ ）の中は送りがな。' : ''}音読みは熟語の中で、訓読みは一語で使われることが多い。` });
+  });
+
   // 部首：本番と同じく、部首の「形」を4つから選ぶ（5級は部首名も選ぶ）
   const names = [];
   sets.forEach(X => [].concat(X.bushu || [], X.bushu3 || []).forEach(b => { if(within(b.k) && names.indexOf(b.n) < 0) names.push(b.n); }));
@@ -533,7 +549,18 @@ function kkBuild(){
       target:t.a, yomi:t.o ? `${t.y}（${t.o}）` : t.y, word:t.w, tier:kkTierOf(t.w + t.a),
       // 送りがなのつくことば（8級・7級の「反対の意味のことば」：軽い⇔重い）は、漢字だけを書く
       html:`<span class="kk-big">${kkEsc(t.w)}</span><span class="kk-tt">${t.t === '対' ? (cfg.kid ? '⇔ 反対の意味' : '⇔ 対義語') : '＝ 類義語'}</span>` + (t.o ? `<div class="kk-sub">（　　）${kkEsc(t.o)}　← 漢字だけを書こう</div>` : ''),
-      ansText:`${t.a}${t.o || ''}（${t.y}${t.o || ''}）`, e:`「${t.w}」の${t.t === '対' ? (cfg.kid ? '反対の意味のことば' : '対義語（反対の意味）') : '類義語（似た意味）'}は「${t.a}${t.o || ''}」。` }); });
+      ansText:`${t.a}${t.o || ''}（${t.y}${t.o || ''}）`, e:`「${t.w}」の${t.t === '対' ? (cfg.kid ? '反対の意味のことば' : '対義語（反対の意味）') : '類義語（似た意味）'}は「${t.a}${t.o || ''}」。` });
+      // 5〜7級：本番は答えの一字が書いてあり、□の一字だけを書く（語群のひらがなも□の字の読み）
+      const one = cfg.taiOne && !t.o && (window.KANKEN_TAIGI_ONE || {})[t.w + '|' + t.a];
+      const it = KK_ITEMS['t:' + t.w + t.a];
+      if(one && it && it.sec === 'taigi' && !it.one){
+        const A = [...t.a], pos = one[0];
+        it.one = true; it.target = A[pos]; it.yomi = one[1]; it.tier = kkTierOf(A[pos]);
+        const shown = A.map((c, i) => i === pos ? '<span class="kk-blank">□</span>' : kkEsc(c)).join('');
+        it.html = `<span class="kk-big">${kkEsc(t.w)}</span><span class="kk-tt">${t.t === '対' ? (cfg.kid ? '⇔ 反対の意味' : '⇔ 対義語') : '＝ 類義語'}</span><span class="kk-big">${shown}</span>`;
+        it.e = `「${t.w}」の${t.t === '対' ? (cfg.kid ? '反対の意味のことば' : '対義語（反対の意味）') : '類義語（似た意味）'}は「${t.a}」。□に入るのは「${A[pos]}」（${one[1]}）。`;
+      }
+    });
 
     // 送りがな：漢字一字を書いて、送りがなを選ぶ
     (X.okuri || []).forEach(o => {
@@ -978,6 +1005,11 @@ function kkQuestionHtml(q, ctx){
     body = `<div class="kk-qtext">${it.html}</div>
       <div class="ans-row"><input id="kkYomiIn" class="ans-input" autocomplete="off" autocapitalize="off" placeholder="ひらがなで" onkeydown="if(event.key==='Enter'&&!event.isComposing)kkSubmitYomi()">
       <button class="btn inline" onclick="kkSubmitYomi()">${ctx.mode === 'mock' ? '決定' : '答える'}</button></div>`;
+  }else if(it.type === 'onkun'){
+    body = `<div class="kk-qtext">${it.html}</div>
+      <div class="ans-row kk-onkun"><label>音読み<input id="kkOnIn" class="ans-input" autocomplete="off" autocapitalize="off" placeholder="カタカナで" onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();kkOnEnter();}"></label>
+      <label>訓読み<input id="kkKunIn" class="ans-input" autocomplete="off" autocapitalize="off" placeholder="ひらがな（送りがなも）" onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();kkSubmitOnkun();}"></label>
+      <button class="btn inline" onclick="kkSubmitOnkun()">${ctx.mode === 'mock' ? '決定' : '答える'}</button></div>`;
   }else if(it.type === 'choice'){
     const lab = i => it.labels === 'kana' ? KK_KANA[i] : String(i + 1);
     body = `<div class="kk-qtext">${it.html}</div>${prompt}
@@ -1008,7 +1040,7 @@ function kkMountQuestion(q, ctx, el){
   kkQ = q; kkCtx = ctx; kkW = null;
   el.innerHTML = kkQuestionHtml(q, ctx);
   if(q.it.type === 'write' && !q.it.goji) kkWriterStart();
-  const inp = document.getElementById('kkYomiIn') || document.getElementById('kkNumIn');
+  const inp = document.getElementById('kkYomiIn') || document.getElementById('kkNumIn') || document.getElementById('kkOnIn');
   kkKeySel = null; kkTapNextAt = 0;
   // 読み・画数：どの場面でも、はじめから入力欄にカーソルを入れておく（2027-01〜、教員の指示「予めキーボードを打てば入力できるように」）
   if(inp) setTimeout(() => { try{ inp.focus(); }catch(e){} }, 50);
@@ -1044,7 +1076,7 @@ function kkOnKey(e){
   if(!kkQ || !document.querySelector('.kk-q')) return;
   const t = e.target;
   // 読み・画数の問題で、ほかの所を押して入力欄からカーソルが外れていても、キーを打てばそのまま入力欄に入る
-  const inp = document.getElementById('kkYomiIn') || document.getElementById('kkNumIn');
+  const inp = document.getElementById('kkYomiIn') || document.getElementById('kkNumIn') || document.getElementById('kkOnIn');
   if(inp && !inp.disabled && !kkQ.answered && document.activeElement !== inp && !(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA'))
      && (k.length === 1 || k === 'Process' || k === 'Backspace' || k === 'Enter')){
     if(k === 'Enter'){ e.preventDefault(); kkSubmitAny(); return; }
@@ -1117,7 +1149,27 @@ function kkSubmitNum(){
   inp.disabled = true;
   kkFinish({ correct: +v === kkQ.it.num, given: v });
 }
-function kkSubmitAny(){ if(document.getElementById('kkYomiIn')) kkSubmitYomi(); else if(document.getElementById('kkNumIn')) kkSubmitNum(); }
+function kkSubmitAny(){ if(document.getElementById('kkYomiIn')) kkSubmitYomi(); else if(document.getElementById('kkNumIn')) kkSubmitNum(); else if(document.getElementById('kkOnIn')) kkSubmitOnkun(); }
+// 音読みと訓読み：音読みの欄でEnter → 訓読みの欄へ（どちらも空ならとばす）
+function kkOnEnter(){
+  const on = document.getElementById('kkOnIn'), kun = document.getElementById('kkKunIn');
+  if(!on.value.trim() && !kun.value.trim()){ const sb = kkSkipBtn(); if(sb){ sb.click(); return; } }
+  kun.focus();
+}
+// 音読み・訓読みの両方が合っていて正解（ひらがな・カタカナどちらで打ってもよい。訓読みは送りがなまで）
+function kkSubmitOnkun(){
+  if(!kkQ || kkQ.answered) return;
+  const on = document.getElementById('kkOnIn'), kun = document.getElementById('kkKunIn');
+  const a = kkNormYomi(on.value), b = kkNormYomi(kun.value);
+  if(!a && !b){ const sb = kkSkipBtn(); if(sb){ sb.click(); return; } on.focus(); return; }
+  if(!a){ on.focus(); return; }
+  if(!b){ kun.focus(); return; }
+  const it = kkQ.it;
+  const okOn = it.on.some(x => kkNormYomi(x) === a), okKun = it.kun.some(x => kkNormYomi(x) === b);
+  on.disabled = kun.disabled = true;
+  if(kkCtx.mode !== 'mock'){ on.classList.add(okOn ? 'kk-ok' : 'kk-ng'); kun.classList.add(okKun ? 'kk-ok' : 'kk-ng'); }
+  kkFinish({ correct: okOn && okKun, given:`音：${on.value.trim()}　訓：${kun.value.trim()}` });
+}
 function kkSubmitYomi(){
   if(!kkQ || kkQ.answered) return;
   const inp = document.getElementById('kkYomiIn');
@@ -1789,7 +1841,7 @@ function kkGivenHtml(r){
 function kkWrongLi(id, given, tag){
   const it = typeof id === 'object' ? id : KK_ITEMS[id]; if(!it) return '';
   let q = '';
-  if(it.type === 'yomi') q = `${it.html}`;
+  if(it.type === 'yomi' || it.type === 'onkun') q = `${it.html}`;
   else if(it.goji) q = kkEsc(it.goji.s);
   else q = it.html;
   const secName = tag || (KK_SEC[it.sec] ? KK_SEC[it.sec].name : '');
@@ -1960,7 +2012,7 @@ function kkMockKeys(it){
   return (it._mk = { w, k });
 }
 // 大問の中でも重ならないようにする（組で出す大問・対義語〈別にそろえ方を決めている〉はのぞく）
-const KK_MOCK_SOLO = new Set(['yomi', 'kaki', 'goji', 'okuri', 'kousei', 'ontkun', 'sanji']);
+const KK_MOCK_SOLO = new Set(['yomi', 'kaki', 'goji', 'okuri', 'kousei', 'ontkun', 'sanji', 'onkun']);
 function kkMockPickFrom(kind, P0){
   const I = KK_ITEMS, lv = kkLv;
   let P = P0;
@@ -2108,7 +2160,7 @@ function kkMockPickFrom(kind, P0){
 }
 /* 時間の使い方の目安：大問ごとの1問あたりの重さ（選ぶ問題は軽く、書く問題は重く）で制限時間の85％を分け、
    残りの15％を見直しにあてる。本番で時間が足りなくなるのを防ぎ、ペースをつかむための表示。 */
-const KK_SEC_SECONDS = { yomi:15, yomi2:15, kakusu:20, bushu:20, ontkun:20, erabi:15, saku:20, shiki:30, kousei:25,
+const KK_SEC_SECONDS = { yomi:15, yomi2:15, kakusu:20, bushu:20, onkun:25, ontkun:20, erabi:15, saku:20, shiki:30, kousei:25,
   douon:40, okuri:40, taigi:45, sanji:35, yoji:45, goji:50, kaki:45 };
 function kkTimePlan(qs, mins){
   const cnt = {}; qs.forEach(q => cnt[q.sec] = (cnt[q.sec] || 0) + 1);
@@ -2413,6 +2465,11 @@ function kkInjectCss(){
   .kk-goji.kk-picked .kk-gc.on{background:#ffe08a;}
   .kk-gojibar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;}
   .kk-gojibar .kk-prompt{margin:0;}
+  .kk-blank{display:inline-block;color:var(--accent,#c0392b);}
+  .kk-onkun{flex-wrap:wrap;gap:8px;align-items:flex-end;}
+  .kk-onkun label{display:flex;flex-direction:column;font-size:.85em;color:var(--sub,#666);gap:2px;flex:1 1 9em;}
+  .kk-onkun .ans-input.kk-ok{border-color:#2e9d4f;background:#eefaf1;}
+  .kk-onkun .ans-input.kk-ng{border-color:#d33;background:#fdeeee;}
   .kk-gback{font-size:.85rem;padding:6px 10px;}
   .kk-stage-wrap{display:flex;justify-content:center;padding:0 44px;}
   .kk-stage .kk-undo{left:auto;right:100%;top:0;}

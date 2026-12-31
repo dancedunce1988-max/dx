@@ -33,7 +33,7 @@ const KD_GENRES = [   // d＝ジャンルそのものの難しさ（初期値）
 const KD_G = {}; KD_GENRES.forEach(g => KD_G[g.key] = g);
 const KD_POWERS = [ { key:'read', name:'読む力', icon:'📖' }, { key:'write', name:'書く力', icon:'✍️' }, { key:'know', name:'ことばの知識', icon:'💡' } ];
 // その級だけの大問は、近いジャンルの力で予想する
-const KD_SEC_GENRE = { yomi:'yomi', bushu:'bushu', kousei:'kousei', okuri:'okuri', douon:'douon', taigi:'taigi', yoji:'yoji', goji:'goji', kaki:'kaki',
+const KD_SEC_GENRE = { yomi:'yomi', onkun:'yomi', bushu:'bushu', kousei:'kousei', okuri:'okuri', douon:'douon', taigi:'taigi', yoji:'yoji', goji:'goji', kaki:'kaki',
   kakusu:'bushu', ontkun:'yomi', saku:'kousei', shiki:'kousei', yomi2:'yomi', erabi:'douon', sanji:'kousei' };
 const KD_GRADES = [
   { k:'e3', name:'小学3年', lv:'8' }, { k:'e4', name:'小学4年', lv:'7' }, { k:'e5', name:'小学5年', lv:'6' }, { k:'e6', name:'小学6年', lv:'5' },
