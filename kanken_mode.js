@@ -586,6 +586,9 @@ function kkBuild(){
       html:kkMarkHtml(it.sentence), ansText:`${target}（${kkHira(m[1])}）`, e:it.wordMeaning || '' });
   });
 
+  // 対義語・類義語で、同じ言葉に正しい答えが二つ以上あるもの（過去⇔未来・将来など）：もう一方の答えの読みは、ひらがなの一覧に出さない
+  KK_TAIGI_ALT = {};
+  KK_POOL.taigi && KK_POOL.taigi.forEach(id => { const it = KK_ITEMS[id]; const k = it.word + '|' + it.tt; (KK_TAIGI_ALT[k] = KK_TAIGI_ALT[k] || new Set()).add(it.yomi); });
   // 漢字識別（3級・4級）：三つの二字熟語の□に共通して入る字。熟語は、このアプリの問題に出てくる言葉から
   KK_WORDS2 = words2;
   if(has('shiki')){
@@ -635,6 +638,8 @@ function kkBuild(){
   }
 }
 let KK_WORDS2 = new Set();
+let KK_TAIGI_ALT = {};
+function kkTaigiAlt(it){ const s = KK_TAIGI_ALT[it.word + '|' + it.tt]; return s ? [...s].filter(y => y !== it.yomi) : []; }
 const KK_ONKUN = ['音と音', '音と訓', '訓と訓', '訓と音'];
 function kkHashNum(s){ let h = 5381; for(let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return h >>> 0; }
 // 漢字識別・熟語作りのまちがいの選択肢：その級（と一つ下の級）の字のうち、□に入れても言葉にならない字
@@ -769,7 +774,8 @@ function kkMakeQ(id, opts){
   }
   if(it.sec === 'taigi'){
     // 練習：答え＋同じ種類（対義語／類義語）の読み4つ。模試：その10問の読みをまとめた一覧（opts.bank）
-    q.bank = (opts && opts.bank) || kkShuffle([it.yomi].concat(kkSample(KK_POOL.taigi.filter(x => x !== id && KK_ITEMS[x].tt === it.tt).map(x => KK_ITEMS[x].yomi), 4)));
+    const alt = kkTaigiAlt(it);
+    q.bank = (opts && opts.bank) || kkShuffle([it.yomi].concat(kkSample([...new Set(KK_POOL.taigi.filter(x => x !== id && KK_ITEMS[x].tt === it.tt && KK_ITEMS[x].word !== it.word).map(x => KK_ITEMS[x].yomi))].filter(y => y !== it.yomi && !alt.includes(y)), 4)));
   }
   return q;
 }
@@ -1691,7 +1697,10 @@ function kkMockPick(kind){
       }
       case 'taigi': {
         const ntA = kkCfg().taiOnly ? cnt : Math.ceil(cnt / 2);   // 7級・8級は対義語だけ
-        const tA = kkPickTier(P.taigi.filter(id => I[id].tt === '対'), ntA, 0.6), tR = kkPickTier(P.taigi.filter(id => I[id].tt === '類'), cnt - ntA, 0.6);
+        // 同じ言葉を2回出さない・ほかの問題の別の正解の読みが一覧に入らないようにする（答えが一つに決まるように）
+        const okSet = list => { const ws = new Set(), ys = new Set(list.map(id => I[id].yomi)); return list.every(id => { if(ws.has(I[id].word)) return false; ws.add(I[id].word); return !kkTaigiAlt(I[id]).some(y => ys.has(y)); }); };
+        let tA, tR, tries = 0;
+        do{ tA = kkPickTier(P.taigi.filter(id => I[id].tt === '対'), ntA, 0.6); tR = kkPickTier(P.taigi.filter(id => I[id].tt === '類'), cnt - ntA, 0.6); }while(!okSet(tA.concat(tR)) && ++tries < 50);
         const bank = tA.concat(tR).map(id => I[id].yomi).sort();
         push(tA.concat(tR), { bank });
         break;
