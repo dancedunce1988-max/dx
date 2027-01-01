@@ -43,6 +43,13 @@ const KS_MG_WANT = { quick:1, full:2 };   // 1つの力で、ミニゲーム形�
    ・「ミニゲームなどを使うことで、ようやく測れる力もあるはず」→ ミニゲームの操作を小問にした（品詞でGO!＝10品詞、炎狼ラン＝尊敬・謙譲・丁寧、
      文節だるま落とし＝字の間をタップして文節に区切る、竹林わたり・返り点＝読む順／返り点）。データは kokugo_shindan_mg_data.js（開発ツール/make_shindan_mg_data.js で作る）。
    ・「『古典を含む』『活用を含む』かどうかについては、選択できるように（習っていない場合、太刀打ちできないため）」→ スタート画面の切りかえ（st.kshindan.opts）。 */
+/* 2027-01-01 追加（教員の指示）：「故事成語など（他のジャンルも）選択肢が、問題文の言葉から容易に想像・推定できるものが多い。
+   もっと紛らわしいもの（高校入試レベル）に作り変えて」「複数正解が発生しないように」
+   → 故事成語・ことわざ・慣用句・四字熟語・語彙・対義語・類義語・古文は、選択肢を作り直した（または今のままで十分紛らわしいと確かめた）
+     4択（ks:1）だけを出す。同じ字・同じ話の要素を含む別の語句の意味、字面どおりの誤読、古語の現代語の意味などをまぜてある。
+     データは 開発ツール/国語力診断_選択肢改訂データ.js、反映は 開発ツール/国語力診断_選択肢改訂ツール.js（もとのジャンルの問題も同じに変わる）。
+     慣用句の穴うめ（「顔を（　）」など）は、紛らわしい語を入れると別の慣用句として正しくなってしまうので、診断には出さない。 */
+const KS_CURATED = ['koji', 'kotowaza', 'kanyoku', 'yoji', 'goi', 'taigigo', 'ruigigo', 'kobun'];
 const KS_COURSE = {
   quick:{ name:'お手軽診断', icon:'⚡', per:3, hand:true, input:'read' },    // 読みだけは入力（短い答えなので、選ぶより正確に測れる）
   full: { name:'しっかり診断', icon:'🔍', per:8, hand:true, input:'all' },
@@ -146,7 +153,7 @@ function ksKtB(p, kind){
 function ksBuildBank(){
   if(KS_BANK) return KS_BANK;
   const byAxis = {}, byKey = {};
-  let nGuess = 0;
+  let nGuess = 0, nCurSkip = 0;
   const add = e => { byAxis[e.ax].push(e); byKey[e.key] = e; };
   KS_AXES.forEach(a => {
     byAxis[a.k] = [];
@@ -170,6 +177,7 @@ function ksBuildBank(){
           // 品詞：10品詞から選ぶ（品詞でGO!と同じ）。敬語の種類：尊敬・謙譲・丁寧から選ぶ（炎狼ランと同じ）
           if(cat === 'hinshi' && it.c.every(x => KS_POS10.includes(x))){ kind = 'pos10'; c = 0.1; ans = it.c[it.a]; }
           else if(cat === 'keigo' && it.c.every(x => /^(尊敬語|謙譲語|丁寧語|美化語)$/.test(x)) && /^(尊敬語|謙譲語|丁寧語)$/.test(it.c[it.a])){ kind = 'keigo3'; c = 1 / 3; ans = it.c[it.a]; }
+          else if(KS_CURATED.includes(cat) && !it.ks){ nCurSkip++; return; }   // このジャンルの4択は、選択肢を作り直した問題（ks:1）だけ
           else if(ksGuessable(it, ctx)){ nGuess++; return; }
         }
         add({ key:qKey(cat, it.q), cat, it, b, c, cRec:isChoice ? 1 / it.c.length : 0, kind, ans, ax:a.k });
@@ -197,7 +205,7 @@ function ksBuildBank(){
       add({ key:qKey('kanbun_kt', '返点:' + p.white), cat:'kanbun_kt', it:{ q:p.white, p, e:p.note }, b:ksKtB(p, 'kt'), c:0, kind:'kt', ax:'koten', mg:'返り点をつける' });
     });
   }
-  KS_BANK = { byAxis, byKey, hand:null, nGuess };
+  KS_BANK = { byAxis, byKey, hand:null, nGuess, nCurSkip };
   return KS_BANK;
 }
 // 手書き（しっかり診断の「漢字を書く力」）：漢検対策の書き取りの問題（2級までのすべての字）を借りる
@@ -1120,7 +1128,7 @@ function ksInjectCss(){
 
 /* 本体から呼ぶもの */
 window.ksCurrent = () => (ksT && ksT.cur) ? { kind:ksT.cur.kind, b:ksT.cur.b, ax:ksT.cur.ax, cat:ksT.cur.cat, a:ksT.cur.it.a, ans:ksT.cur.kind === 'input' ? ksT.cur.it.ans : ksT.cur.ans, parts:ksT.cur.it.parts, p:ksT.cur.it.p } : null;
-window.ksBankInfo = () => { const B = ksBuildBank(); const o = { nGuess:B.nGuess }; KS_AXES.forEach(a => { o[a.k] = {}; B.byAxis[a.k].forEach(e => { const k = e.mg || e.kind; o[a.k][k] = (o[a.k][k] || 0) + 1; }); }); return o; };   // 動作確認用（今の問題の情報を読むだけ）
+window.ksBankInfo = () => { const B = ksBuildBank(); const o = { nGuess:B.nGuess, nCurSkip:B.nCurSkip }; KS_AXES.forEach(a => { o[a.k] = {}; B.byAxis[a.k].forEach(e => { const k = e.mg || e.kind; o[a.k][k] = (o[a.k][k] || 0) + 1; }); }); return o; };   // 動作確認用（今の問題の情報を読むだけ）
 Object.assign(window, { ksShowStart, ksPickGrade, ksDropProgress, ksBegin, ksResume, ksChoose, ksSubmitInput, ksDontKnow, ksQuit,
   ksNext, ksShowResult, ksShowReview, ksShowHistory, ksJumpCard, ksGoTrain, KS_AXES,
   ksSetOpt, ksChooseLabel, ksBsTap, ksSubmitBunsetsu, ksYjTap, ksYjUndo, ksSubmitYj, ksKtPick, ksKtSlot, ksSubmitKt });
