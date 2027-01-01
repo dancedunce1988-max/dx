@@ -227,6 +227,7 @@
   .ht-dot{width:11px; height:11px; border-radius:3px; flex-shrink:0;}
   .ht-sum{margin-left:auto; font-size:.72rem; font-weight:normal; color:var(--sub);}
   .ht-grid{display:grid; grid-template-columns:repeat(2, 1fr); gap:8px;} /* ver13.87〜2列（教員の指示） */
+  .ht-grid .ht-banner{grid-column:1 / -1; margin:0;} /* バナーのタイル（漢検対策・国語知識力診断）は1行ぶんの幅 */
   .ht-tile{position:relative; background:var(--card); border:1px solid var(--line); border-top:4px solid var(--c); border-radius:10px;
     padding:6px 8px 8px; cursor:pointer; min-height:74px; display:flex; flex-direction:column; transition:transform .1s, box-shadow .1s;}
   .ht-tile:hover{box-shadow:0 3px 10px rgba(0,0,0,.08); transform:translateY(-1px);}
@@ -5086,7 +5087,7 @@
 <body>
 <div id="app">
   <header>
-    <h1>知識ドリル<span>DX</span><span class="ver-tag">ver15.98</span></h1>
+    <h1>知識ドリル<span>DX</span><span class="ver-tag">ver15.99</span></h1>
     <div class="header-actions">
       <button class="home-btn" onclick="showHelp()">📖 せつめい</button>
       <button class="home-btn" onclick="showHome()">ホームへ</button>
@@ -5135,7 +5136,7 @@
 <!-- kanji_quest_title_data.js（漢字Questのタイトル・プロローグの絵 3MB）と mb_bgm_data.js（戦闘BGM 7.5MB）は、起動を軽くするため漢字Questに入ったときに読む（dxLoadScript、2026-12-17〜） -->
 <script src="mb_action_button_images.js"></script>
 <!-- menu_title_images.jsは画像を差し替えることがあるので、?v=を変えてブラウザのキャッシュ（GitHub Pagesは10分）に古い画像が残らないようにする（2026-10-03）。画像を変えたら?v=もそのときのバージョンにする。 -->
-<script src="menu_title_images.js?v=15.73"></script>
+<script src="menu_title_images.js?v=15.99"></script>
 <script src="hinshi_go_omiyage_data.js?v=14.64"></script>
 <script src="daruma_data.js?v=14.64"></script><script src="ninpou_gear_data.js?v=15.72"></script><!-- 装備の忍具（活用忍伝の装備の一覧） --><!-- 装備のだるま（だるま落としのカタログと絵） --><!-- お土産の装備（品詞でGO！のお土産の一覧） -->
 <script src="dokkai_dungeon_data.js"></script>
@@ -10068,7 +10069,7 @@ function homeTileGroups(st){
       tiles.push(lvTile({id:"kws_elem", icon:"✍️", name:"書く 小学校", desc:"小学校の漢字を手書きで書く", act:()=>startKanjiWriteStroke('elem')}));
       tiles.push(lvTile({id:"kws_chugaku", icon:"✍️", name:"書く 中学校", desc:"中学校の漢字を手書きで書く", act:()=>startKanjiWriteStroke('chugaku')}));
       // 漢検対策（2026-12-31〜、kanken_mode.js）：分野別対策と模擬試験（合格可能性の判定つき）。ジャンルのLvには入らない
-      tiles.push({id:"kanken", icon:"🏅", name:"漢検対策", desc:"漢検8級〜2級の実力診断（今何級くらい？）・分野別対策・本番形式の模擬試験（合格可能性の判定つき）", act:()=>(typeof kkShowMenu === "function" ? kkShowMenu() : alert("漢検対策のファイルを読み込めませんでした")), sub:"5級・4級・3級・準2級・2級", isNew:true});
+      tiles.push({id:"kanken", icon:"🏅", name:"漢検対策", desc:"漢検8級〜2級の実力診断（今何級くらい？）・分野別対策・本番形式の模擬試験（合格可能性の判定つき）", act:()=>(typeof kkShowMenu === "function" ? kkShowMenu() : alert("漢検対策のファイルを読み込めませんでした")), sub:"5級・4級・3級・準2級・2級", isNew:true, banner:"kanken"});
     }
     if(g.name === "古典・表現"){
       tiles.push({id:"hikarutake", icon:"🎋", name:"光る竹", desc:"かなづかい特訓。教科書の古文を文脈ごと読んで、歴史的仮名遣いを直す", act:()=>kzStart(0)});
@@ -10078,6 +10079,8 @@ function homeTileGroups(st){
   const weakN = weakItems().length;
   const nlN = notLearnedExcludedKeys(st).length;
   groups.push({name:"とっくん・読解・記録", tiles:[
+    // 国語知識力診断（2027-01-01、教員の指示でバナーだけ先に置く。中身はこれから。comingSoon の間は押しても揺れるだけ）
+    {id:"kokugoshindan", icon:"🩺", name:"国語知識力診断", desc:"準備中", act:()=>{}, noRecent:true, banner:"kokugoshindan", comingSoon:true},
     {id:"review", icon:"🔥", name:"苦手復習", desc:"これまでに間違えた問題だけを集中的に出題", act:()=>startReview(), sub:`${weakN}問`},
     // 覚えたい漢字・百人一首は、ジャンルのLv（進化の分岐）に入らないので、ジャンル欄ではなくここに置く（教員の指示、ver13.86）
     {id:"kws_custom", icon:"🌟", name:"覚えたい漢字", desc:"自分で選んだ漢字だけを手書きで練習", act:()=>startKanjiWriteCustom(), sub:`${kwsCustomPoolIds(st).length}字`},
@@ -10118,6 +10121,18 @@ function homeTileHtml(st, t, group){
     ${pct != null ? `<div class="ht-bar"><i style="width:${pct}%"></i></div>` : ""}
   </div>`;
 }
+/* バナーのあるタイル（漢検対策・国語知識力診断、2027-01-01〜）は、ジャンル一覧では1行ぶんの幅の絵のボタンにする。
+   「すぐ始める」棚では、ふつうの小さなタイルのまま（homeTileHtml）。絵が読めないときも、ふつうのタイルにもどる */
+function homeBannerTileHtml(st, t, group){
+  const img = t.banner && window.MB_MENU_TITLE_IMAGES && window.MB_MENU_TITLE_IMAGES[t.banner];
+  if(!img) return t.comingSoon ? "" : homeTileHtml(st, t, group);
+  if(t.comingSoon){
+    return `<div class="menu-card-img-btn ht-banner mg-banner-locked mg-teaser" data-hk="${t.id}" onclick="mgLockedTap(this)">
+      <img src="${img}" alt="${esc(t.name)}"><span class="menu-card-overlay">🔧 準備中</span></div>`;
+  }
+  return `<div class="menu-card-img-btn ht-banner" data-hk="${t.id}" onclick="homeGo('${t.id}')" title="${esc(t.desc||"")}">
+    <img src="${img}" alt="${esc(t.name)}"><span class="menu-card-overlay">タップして始めよう</span></div>`;
+}
 function homeGenreTilesHtml(st){
   const collapsed = st.homeCollapsed || {};
   let html = "";
@@ -10127,7 +10142,7 @@ function homeGenreTilesHtml(st){
     const sum = lvs.length ? `平均Lv.${Math.round(lvs.reduce((a,b)=>a+b,0) / lvs.length)}` : "";
     html += `<div class="ht-group${collapsed[g.name] ? " closed" : ""}">
       <h3 class="ht-head" data-g="${esc(g.name)}" onclick="homeToggleGroup(this)"><span class="ht-arr">▼</span><span class="ht-dot" style="background:${c}"></span>${esc(g.name)}<span class="ht-sum">${sum}</span></h3>
-      <div class="ht-grid">${g.tiles.map(t => homeTileHtml(st, t, g.name)).join("")}</div>
+      <div class="ht-grid">${g.tiles.map(t => t.banner ? homeBannerTileHtml(st, t, g.name) : homeTileHtml(st, t, g.name)).join("")}</div>
     </div>`;
   });
   return html;
@@ -40803,7 +40818,7 @@ function mbConfirmQuit(){
 bootApp();
 </script>
 <!-- 漢検対策モード（2026-12-31〜、まず3級）。問題データと本体。ボタンを押したときに使うだけなので、本体のあとに読む -->
-<script src="kanken3_data.js?v=15.88"></script><script src="kanken_678_data.js?v=15.88"></script><script src="kanken3_data2.js?v=15.88"></script><script src="kanken_p2_data.js?v=15.92"></script><script src="kanken_2_data.js?v=15.92"></script><script src="kanken_45_bushu.js?v=15.88"></script><script src="kanken_45_data.js?v=15.92"></script><script src="kanken_45_data2.js?v=15.92"></script>
+<script src="kanken3_data.js?v=15.88"></script><script src="kanken_678_data.js?v=15.88"></script><script src="kanken3_data2.js?v=15.88"></script><script src="kanken_p2_data.js?v=15.92"></script><script src="kanken_2_data.js?v=15.99"></script><script src="kanken_45_bushu.js?v=15.88"></script><script src="kanken_45_data.js?v=15.92"></script><script src="kanken_45_data2.js?v=15.92"></script>
 <script src="kanken_yoji_notes.js?v=15.88"></script><script src="kanken_reibun.js?v=15.88"></script><script src="kanken_yomi_add.js?v=15.88"></script><script src="kanken_add_data.js?v=15.88"></script><script src="kanken_mock_add.js?v=15.94"></script><script src="kanken_onkun_data.js?v=15.96"></script><script src="kanken_taigi_one.js?v=15.96"></script><script src="kanken_mode.js?v=15.98"></script><script src="kanken_diag.js?v=15.96"></script>
 </body>
 </html>
