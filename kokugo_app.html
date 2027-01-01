@@ -5087,7 +5087,7 @@
 <body>
 <div id="app">
   <header>
-    <h1>知識ドリル<span>DX</span><span class="ver-tag">ver16.01</span></h1>
+    <h1>知識ドリル<span>DX</span><span class="ver-tag">ver16.02</span></h1>
     <div class="header-actions">
       <button class="home-btn" onclick="showHelp()">📖 せつめい</button>
       <button class="home-btn" onclick="showHome()">ホームへ</button>
@@ -5179,10 +5179,48 @@ const CAT_INSTRUCTION = {
   kigo:       {mode:"replace", text:"季節として正しいものを選んでください。"},
 };
 const DOKKAI_INSTRUCTION = "正しいものを選んでください。";
+/* ジャンル共通の指示文（CAT_INSTRUCTION）が、その問題には合わないときの書きかえ（2027-01-01、教員の指摘
+   「熟語の構成の問題で、例と同じ構成の熟語を選ぶのに、『正しいもの』としか書いていなくて、正しくないケースがある。
+   似たような、正しくない問題について全体を確認し、必要があれば全て直して」）。
+   null＝ジャンル共通の文のまま ／ ""＝指示文を出さない（問題文そのものが問いになっている）／ それ以外＝その文を出す。 */
+const CAT_Q_IS_QUESTION = /(か|は？|？|選びなさい|選んでください|選べ)[。．]?$/;   // 「〜はどれか。」「何の敬語か。」「〜の丁寧語は？」など
+function catInstructionPick(cat, it){
+  const s = it.s || "", q = String(it.q || "").trim();
+  switch(cat){
+    case "jukugo":
+      if(s === "熟語の構成が同じものを選びなさい") return "上の熟語と、構成（組み立て）が同じ熟語を選んでください。";
+      if(CAT_Q_IS_QUESTION.test(q)) return "";                                  // 「一つだけ異なる構成の熟語を選んでください」など
+      return null;
+    case "yoji":
+      if(s === "正しい四字熟語を選んでください") return "意味にあてはまる四字熟語を選んでください。";
+      if(/文の中に入る四字熟語/.test(s)) return "［　］に入る四字熟語として、最も適切なものを選んでください。";
+      if(s === "正しい読み方を選んでください") return "読み方として正しいものを選んでください。";
+      return null;
+    case "keigo":
+      if(/^(尊敬語|謙譲語|丁寧語)[　 ]/.test(q)) return "はじめに書いてある種類の敬語に直したものを選んでください。";
+      if(CAT_Q_IS_QUESTION.test(q)) return "";                                  // 「二重敬語として不自然なものはどれか」など
+      return null;
+    case "katsuyo":
+      if(CAT_Q_IS_QUESTION.test(q)) return "";
+      if(s === "活用形を書いてください") return "活用形として正しいものを選んでください。";
+      if(s === "単語が変化することを何というか") return "単語の形がこのように変わることを何というか、正しいものを選んでください。";
+      return null;
+    case "koji":
+      if(s === "ここから生まれた言葉は？") return "ここから生まれた言葉として正しいものを選んでください。";   // 同じ意味の文が2行重ならないように
+      return null;
+    case "shikibetsu":
+      if(/(選べ|選びなさい|どれか)[。．]?$/.test(s)) return s;                  // 指示が問題にそろっている（「同じものを選べ」に「正しいもの」を重ねない）
+      return null;
+  }
+  return null;
+}
 function subInstructionHtml(cat, it){
   if(it.instr) return `<div class="q-sub">${esc(it.instr)}</div>`;
   const cfg = CAT_INSTRUCTION[cat];
   if(!cfg) return it.s ? `<div class="q-sub">${esc(it.s)}</div>` : "";
+  // 問題の種類によって、ジャンル共通の文では合わないものは書きかえる（catInstructionPick。""は問題文だけを見せる）
+  const pick = catInstructionPick(cat, it);
+  if(pick !== null) return pick ? `<div class="q-sub">${esc(pick)}</div>` : "";
   if(cfg.mode === "replace") return `<div class="q-sub">${esc(cfg.text)}</div>`;
   return (it.s ? `<div class="q-sub">${esc(it.s)}</div>` : "") + `<div class="q-sub">${esc(cfg.text)}</div>`;
 }
