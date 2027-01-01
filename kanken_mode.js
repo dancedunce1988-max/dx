@@ -900,7 +900,7 @@ function kkShowMenu(){
   }).join('');
   const hist = k.mocks.slice(-5).reverse().map(m => {
     const j = kkJudge(m.scaled, null);
-    return `<li>${kkDateStr(m.date)}　${m.kind === 'full' ? '本番形式' : 'ミニ'}　<b>${m.scaled}</b>／${KK_FULL_MAX}（換算）　<span class="kk-rank kk-rank-${j.rank}">${j.rank}</span></li>`;
+    return `<li>${kkDateStr(m.date)}　${m.kind === 'full' ? '本番形式' : 'ミニ'}　<b>${m.scaled}</b>／${KK_FULL_MAX}（換算）　<span class="kk-rank kk-rank-${j.rank}">${j.rank}</span>${m.elapsed != null ? `　⏱${kkMinSec(m.elapsed)}` : (m.mins != null ? `　⏱${m.mins}分` : '')}</li>`;
   }).join('');
   screen.innerHTML = `
     ${typeof kdMenuCard === 'function' ? kdMenuCard() : ''}
@@ -2192,7 +2192,7 @@ function kkStartMock(kind){
     <div class="btn-row"><button class="btn" id="kkMockGo">はじめる</button><button class="btn secondary" onclick="kkShowMenu()">もどる</button></div>
   </div>`;
   document.getElementById('kkMockGo').onclick = () => {
-    kkMock = { kind, qs, max, idx:0, res:{}, skipped:[], start:Date.now(), deadline:Date.now() + mins * 60000, review:false };
+    kkMock = { kind, qs, max, idx:0, res:{}, skipped:[], start:Date.now(), deadline:Date.now() + mins * 60000, limit:mins * 60, review:false };
     kkStopTimer();
     kkTimerHandle = setInterval(kkMockTick, 500);
     kkMockShow();
@@ -2316,6 +2316,11 @@ function kkMockFinishConfirm(){
 function kkMockQuit(){
   if(confirm('模擬試験を中断しますか？（記録は残りません）')){ kkMock = null; kkStopTimer(); kkShowMenu(); }
 }
+function kkMinSec(t){
+  t = Math.max(0, Math.round(t || 0));
+  const m = Math.floor(t / 60), s = t % 60;
+  return m ? `${m}分${s ? s + '秒' : ''}` : `${s}秒`;
+}
 function kkMockGrade(){
   const M = kkMock;
   if(!M) return;
@@ -2336,7 +2341,11 @@ function kkMockGrade(){
   const score = KK_SECTIONS.reduce((s, x) => s + secs[x.key][0], 0);
   const scaled = Math.round(score / M.max * KK_FULL_MAX);
   const st = loadStats(); const k = kkStore(st);
-  const rec = { date:Date.now(), kind:M.kind, score, max:M.max, scaled, secs, mins:Math.round((Date.now() - M.start) / 60000) };
+  const endAt = Math.min(Date.now(), M.deadline);
+  let elapsed = Math.max(0, Math.round((endAt - M.start) / 1000));          // かかった時間（秒）
+  const limit = M.limit || Math.round((M.deadline - M.start) / 1000);
+  elapsed = Math.min(elapsed, limit);                    // 制限時間（秒）
+  const rec = { date:Date.now(), kind:M.kind, score, max:M.max, scaled, secs, mins:Math.round(elapsed / 60), elapsed, limit };
   k.mocks.push(rec);
   if(k.mocks.length > 30) k.mocks = k.mocks.slice(-30);
   saveStats(st);
@@ -2359,7 +2368,9 @@ function kkMockGrade(){
       <h3 class="section" style="margin-top:0">📝 模擬試験の結果（${M.kind === 'full' ? '本番形式' : 'ミニ'}）</h3>
       <div class="kk-score"><b>${score}</b><span>／${M.max}点</span></div>
       ${M.kind === 'full' ? '' : `<div class="kk-sub" style="text-align:center">${KK_FULL_MAX}点満点に換算すると <b>${scaled}点</b></div>`}
-      <div class="kk-sub" style="text-align:center">合格のめやす：${passLine}点（${Math.round(KK_PASS_RATE * 100)}％）　かかった時間：${rec.mins}分</div>
+      <div class="kk-sub" style="text-align:center">合格のめやす：${passLine}点（${Math.round(KK_PASS_RATE * 100)}％）</div>
+      <div class="kk-timebox">⏱ かかった時間 <b>${kkMinSec(elapsed)}</b><span>／制限時間 ${kkMinSec(limit)}</span>
+        <em>${elapsed >= limit - 1 ? '時間いっぱい（時間切れで採点）' : `${kkMinSec(limit - elapsed)} 残して終了`}</em></div>
       <div class="kk-verdict kk-rank-bg-${jAll.rank}">
         <div class="kk-rankbig">${jAll.rank}判定</div>
         <div>合格可能性 <b class="kk-pct">${jAll.pct}%</b></div>
@@ -2518,6 +2529,10 @@ function kkInjectCss(){
   .kk-prevans .kk-thumb{width:28px;height:28px;vertical-align:middle;}
   .kk-rules{margin:6px 0 4px 1.2em;font-size:.9rem;}
   .kk-score{text-align:center;margin:6px 0;}
+  .kk-timebox{text-align:center;margin:6px auto 8px;padding:6px 10px;max-width:420px;background:#f3f7fb;border:1px solid #d6e2ee;border-radius:10px;font-size:.95rem;}
+  .kk-timebox b{font-size:1.25rem;color:var(--accent2);margin:0 2px;}
+  .kk-timebox span{color:var(--sub);font-size:.85rem;}
+  .kk-timebox em{display:block;font-style:normal;font-size:.78rem;color:var(--sub);}
   .kk-score b{font-size:3rem;color:var(--accent2);}
   .kk-verdict{text-align:center;border-radius:12px;padding:12px;margin:12px 0;color:#fff;}
   .kk-verdict .kk-sub{color:rgba(255,255,255,.85);}
