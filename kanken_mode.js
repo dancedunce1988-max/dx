@@ -900,7 +900,7 @@ function kkShowMenu(){
   }).join('');
   const hist = k.mocks.slice(-5).reverse().map(m => {
     const j = kkJudge(m.scaled, null);
-    return `<li>${kkDateStr(m.date)}　${m.kind === 'full' ? '本番形式' : 'ミニ'}　<b>${m.scaled}</b>／${KK_FULL_MAX}（換算）　<span class="kk-rank kk-rank-${j.rank}">${j.rank}</span>${m.elapsed != null ? `　⏱${kkMinSec(m.elapsed)}` : (m.mins != null ? `　⏱${m.mins}分` : '')}</li>`;
+    return `<li>${kkDateStr(m.date)} ${kkClockStr(m.date)}終了　${m.kind === 'full' ? '本番形式' : 'ミニ'}　<b>${m.scaled}</b>／${KK_FULL_MAX}（換算）　<span class="kk-rank kk-rank-${j.rank}">${j.rank}</span></li>`;
   }).join('');
   screen.innerHTML = `
     ${typeof kdMenuCard === 'function' ? kdMenuCard() : ''}
@@ -934,6 +934,7 @@ function kkShowMenu(){
   window.scrollTo(0, 0);
 }
 function kkDateStr(t){ const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}`; }
+function kkClockStr(t){ const d = new Date(t); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; }
 function kkBossFor(sec){
   const list = (typeof MB_ALL_RECRUITABLE !== 'undefined' && MB_ALL_RECRUITABLE.length) ? MB_ALL_RECRUITABLE : [{ id:'x', name:'漢検の番人', icon:'👾' }];
   if(sec === 'mix') return list[list.length - 1];
@@ -2369,8 +2370,8 @@ function kkMockGrade(){
       <div class="kk-score"><b>${score}</b><span>／${M.max}点</span></div>
       ${M.kind === 'full' ? '' : `<div class="kk-sub" style="text-align:center">${KK_FULL_MAX}点満点に換算すると <b>${scaled}点</b></div>`}
       <div class="kk-sub" style="text-align:center">合格のめやす：${passLine}点（${Math.round(KK_PASS_RATE * 100)}％）</div>
-      <div class="kk-timebox">⏱ かかった時間 <b>${kkMinSec(elapsed)}</b><span>／制限時間 ${kkMinSec(limit)}</span>
-        <em>${elapsed >= limit - 1 ? '時間いっぱい（時間切れで採点）' : `${kkMinSec(limit - elapsed)} 残して終了`}</em></div>
+      <div class="kk-timebox">🕒 終了時刻 <b>${(d => `${d.getMonth() + 1}月${d.getDate()}日（${'日月火水木金土'[d.getDay()]}）`)(new Date(rec.date))} ${kkClockStr(rec.date)}</b>
+        ${elapsed >= limit - 1 ? '<em>時間切れで採点</em>' : ''}</div>
       <div class="kk-verdict kk-rank-bg-${jAll.rank}">
         <div class="kk-rankbig">${jAll.rank}判定</div>
         <div>合格可能性 <b class="kk-pct">${jAll.pct}%</b></div>
