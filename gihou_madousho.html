@@ -557,7 +557,17 @@
 <script>
 "use strict";
 /* ================= データ ================= */
-const ITEMS = (window.QUESTION_DATA && window.QUESTION_DATA.cats.hyougen) ? window.QUESTION_DATA.cats.hyougen.items : [];
+/* ver16.05〜：詩・短歌・俳句のきまりの問題は「韻文のきまり」（inbun）へ移した。記録（SAVE.got など）は表現技法の問題の番号で
+   持っているので、移した問題（ho＝元の番号）を元の位置へもどした並びで読む（本体の gihouOrigItems と同じ） */
+function gihouOrigItems(qd){
+  const h = (qd && qd.cats && qd.cats.hyougen) ? qd.cats.hyougen.items : [];
+  const m = ((qd && qd.cats && qd.cats.inbun) ? qd.cats.inbun.items : []).filter(it => typeof it.ho === "number").sort((a, b) => a.ho - b.ho);
+  const out = []; let hi = 0;
+  m.forEach(it => { while(out.length < it.ho && hi < h.length) out.push(h[hi++]); out.push(it); });
+  while(hi < h.length) out.push(h[hi++]);
+  return out;
+}
+const ITEMS = gihouOrigItems(window.QUESTION_DATA);
 
 // 技法カード12枚。seal＝カードの印（漢字1字）、hint＝第一章・第二章だけカードに出る短い説明、def＝魔術書の頁の説明。
 const CARDS = [

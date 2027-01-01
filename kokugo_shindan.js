@@ -19,7 +19,7 @@ const KS_AXES = [
   { k:'shiku', ic:'🧩', nm:'漢字のしくみ',       c:'#e67e22', cats:['busyu', 'jukugo', 'kanji_shiwake'] },
   { k:'goi',   ic:'💬', nm:'語彙力',             c:'#27ae60', cats:['goi', 'taigigo', 'ruigigo'] },
   { k:'koji',  ic:'🐉', nm:'ことわざ・故事の力', c:'#16a085', cats:['yoji', 'kotowaza', 'kanyoku', 'koji'] },
-  { k:'keigo', ic:'🎩', nm:'敬語・表現の力',     c:'#34495e', cats:['keigo', 'hyougen'] },
+  { k:'keigo', ic:'🎩', nm:'敬語・表現の力',     c:'#34495e', cats:['keigo', 'hyougen', 'inbun'] },
   { k:'bunpo', ic:'⚙️', nm:'文法の力',           c:'#2e6fb7', cats:['hinshi', 'katsuyo', 'doushi_katsuyo', 'shikibetsu', 'setsuzokushi', 'bunsetsu_kankei'] },
   { k:'koten', ic:'🏯', nm:'古典の力',           c:'#8e44ad', cats:['kobun', 'kanazukai', 'kanbun', 'kigo'] },   // 古文常識は出さない（2027-01-01 教員の指示。進化の分岐からも外した）
 ];

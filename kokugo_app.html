@@ -240,6 +240,7 @@
   .ht-bar i{display:block; height:100%; background:var(--c);}
   .ht-star{position:absolute; top:1px; right:2px; width:22px; height:22px; display:grid; place-items:center; font-size:.85rem; color:#d6d0c4; cursor:pointer;}
   .ht-star.on{color:#e0a800;}
+  .ht-noevo{align-self:flex-start; font-size:.6rem; color:#8a7f70; background:#f1ede6; border:1px dashed #c9bfae; border-radius:99px; padding:0 6px; margin-top:2px; white-space:nowrap;} /* 進化に影響なし（ver16.05〜） */
   .ht-new{position:absolute; top:-8px; left:6px; background:#ff5577; color:#fff; font-size:.58rem; font-weight:bold; border-radius:99px; padding:0 6px;}
   .ht-shelf-card{padding:8px 10px 10px; background:linear-gradient(135deg,#eaf5f2,var(--card));}
   .ht-shelf-t{font-size:.8rem; font-weight:bold; margin:2px 2px 4px;}
@@ -5087,7 +5088,7 @@
 <body>
 <div id="app">
   <header>
-    <h1>知識ドリル<span>DX</span><span class="ver-tag">ver16.04</span></h1>
+    <h1>知識ドリル<span>DX</span><span class="ver-tag">ver16.05</span></h1>
     <div class="header-actions">
       <button class="home-btn" onclick="showHelp()">📖 せつめい</button>
       <button class="home-btn" onclick="showHome()">ホームへ</button>
@@ -5136,7 +5137,7 @@
 <!-- kanji_quest_title_data.js（漢字Questのタイトル・プロローグの絵 3MB）と mb_bgm_data.js（戦闘BGM 7.5MB）は、起動を軽くするため漢字Questに入ったときに読む（dxLoadScript、2026-12-17〜） -->
 <script src="mb_action_button_images.js"></script>
 <!-- menu_title_images.jsは画像を差し替えることがあるので、?v=を変えてブラウザのキャッシュ（GitHub Pagesは10分）に古い画像が残らないようにする（2026-10-03）。画像を変えたら?v=もそのときのバージョンにする。 -->
-<script src="menu_title_images.js?v=15.99"></script>
+<script src="menu_title_images.js?v=16.05"></script>
 <script src="hinshi_go_omiyage_data.js?v=14.64"></script>
 <script src="daruma_data.js?v=14.64"></script><script src="ninpou_gear_data.js?v=15.72"></script><!-- 装備の忍具（活用忍伝の装備の一覧） --><!-- 装備のだるま（だるま落としのカタログと絵） --><!-- お土産の装備（品詞でGO！のお土産の一覧） -->
 <script src="dokkai_dungeon_data.js"></script>
@@ -5153,7 +5154,7 @@ const DIFF_LV_STEP = 0.5;  // 正解/不正解のたびに、出題目標レベ�
    （questionsUntilReview）をこの表の値にリセットする。マジックナンバー化を避けるため定数にする。 */
 const REVIEW_INTERVALS = {1:5, 2:15, 3:30, 4:60, 5:100};
 const REVIEW_STAGE_MASTERED = 6; // この段階に達したら「定着済み」、以後レビュー対象から外れる
-const GROUP_ICONS = {"漢字":"✏️","語彙":"💬","文法":"🔍","古典・表現":"🎋"};
+const GROUP_ICONS = {"漢字":"✏️","語彙":"💬","文法":"🔍","古典":"🎋","韻文（詩・短歌・俳句）":"🌸"};
 
 /* 分野ごとの問題文（指示文）テンプレート。
    replace: 元の s（ヒント文）をこの指示文で置きかえて表示
@@ -5795,7 +5796,7 @@ function catExpPoints(lv){
    recruitMult（省略可）：開催中、漢字Questで倒したボスが仲間になる確率に掛ける倍率
    （mbRecruitEventMult参照）。経験値の入らないイベントなので noXp:true でバナーのpt表示を消す。 */
 // 年度末の全ジャンルイベント用（4択ジャンルのキーをすべて）
-const QUESTION_DATA_ALL_CATS = ["kanji_yomi","okurigana","busyu","jukugo","kanji_shiwake","goi","taigigo","ruigigo","yoji","kotowaza","kanyoku","koji","keigo","hyougen","hinshi","katsuyo","shikibetsu","setsuzokushi","doushi_katsuyo","bunsetsu_kankei","kobun","kanazukai","kobun_joshiki","kigo","kanbun"];
+const QUESTION_DATA_ALL_CATS = ["kanji_yomi","okurigana","busyu","jukugo","kanji_shiwake","goi","taigigo","ruigigo","yoji","kotowaza","kanyoku","koji","keigo","hyougen","inbun","hinshi","katsuyo","shikibetsu","setsuzokushi","doushi_katsuyo","bunsetsu_kankei","kobun","kanazukai","kobun_joshiki","kigo","kanbun"];
 const EVENTS = {
   "2026_09_kanjiquest": {
     label: "漢字Quest実装記念イベント",
@@ -6641,6 +6642,14 @@ function loadStats(){
         if(!Array.isArray(st.homeRecent)) st.homeRecent = [];
         if(!Array.isArray(st.homeFav)) st.homeFav = [];
         if(!st.homeCollapsed || typeof st.homeCollapsed !== "object") st.homeCollapsed = {};
+        /* 韻文のきまり（inbun、ver16.05〜）：表現技法から移した問題（ho つき）の、問題ごとの記録（正誤・苦手・習熟）を
+           表現技法のものから写す。まだ inbun 側に記録がないときだけ写すので、毎回読んでも二重にならない。
+           ジャンルのレベルは写さない（表現技法のLvはそのまま、韻文のきまりはLv1から。教員の指示） */
+        if(CATS.inbun) CATS.inbun.items.forEach(it => {
+          if(typeof it.ho !== "number") return;
+          const from = st.q[qKey("hyougen", it.q)], to = qKey("inbun", it.q);
+          if(from && !st.q[to]) st.q[to] = JSON.parse(JSON.stringify(from));
+        });
         /* 転生の種の監査（2026-10-15〜、auditRebirthSeeds参照）。ありえない所持数なら0にして
            st.cheatLogに記録し、その場で保存する（読み込むたびに同じ記録が増えないように）。
            ミニゲーム経由のログイン報酬（mgSyncFromMinigames）より前に見る。 */
@@ -7652,8 +7661,9 @@ function kotonohaOtherType(st, stageIdx){
    「other」の中のどの系統か（乱数を消費する）はkotonohaType/kotonohaOtherTypeの責務のまま。 */
 /* 進化の分岐（レベルの分布）に入れないジャンル（2027-01-01〜、教員の指示「古文常識はこれから、百人一首と同じように、進化には影響しないように」）。
    経験値（rawKotonohaExp）には、これまでどおり入る（百人一首も、正解で経験値だけが増え、分岐には入らない） */
+/* ver16.05〜：ホームのタイル・成績表でも「進化に影響なし」と分かるように表示するため、関数の外に出した */
+const EVO_EXCLUDE_CATS = ["kobun_joshiki"];
 function kotonohaBaseCategory(st){
-  const EVO_EXCLUDE_CATS = ["kobun_joshiki"];
   const EVO_CAT_KEYS = CAT_KEYS.filter(k => !EVO_EXCLUDE_CATS.includes(k));
   const lvs = EVO_CAT_KEYS.map(k => st.lv[k]||1);
   const total = lvs.reduce((a,b)=>a+b, 0);
@@ -10086,8 +10096,8 @@ function bossTicketHtml(st){
    ・タイルの★でお気に入り（st.homeFav）、押したタイルは「前回の続き」（st.homeRecent、最大4）
    ・ことのはカードの直下に「すぐ始める」棚（#homeShelf）として、前回の続き・お気に入りを出す
    新しいジャンルはDATA.groupsに入れれば自動でタイルになる。 */
-const HOME_GROUP_COLORS = {"漢字":"#c0392b","語彙":"#2c6e63","文法":"#3d63a8","古典・表現":"#8a5a2b","とっくん・読解・記録":"#7a4a9a"};
-const HOME_NEW_KEYS = ["bunsetsu_kankei","kanji_shiwake","setsuzokushi","kobun_joshiki"];
+const HOME_GROUP_COLORS = {"漢字":"#c0392b","語彙":"#2c6e63","文法":"#3d63a8","古典":"#8a5a2b","韻文（詩・短歌・俳句）":"#b5527a","とっくん・読解":"#7a4a9a","記録・対戦・設定":"#5f6b7a"};
+const HOME_NEW_KEYS = ["bunsetsu_kankei","kanji_shiwake","setsuzokushi","kobun_joshiki","inbun"];
 const HOME_RECENT_MAX = 4;
 function homeTileGroups(st){
   const notLearned = notLearnedExcludedKeys(st);
@@ -10104,6 +10114,7 @@ function homeTileGroups(st){
         tiles.push(lvTile({id:"kanbun_kt", name:"返り点をつける", desc:"白文に返り点をドラッグで置く特訓", act:()=>ktStart(), locked:notLearned.includes("kanbun_kt")}));
         tiles.push(lvTile({id:"kanbun_yj", name:"読む順タップ", desc:"返り点付きの白文を見て、読む順に字をタップする特訓", act:()=>yjStart(), locked:notLearned.includes("kanbun_yj")}));
       }
+      if(EVO_EXCLUDE_CATS.includes(key)) return; // 進化に影響しないジャンルは、ジャンル欄ではなく「とっくん・読解・記録」欄へ（ver16.05〜）
       const t = catTile(key); if(t) tiles.push(t);
     });
     if(g.name === "漢字"){
@@ -10111,23 +10122,36 @@ function homeTileGroups(st){
       tiles.push(lvTile({id:"kws_elem", icon:"✍️", name:"書く 小学校", desc:"小学校の漢字を手書きで書く", act:()=>startKanjiWriteStroke('elem')}));
       tiles.push(lvTile({id:"kws_chugaku", icon:"✍️", name:"書く 中学校", desc:"中学校の漢字を手書きで書く", act:()=>startKanjiWriteStroke('chugaku')}));
       // 漢検対策（2026-12-31〜、kanken_mode.js）：分野別対策と模擬試験（合格可能性の判定つき）。ジャンルのLvには入らない
-      tiles.push({id:"kanken", icon:"🏅", name:"漢検対策", desc:"漢検8級〜2級の実力診断（今何級くらい？）・分野別対策・本番形式の模擬試験（合格可能性の判定つき）", act:()=>(typeof kkShowMenu === "function" ? kkShowMenu() : alert("漢検対策のファイルを読み込めませんでした")), sub:"5級・4級・3級・準2級・2級", isNew:true, banner:"kanken"});
+      // ver16.05〜：漢字の欄のいちばん上に置く（教員の指示）
+      tiles.unshift({id:"kanken", icon:"🏅", name:"漢検対策", desc:"漢検8級〜2級の実力診断（今何級くらい？）・分野別対策・本番形式の模擬試験（合格可能性の判定つき）", act:()=>(typeof kkShowMenu === "function" ? kkShowMenu() : alert("漢検対策のファイルを読み込めませんでした")), sub:"5級・4級・3級・準2級・2級", isNew:true, banner:"kanken"});
     }
-    if(g.name === "古典・表現"){
+    /* ver16.05〜（教員の指示）：「古典・表現」を「古典」と「韻文（詩・短歌・俳句）」（表現技法・季語）に分けた（kokugo_data.js の groups）。
+       常世山の天狗は、ミニゲーム一覧から古典の欄のいちばん上（バナー）へ移した */
+    if(g.name === "古典"){
       tiles.push({id:"hikarutake", icon:"🎋", name:"光る竹", desc:"かなづかい特訓。教科書の古文を文脈ごと読んで、歴史的仮名遣いを直す", act:()=>kzStart(0)});
+      if(!TENGU_CLOSED) tiles.unshift({id:"tengu", icon:"🌕", name:"常世山の天狗", desc:"天狗の弟子になって、古文の言葉を修行する物語", act:()=>openTenguDeshi(), banner:"tengu"});
     }
     groups.push({name:g.name, tiles});
   });
   const weakN = weakItems().length;
   const nlN = notLearnedExcludedKeys(st).length;
-  groups.push({name:"とっくん・読解・記録", tiles:[
+  // ver16.05〜（教員の指示）：「とっくん・読解・記録」を「とっくん・読解」と「記録・対戦・設定」に分けた。敬語は語彙→文法へ（kokugo_data.js の groups）
+  groups.push({name:"とっくん・読解", tiles:[
     // 国語知識力診断（2027-01-01〜、kokugo_shindan.js）。8つの力の診断（お手軽24問・しっかり64問）。ごほうびの経験値はなし、正解した分だけジャンルのレベルが上がる
     {id:"kokugoshindan", icon:"🔮", name:"国語知識力診断", desc:"いろいろなジャンルから出題して、8つの力がそれぞれどのくらいかを診断（お手軽・しっかり）", act:()=>(typeof ksShowStart === "function" ? ksShowStart() : alert("国語知識力診断のファイルを読み込めませんでした")), banner:"kokugoshindan"},
     {id:"review", icon:"🔥", name:"苦手復習", desc:"これまでに間違えた問題だけを集中的に出題", act:()=>startReview(), sub:`${weakN}問`},
     // 覚えたい漢字・百人一首は、ジャンルのLv（進化の分岐）に入らないので、ジャンル欄ではなくここに置く（教員の指示、ver13.86）
-    {id:"kws_custom", icon:"🌟", name:"覚えたい漢字", desc:"自分で選んだ漢字だけを手書きで練習", act:()=>startKanjiWriteCustom(), sub:`${kwsCustomPoolIds(st).length}字`},
+    {id:"kws_custom", icon:"🌟", name:"覚えたい漢字", desc:"自分で選んだ漢字だけを手書きで練習", act:()=>startKanjiWriteCustom(), sub:`${kwsCustomPoolIds(st).length}字`, noEvo:true},
     {id:"dokkai_quest", icon:"🗺️", name:"読解Quest", desc:"読むと、伸びる。力がつく。新感覚の読解問題。", act:()=>ddShowLevelSelect()},
-    {id:"hyakunin", icon:"🎴", name:"百人一首", desc:"100首の意味・技法・作者・出典を学び、クイズにも挑戦", act:()=>showHyakuninMenu(), lvText:`Lv.${hyaLv(st)}`},
+    {id:"hyakunin", icon:"🎴", name:"百人一首", desc:"100首の意味・技法・作者・出典を学び、クイズにも挑戦", act:()=>showHyakuninMenu(), lvText:`Lv.${hyaLv(st)}`, noEvo:true},
+    // 古文常識（ver16.05〜、教員の指示）：2027-01-01から進化の分岐に入らないので、百人一首のとなりへ移した。
+    // lvKeyを持たせない（この欄の平均Lvに混ぜない）ため、Lvの表示はlvTextで作る
+    ...EVO_EXCLUDE_CATS.filter(k => CATS[k]).map(k => {
+      const tt = titleOf(st.lv[k]);
+      return {id:k, icon:"📜", name:CATS[k].name, desc:CATS[k].desc + "（レベルは上がりますが、ことのはの進化には影響しません）", act:()=>startQuiz(k), lvText:`${tt.icon} Lv.${st.lv[k]}`, pctKey:k, isNew:HOME_NEW_KEYS.includes(k), noEvo:true};
+    }),
+  ]});
+  groups.push({name:"記録・対戦・設定", tiles:[
     {id:"stats", icon:"📊", name:"成績・称号", desc:"分野ごとのレベル・正答率・よく間違える問題", act:()=>showStats(), noRecent:true},
     {id:"battle", icon:"⚔️", name:"二人対戦", desc:"同じ端末で交代しながら対戦", act:()=>showBattleSetup()},
     {id:"classmatch", icon:"🏫", name:"クラスマッチ", desc:"同じ暗証番号のクラスメイトと、同じ10問で競う", act:()=>cmShowSetup()},
@@ -10159,6 +10183,7 @@ function homeTileHtml(st, t, group){
     ${t.isNew && isNewBadgeActive() ? `<span class="ht-new">NEW</span>` : ""}
     <span class="ht-star${fav ? " on" : ""}" onclick="event.stopPropagation(); homeToggleFav('${t.id}')">★</span>
     <div class="ht-name">${t.icon ? t.icon + " " : ""}${esc(t.name)}</div>
+    ${t.noEvo ? `<span class="ht-noevo">🐉 進化に影響なし</span>` : ""}
     <div class="ht-meta"><span class="${hidden ? "ht-top" : ""}">${lvText}</span><span>${pct != null ? pct + "%" : esc(t.sub || "")}</span></div>
     ${pct != null ? `<div class="ht-bar"><i style="width:${pct}%"></i></div>` : ""}
   </div>`;
@@ -13977,14 +14002,6 @@ function showKobunPicker(){
       <div class="right">
         <span class="shogo-badge ${kanazukaiT.hidden?"top":""}">${kanazukaiT.icon} ${esc(kanazukaiT.name)} Lv.${st.lv.kanazukai}</span>
         <span class="count">全${kanazukai.items.length}問${kanazukaiPct!=null ? `・解放率${kanazukaiPct}%` : ""}</span>
-      </div>
-    </div>
-    <div class="card menu-card" onclick="startQuiz('kobun_joshiki')">
-      <div class="menu-icon">📜</div>
-      <div><h2>${esc(joshiki.name)}${newBadgeHtml()}</h2><p>${esc(joshiki.desc)}</p></div>
-      <div class="right">
-        <span class="shogo-badge ${joshikiT.hidden?"top":""}">${joshikiT.icon} ${esc(joshikiT.name)} Lv.${st.lv.kobun_joshiki}</span>
-        <span class="count">全${joshiki.items.length}問${joshikiPct!=null ? `・解放率${joshikiPct}%` : ""}</span>
       </div>
     </div>
     <div class="btn-row"><button class="btn secondary" onclick="showHome()">ホームへ</button></div>`;
@@ -20836,7 +20853,10 @@ function showStats(){
    この画面を経由しただけでは後のホーム画面での演出が消えるわけではないはずだが、念のため
    同じガードをここにも入れておく。 */
   if(kotonohaHasPendingEvolveCutscene(st)){ showKotonohaEvolveCutscene(st); return; }
-  const rows = CAT_KEYS.map(k => [k, CATS[k].name]).concat([["dokkai","読解"]]);
+  /* 進化に影響しないジャンル（EVO_EXCLUDE_CATS）は、区切りの行のあとに、いちばん下へ（ver16.05〜） */
+  const rows = CAT_KEYS.filter(k => !EVO_EXCLUDE_CATS.includes(k)).map(k => [k, CATS[k].name]).concat([["dokkai","読解"]])
+    .concat(EVO_EXCLUDE_CATS.filter(k => CATS[k]).map(k => [k, CATS[k].name, true]));
+  let noEvoHead = false;
   let weakest = null;
   /* 「今のことのは（ドラゴン）の状態が記録画面でも見えるようにしてほしい」という要望
      （2026-08-21〜）を受けて追加。ホーム画面のkotonohaCardHtmlをそのまま流用しているので、
@@ -20846,7 +20866,11 @@ function showStats(){
   let html = kotonohaCardHtml(st);
   html += `<div class="card"><h3 class="section">成績（累計）</h3><table class="stats">
     <tr><th>分野</th><th>称号</th><th style="text-align:right">Lv</th><th style="text-align:right">解いた数</th><th style="text-align:right">正解</th><th style="width:22%">正答率<br><span style="font-weight:normal">(直近30問)</span></th><th style="width:18%">問題解放率</th></tr>`;
-  rows.forEach(([k,label])=>{
+  rows.forEach(([k,label,noEvo])=>{
+    if(noEvo && !noEvoHead){
+      noEvoHead = true;
+      html += `<tr><td colspan="7" style="background:#f1ede6; color:#8a7f70; font-size:.8rem; font-weight:bold">🐉 ここから下は、ことのはの進化に影響しません</td></tr>`;
+    }
     const s = st.cats[k] || {t:0,c:0};
     /* 正答率は「解いた数」「正解」の累計比ではなく、直近30問（RECENT_ACC_WINDOW）の
        ローリング正答率を表示する（2026-07-15〜）。累計比だと、長く続けているほど
@@ -22349,10 +22373,21 @@ function adminSetNumsAtLeast(prefix, n){
 const ADMIN_KITSUNE_MODES = [["A","一"],["B","二"],["C","三"],["D","四"],["F","五"]];   // 見破り方の文字と、その見破り方が出る話（kitsune_bakashiai.html の EPISODES の mode）
 // 表現の魔術道の技法カード12枚（gihou_madousho.html の CARDS の id。向こうを変えたらここも直す）
 const ADMIN_GIHOU_CARD_IDS = new Set(["直喩","隠喩","擬人法","擬音語","擬態語","体言止め","倒置法","対句","反復法","呼びかけ","反語","破調"]);
+/* 表現の魔術道は、記録を「表現技法の問題の番号」で持っている。ver16.05で詩・短歌・俳句のきまりの問題を
+   「韻文のきまり」（inbun）へ移したので、移した問題（ho＝元の番号）を元の位置へもどした並びで読む。
+   gihou_madousho.html にも同じ関数がある（向こうを変えたらここも直す） */
+function gihouOrigItems(qd){
+  const h = (qd && qd.cats && qd.cats.hyougen) ? qd.cats.hyougen.items : [];
+  const m = ((qd && qd.cats && qd.cats.inbun) ? qd.cats.inbun.items : []).filter(it => typeof it.ho === "number").sort((a, b) => a.ho - b.ho);
+  const out = []; let hi = 0;
+  m.forEach(it => { while(out.length < it.ho && hi < h.length) out.push(h[hi++]); out.push(it); });
+  while(hi < h.length) out.push(h[hi++]);
+  return out;
+}
 // 魔術道の「呪文」「結界の謎」の一覧（gihou_madousho.html の SPELLS・BARRIERS の作り方と同じ。idx＝表現技法ジャンルの問題の番号）
 function adminGihouLists(){
   const qd = window.QUESTION_DATA;
-  const items = (qd && qd.cats && qd.cats.hyougen) ? qd.cats.hyougen.items : [];
+  const items = gihouOrigItems(qd);
   const spells = [], barriers = [];
   items.forEach((it, idx) => {
     const ans = it.c[it.a];
@@ -24964,7 +24999,7 @@ function showSideQuestMenu(){
   html += hinshiGoMenuHtml(); // 品詞でGO（品詞の分類、2026-11-26〜、試作・管理者の端末だけ）
   html += mochitsukiMenuHtml(); // 餅は餅屋（ことわざの穴埋め、2026-12-30〜）
   html += fukuwaraiMenuHtml(); // 目鼻がつく（慣用句の福笑い、2026-12-30〜）
-  html += tenguMenuHtml(); // 常世山の天狗（2026-12-31〜バナーで公開。見出し10回タップの入口も残す）
+  // 常世山の天狗は、ver16.05〜ホームの「古典」欄へ移した（教員の指示）。tenguMenuHtml は残してある
   html += kanjiMachiMenuHtml(); // Merry Christmas 〜部首の降る夜〜（部首のプレゼント配り、2026-12-30〜）
   html += `</div>`;   // .mg-grid ここまで
   html += `<div class="btn-row" style="justify-content:center; margin-top:10px">
@@ -40861,6 +40896,6 @@ bootApp();
 </script>
 <!-- 漢検対策モード（2026-12-31〜、まず3級）。問題データと本体。ボタンを押したときに使うだけなので、本体のあとに読む -->
 <script src="kanken3_data.js?v=15.88"></script><script src="kanken_678_data.js?v=15.88"></script><script src="kanken3_data2.js?v=15.88"></script><script src="kanken_p2_data.js?v=15.92"></script><script src="kanken_2_data.js?v=15.99"></script><script src="kanken_45_bushu.js?v=15.88"></script><script src="kanken_45_data.js?v=15.92"></script><script src="kanken_45_data2.js?v=15.92"></script>
-<script src="kanken_yoji_notes.js?v=15.88"></script><script src="kanken_reibun.js?v=15.88"></script><script src="kanken_yomi_add.js?v=15.88"></script><script src="kanken_add_data.js?v=15.88"></script><script src="kanken_mock_add.js?v=15.94"></script><script src="kanken_onkun_data.js?v=15.96"></script><script src="kanken_taigi_one.js?v=15.96"></script><script src="kanken_mock_add2.js?v=16.03"></script><script src="kanken_mode.js?v=16.03"></script><script src="kanken_diag.js?v=15.96"></script><script src="kokugo_shindan_mg_data.js?v=16.01"></script><script src="kokugo_shindan.js?v=16.04"></script>
+<script src="kanken_yoji_notes.js?v=15.88"></script><script src="kanken_reibun.js?v=15.88"></script><script src="kanken_yomi_add.js?v=15.88"></script><script src="kanken_add_data.js?v=15.88"></script><script src="kanken_mock_add.js?v=15.94"></script><script src="kanken_onkun_data.js?v=15.96"></script><script src="kanken_taigi_one.js?v=15.96"></script><script src="kanken_mock_add2.js?v=16.03"></script><script src="kanken_mode.js?v=16.03"></script><script src="kanken_diag.js?v=15.96"></script><script src="kokugo_shindan_mg_data.js?v=16.01"></script><script src="kokugo_shindan.js?v=16.05"></script>
 </body>
 </html>
