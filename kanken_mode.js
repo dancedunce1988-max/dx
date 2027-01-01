@@ -102,7 +102,7 @@ const KK_SECTIONS_6 = [
    tier：その級の字をふくむ問題＝3、一つ下の級の字＝4、それより下＝5（模試で「その級の字」を中心に出すのに使う） */
 let KK_ITEMS = null;   // id → 問題（今の級のもの）
 let KK_POOL = null;    // 分野 → 問題idの配列（練習で出すもの）
-const KK_ALL_DATA = ['KANKEN_678_DATA', 'KANKEN_5_DATA', 'KANKEN_4_DATA', 'KANKEN3_DATA', 'KANKEN_P2_DATA', 'KANKEN_2_DATA', 'KANKEN_ADD_DATA', 'KANKEN_MOCK_ADD_DATA'];
+const KK_ALL_DATA = ['KANKEN_678_DATA', 'KANKEN_5_DATA', 'KANKEN_4_DATA', 'KANKEN3_DATA', 'KANKEN_P2_DATA', 'KANKEN_2_DATA', 'KANKEN_ADD_DATA', 'KANKEN_MOCK_ADD_DATA', 'KANKEN_MOCK_ADD2_DATA'];
 /* max＝満点・mins＝検定時間（分。8〜10級は40分、7級より上は60分）・easy＝読み・書き取りで出さない「やさしすぎる字」の級
    （その級の受検者にとって、もう問われない字だけでできた言葉）・bname＝部首名も問う（5級・6級）・nakama＝同じ部首の漢字をえらぶ（7級・8級）・
    kakuOrder＝筆順（何画目）だけを問う（8級）・taiOne＝対義語・類義語は答えの一字を□に入れる（5〜7級。kanken_taigi_one.js）・taiOnly＝対義語だけ（7級・8級）・lowTier＝模試の読み・書き取りを、ほぼその級の字で出す */
@@ -864,10 +864,10 @@ function kkShowMenu(){
   const last = k.mocks[k.mocks.length - 1];
   let judgeHtml = '';
   if(last){
-    const j = kkJudge(last.scaled, k.mocks);
+    const j = kkJudge(kkJudgeScore(last), k.mocks);
     judgeHtml = `<div class="kk-judge-mini">
       <div>最新の模擬試験（${kkDateStr(last.date)}・${last.kind === 'full' ? '本番形式' : 'ミニ'}）</div>
-      <div><b class="kk-rank kk-rank-${j.rank}">${j.rank}判定</b> 合格可能性 <b>${j.pct}%</b>　<span class="kk-sub">${last.kind === 'full' ? last.score + '／' + KK_FULL_MAX + '点' : last.score + '／' + last.max + '点（' + KK_FULL_MAX + '点換算 ' + last.scaled + '点）'}</span></div>
+      <div><b class="kk-rank kk-rank-${j.rank}">${j.rank}判定</b> 合格可能性 <b>${j.pct}%</b>　<span class="kk-sub">${last.kind === 'full' ? last.score + '／' + KK_FULL_MAX + '点' : last.score + '／' + last.max + '点（' + KK_FULL_MAX + '点換算 ' + last.scaled + '点）'}${last.judge != null && last.judge !== last.scaled ? `・前に解いた問題のぶんをおきかえた得点 ${last.judge}点で判定` : ''}</span></div>
     </div>`;
   }else{
     judgeHtml = `<div class="kk-judge-mini kk-sub">模擬試験を受けると、ここに合格可能性の判定が出ます。</div>`;
@@ -899,9 +899,14 @@ function kkShowMenu(){
     </div>`;
   }).join('');
   const hist = k.mocks.slice(-5).reverse().map(m => {
-    const j = kkJudge(m.scaled, null);
-    return `<li>${kkDateStr(m.date)} ${kkClockStr(m.date)}終了　${m.kind === 'full' ? '本番形式' : 'ミニ'}　<b>${m.scaled}</b>／${KK_FULL_MAX}（換算）　<span class="kk-rank kk-rank-${j.rank}">${j.rank}</span></li>`;
+    const j = kkJudge(kkJudgeScore(m), null);
+    const fr = m.fresh && m.seen && m.seen[1] ? `<span class="kk-sub">（${m.judge != null && m.judge !== m.scaled ? `判定に使った得点 ${m.judge}・` : ''}初めて見た問題${m.fresh[1] ? Math.round(m.fresh[0] / m.fresh[1] * 100) + '％' : 'なし'}・前に解いた問題${Math.round(m.seen[0] / m.seen[1] * 100)}％）</span>` : '';
+    return `<li>${kkDateStr(m.date)} ${kkClockStr(m.date)}終了　${m.kind === 'full' ? '本番形式' : 'ミニ'}　<b>${m.scaled}</b>／${KK_FULL_MAX}（換算）　<span class="kk-rank kk-rank-${j.rank}">${j.rank}</span>${fr}</li>`;
   }).join('');
+  const fl = kkFreshMocksLeft(k.hist);
+  const freshHtml = !fl ? '' : fl.left > 0
+    ? `<div class="kk-sub">🆕 初めて見る問題だけで受けられる本番形式の模試：あと約<b>${fl.left}</b>回（問題がいちばん少ない「${kkEsc(fl.worst.name)}」で数えています）</div>`
+    : `<div class="kk-sub">🔁 「${kkEsc(fl.worst.name)}」は、模試専用の問題をすべて解きました。これからの模試のこの大問は、前に解いてから時間がたった問題も出ます（判定は、初めて見た問題の正答率をもとに出します）。</div>`;
   screen.innerHTML = `
     ${typeof kdMenuCard === 'function' ? kdMenuCard() : ''}
     <div class="card kk-hero">
@@ -918,6 +923,7 @@ function kkShowMenu(){
         <button class="btn" onclick="kkStartMock('full')">本番形式（${KK_FULL_MAX}点・${KK_MOCK_MINUTES.full}分）</button>
         <button class="btn secondary" onclick="kkStartMock('mini')">ミニ模試（約${Math.round(KK_SECTIONS.reduce((a, x) => a + x.pts * x.mini, 0) / 10) * 10}点・${KK_MOCK_MINUTES.mini}分）</button>
       </div>
+      ${freshHtml}
       ${hist ? `<ul class="kk-hist">${hist}</ul>` : ''}
     </div>
     <div class="card">
@@ -968,7 +974,7 @@ function kkJudge(scaled, mocks){
     const recent = mocks.slice(-3).reverse(); // 新しい順
     const ws = [3, 2, 1].slice(0, recent.length);
     const wsum = ws.reduce((a, b) => a + b, 0);
-    est = recent.reduce((s, m, i) => s + m.scaled * ws[i], 0) / wsum;
+    est = recent.reduce((s, m, i) => s + kkJudgeScore(m) * ws[i], 0) / wsum;
     const s2 = recent.reduce((s, m, i) => s + Math.pow(ws[i] / wsum, 2) * Math.pow((m.kind === 'full' ? 12 : 17) * KK_FULL_MAX / 200, 2), 0);
     sigma = Math.max(8 * KK_FULL_MAX / 200, Math.sqrt(s2));
     n = recent.length;
@@ -1930,8 +1936,9 @@ function kkSplitMock(){
   KK_SECTIONS.forEach(sec => {
     const ids = KK_POOL[sec.key] || [];
     const N = ids.length, cntFull = (KK_SEC[sec.key] && KK_SEC[sec.key].full) || 0;
-    // 本番形式の模試6回ぶん（分野の問題の4割まで）を模試専用にする（段階や組の都合で余る分を見こむ）。練習を全部終えても、模試を5回は初めて見る問題で受けられる
-    const target = Math.min(Math.max(Math.ceil(N * 0.2), cntFull * 6), Math.floor(N * 0.4));
+    // 本番形式の模試10回ぶん（分野の問題の4割まで）を模試専用にする（段階や組の都合で余る分を見こむ）。練習を全部終えても、模試を9回ほどは初めて見る問題で受けられる
+    // （2027-01-01、6回ぶん→10回ぶん。教員の指示「模試は思った以上に何回もやりたくなる」）
+    const target = Math.min(Math.max(Math.ceil(N * 0.2), cntFull * 10), Math.floor(N * 0.4));
     const byKey = {};
     ids.forEach(id => { const k = kkHoldKey(KK_ITEMS[id]); (byKey[k] = byKey[k] || []).push(id); });
     // 模試は段階（tier）や種類（熟語の構成のア〜オなど）ごとに決まった数を出すので、その組ごとに同じ割合で取っておく
@@ -2193,7 +2200,10 @@ function kkStartMock(kind){
     <div class="btn-row"><button class="btn" id="kkMockGo">はじめる</button><button class="btn secondary" onclick="kkShowMenu()">もどる</button></div>
   </div>`;
   document.getElementById('kkMockGo').onclick = () => {
-    kkMock = { kind, qs, max, idx:0, res:{}, skipped:[], start:Date.now(), deadline:Date.now() + mins * 60000, limit:mins * 60, review:false };
+    // 始める時点で、前に解いたことのある問題かどうかを覚えておく（採点で「初めて見た問題」と分けて数える）
+    const h0 = kkStore(loadStats()).hist;
+    kkMock = { kind, qs, max, idx:0, res:{}, skipped:[], start:Date.now(), deadline:Date.now() + mins * 60000, limit:mins * 60, review:false,
+      seen:qs.map(q => !!h0[q.id]) };
     kkStopTimer();
     kkTimerHandle = setInterval(kkMockTick, 500);
     kkMockShow();
@@ -2317,6 +2327,58 @@ function kkMockFinishConfirm(){
 function kkMockQuit(){
   if(confirm('模擬試験を中断しますか？（記録は残りません）')){ kkMock = null; kkStopTimer(); kkShowMenu(); }
 }
+/* ---------- 初めて見た問題と、前に解いた問題（2027-01-01〜、教員の指示「模試を何回もやると問題を丸暗記してしまう」） ----------
+   前に解いた問題は、答えを覚えていて解けることがある。そこで採点を「初めて見た問題」「前に解いた問題」に分けて見せ、
+   判定には、前に解いた問題の得点を、同じ大問の初めて見た問題の正答率におきかえた得点（rec.judge）を使う。
+   大問ごとにおきかえるのは、大問によって難しさがちがう（書き取りは読みより正答率が低い など）ため。
+   その大問に初めて見た問題がなければ、そのままの得点を使う（おきかえられない） */
+function kkMockFreshSplit(M){
+  if(!M.seen) return null;   // この仕組みより前に始めた模試
+  const fresh = [0, 0], seen = [0, 0], by = {};
+  M.qs.forEach((q, i) => {
+    const p = KK_SEC[q.sec].pts, ok = !!(M.res[i] && M.res[i].correct);
+    const b = by[q.sec] = by[q.sec] || { f:[0, 0], s:[0, 0] };
+    const t = M.seen[i] ? b.s : b.f, T = M.seen[i] ? seen : fresh;
+    t[1] += p; T[1] += p; if(ok){ t[0] += p; T[0] += p; }
+  });
+  if(!seen[1]) return { fresh, seen, judge:null };
+  let pts = 0, fixed = true;
+  Object.keys(by).forEach(key => {
+    const b = by[key];
+    if(!b.s[1]){ pts += b.f[0]; return; }
+    if(b.f[1]){ pts += b.f[0] + b.s[1] * b.f[0] / b.f[1]; }
+    else { pts += b.s[0]; fixed = false; }
+  });
+  return { fresh, seen, judge:Math.round(pts / M.max * KK_FULL_MAX), partial:!fixed };
+}
+// 判定に使う得点（前に解いた問題のぶんをおきかえた得点があれば、そちら）
+function kkJudgeScore(m){ return m && m.judge != null ? m.judge : m.scaled; }
+function kkFreshBoxHtml(rec){
+  if(!rec.fresh) return '';
+  const [fg, fm] = rec.fresh, [sg, sm] = rec.seen;
+  if(!sm) return `<div class="kk-fresh">🆕 今回はすべて初めて見る問題でした（${fg}／${fm}点）。この得点をそのまま判定に使っています。</div>`;
+  const fr = fm ? Math.round(fg / fm * 100) : null, sr = Math.round(sg / sm * 100);
+  const memo = fr != null && sm >= 10 && sr - fr >= 15;
+  return `<div class="kk-fresh">
+    <div><b>🆕 初めて見た問題</b>　${fm ? `${fg}／${fm}点（${fr}％）` : 'なし'}</div>
+    <div><b>🔁 前に解いた問題</b>　${sg}／${sm}点（${sr}％）</div>
+    ${rec.judge != null && rec.judge !== rec.scaled ? `<div class="kk-sub">判定は、前に解いた問題の得点を、同じ大問の初めて見た問題の正答率におきかえた <b>${rec.judge}点</b>（${KK_FULL_MAX}点満点に換算）で出しています。答えを覚えていて解けた分で、判定が高く出すぎないようにするためです。${rec.partial ? '（初めて見た問題がなかった大問は、そのままの得点です）' : ''}</div>` : ''}
+    ${memo ? `<div class="kk-memo">⚠️ 前に解いた問題だけ正答率が高くなっています。答えを「覚えている」だけかもしれません。まちがえた問題は、答えを見るだけでなく、同じ字を使った別の言葉も書けるか確かめよう。</div>` : ''}
+  </div>`;
+}
+// 初めて見る問題（模試専用でまだ解いていない問題）だけで、本番形式をあと何回受けられるか（いちばん少ない大問で数える）
+function kkFreshMocksLeft(hist){
+  const r = kkSplitMock(); if(!r) return null;
+  let left = Infinity, worst = null;
+  KK_SECTIONS.forEach(sec => {
+    const cnt = KK_SEC[sec.key].full; if(!cnt) return;
+    const a = (KK_POOL[sec.key] || []).filter(id => r.hold.has(id) && !hist[id]).length;
+    const need = Math.max(Math.ceil(cnt * 1.3), 6);   // kkMockPick で「模試専用の初めて見る問題」から選ぶのに要る数
+    const n = a < need ? 0 : Math.floor((a - need) / cnt) + 1;
+    if(n < left){ left = n; worst = sec; }
+  });
+  return { left:left === Infinity ? 0 : left, worst };
+}
 function kkMinSec(t){
   t = Math.max(0, Math.round(t || 0));
   const m = Math.floor(t / 60), s = t % 60;
@@ -2341,17 +2403,19 @@ function kkMockGrade(){
   });
   const score = KK_SECTIONS.reduce((s, x) => s + secs[x.key][0], 0);
   const scaled = Math.round(score / M.max * KK_FULL_MAX);
+  const fs = kkMockFreshSplit(M);
   const st = loadStats(); const k = kkStore(st);
   const endAt = Math.min(Date.now(), M.deadline);
   let elapsed = Math.max(0, Math.round((endAt - M.start) / 1000));          // かかった時間（秒）
   const limit = M.limit || Math.round((M.deadline - M.start) / 1000);
   elapsed = Math.min(elapsed, limit);                    // 制限時間（秒）
   const rec = { date:Date.now(), kind:M.kind, score, max:M.max, scaled, secs, mins:Math.round(elapsed / 60), elapsed, limit };
+  if(fs){ rec.fresh = fs.fresh; rec.seen = fs.seen; rec.judge = fs.judge; }
   k.mocks.push(rec);
   if(k.mocks.length > 30) k.mocks = k.mocks.slice(-30);
   saveStats(st);
-  const jNow = kkJudge(scaled, null);
-  const jAll = kkJudge(scaled, k.mocks);
+  const jNow = kkJudge(kkJudgeScore(rec), null);
+  const jAll = kkJudge(kkJudgeScore(rec), k.mocks);
   kkRedoPending = wrong.map(w => w.q.id);
   const rows = KK_SECTIONS.map(s => {
     const [g, m] = secs[s.key];
@@ -2378,6 +2442,7 @@ function kkMockGrade(){
         <div class="kk-sub">${jAll.n >= 2 ? `最近${jAll.n}回の模試（新しいほど重く）から見た推定 ${jAll.est}点で判定。今回の得点だけなら ${jNow.pct}%。` : '今回の得点から判定（模試を何回か受けると、判定がより確かになります）。'}</div>
         <div class="kk-advice">${KK_RANK_TEXT[jAll.rank]}</div>
       </div>
+      ${kkFreshBoxHtml(rec)}
       ${kkGainsHtml(gains)}
       ${graph}
       <table class="kk-table">${rows}</table>
@@ -2411,6 +2476,8 @@ function kkInjectCss(){
   .kk-levels .kk-lv{font-size:.9rem;padding:5px 12px;cursor:pointer;white-space:nowrap;}
   .kk-lv.pick{background:#fff8e6;color:#8a6508;border-color:#e2c27a;}
   .kk-lv.pick:hover{background:#fdecc0;}
+  .kk-fresh{margin:10px 0;padding:10px 12px;background:#f4f8ff;border:1px solid #c9d8f2;border-radius:10px;font-size:.9rem;}
+  .kk-fresh .kk-memo{margin-top:6px;padding:6px 8px;background:#fff6e0;border-radius:8px;font-size:.85rem;}
   .kk-judge-mini{margin-top:10px;padding:10px 12px;background:#fff;border:1px solid var(--line);border-radius:10px;font-size:.9rem;}
   .kk-est{margin-top:8px;font-size:.88rem;}
   .kk-rank{display:inline-block;min-width:2.2em;text-align:center;border-radius:6px;padding:0 6px;color:#fff;font-weight:bold;}
