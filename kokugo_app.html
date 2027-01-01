@@ -5087,7 +5087,7 @@
 <body>
 <div id="app">
   <header>
-    <h1>知識ドリル<span>DX</span><span class="ver-tag">ver16.00</span></h1>
+    <h1>知識ドリル<span>DX</span><span class="ver-tag">ver16.01</span></h1>
     <div class="header-actions">
       <button class="home-btn" onclick="showHelp()">📖 せつめい</button>
       <button class="home-btn" onclick="showHome()">ホームへ</button>
@@ -7612,15 +7612,19 @@ function kotonohaOtherType(st, stageIdx){
 /* CAT_KEYSの分野別レベル分布だけを見た、副作用のない純粋なカテゴリ判定
    （1=一領域特化 / 2=二領域特化 / 4=全領域バランス / "other"=３領域以上バランス型）。
    「other」の中のどの系統か（乱数を消費する）はkotonohaType/kotonohaOtherTypeの責務のまま。 */
+/* 進化の分岐（レベルの分布）に入れないジャンル（2027-01-01〜、教員の指示「古文常識はこれから、百人一首と同じように、進化には影響しないように」）。
+   経験値（rawKotonohaExp）には、これまでどおり入る（百人一首も、正解で経験値だけが増え、分岐には入らない） */
 function kotonohaBaseCategory(st){
-  const lvs = CAT_KEYS.map(k => st.lv[k]||1);
+  const EVO_EXCLUDE_CATS = ["kobun_joshiki"];
+  const EVO_CAT_KEYS = CAT_KEYS.filter(k => !EVO_EXCLUDE_CATS.includes(k));
+  const lvs = EVO_CAT_KEYS.map(k => st.lv[k]||1);
   const total = lvs.reduce((a,b)=>a+b, 0);
   const sorted = [...lvs].sort((a,b)=>b-a);
   const top1 = sorted[0] / total;
   const top2 = (sorted[0] + sorted[1]) / total;
   if(top1 >= 0.80) return 1;
   if(top2 >= 0.70) return 2;
-  const avg = total / CAT_KEYS.length;
+  const avg = total / EVO_CAT_KEYS.length;
   const maxDev = Math.max(...lvs.map(v => Math.abs(v - avg) / avg));
   if(maxDev <= 0.20) return 4;
   return "other";
@@ -9675,7 +9679,7 @@ function kotonohaZukanUnlockConds(st, line){
     case "seiki": case "meien":
       return [{text:"転生した龍のどれかを「成熟体」まで育てる", ok: !!st.kotonohaSeigakiMeienUnlocked}];
     case "shigen":
-      return [{text:"すべての分野のレベルを、バランスよく育てる（どの分野も平均の±20%以内）", ok: kotonohaBaseCategory(st) === 4},
+      return [{text:"すべての分野のレベルを、バランスよく育てる（どの分野も平均の±20%以内。古文常識はのぞく）", ok: kotonohaBaseCategory(st) === 4},
               {text:"その状態で転生すると、40%の確率で出会える", ok: kotonohaBaseCategory(st) === 4}];
     case "kodai": case "mirai":
       return [{text:"光か闇の龍になったことがある", ok: seen.includes("seiki") || seen.includes("meien")},
@@ -40819,6 +40823,6 @@ bootApp();
 </script>
 <!-- 漢検対策モード（2026-12-31〜、まず3級）。問題データと本体。ボタンを押したときに使うだけなので、本体のあとに読む -->
 <script src="kanken3_data.js?v=15.88"></script><script src="kanken_678_data.js?v=15.88"></script><script src="kanken3_data2.js?v=15.88"></script><script src="kanken_p2_data.js?v=15.92"></script><script src="kanken_2_data.js?v=15.99"></script><script src="kanken_45_bushu.js?v=15.88"></script><script src="kanken_45_data.js?v=15.92"></script><script src="kanken_45_data2.js?v=15.92"></script>
-<script src="kanken_yoji_notes.js?v=15.88"></script><script src="kanken_reibun.js?v=15.88"></script><script src="kanken_yomi_add.js?v=15.88"></script><script src="kanken_add_data.js?v=15.88"></script><script src="kanken_mock_add.js?v=15.94"></script><script src="kanken_onkun_data.js?v=15.96"></script><script src="kanken_taigi_one.js?v=15.96"></script><script src="kanken_mode.js?v=15.98"></script><script src="kanken_diag.js?v=15.96"></script><script src="kokugo_shindan.js?v=16.00"></script>
+<script src="kanken_yoji_notes.js?v=15.88"></script><script src="kanken_reibun.js?v=15.88"></script><script src="kanken_yomi_add.js?v=15.88"></script><script src="kanken_add_data.js?v=15.88"></script><script src="kanken_mock_add.js?v=15.94"></script><script src="kanken_onkun_data.js?v=15.96"></script><script src="kanken_taigi_one.js?v=15.96"></script><script src="kanken_mode.js?v=15.98"></script><script src="kanken_diag.js?v=15.96"></script><script src="kokugo_shindan_mg_data.js?v=16.01"></script><script src="kokugo_shindan.js?v=16.01"></script>
 </body>
 </html>

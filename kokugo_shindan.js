@@ -8,7 +8,7 @@
      レベルアップの処理だけ。診断中は正誤を見せないので、上がったことは結果画面でまとめて知らせる）。
    ・本体（kokugo_app.html）の CATS・loadStats・saveStats・qKey・markQuestionHtml・subInstructionHtml・kanbunBoxHtml・kanbunMiniHtml・
      normalizeAns・explHtml・setupChoiceKeys・notLearnedExcludedKeys・startQuiz などを使う。手書きは漢検対策（kanken_mode.js・kanken_diag.js）を借りる。
-   記録：st.kshindan = { grade, results:[…最大30], lastQs:[…], seen:{キー:日付}, progress:null|{…}, types:[…] } */
+   記録：st.kshindan = { grade, opts:{koten,katsuyo}, results:[…最大30], lastQs:[…], seen:{キー:日付}, progress:null|{…}, types:[…] } */
 (function(){
 "use strict";
 
@@ -21,11 +21,30 @@ const KS_AXES = [
   { k:'koji',  ic:'🐉', nm:'ことわざ・故事の力', c:'#16a085', cats:['yoji', 'kotowaza', 'kanyoku', 'koji'] },
   { k:'keigo', ic:'🎩', nm:'敬語・表現の力',     c:'#34495e', cats:['keigo', 'hyougen'] },
   { k:'bunpo', ic:'⚙️', nm:'文法の力',           c:'#2e6fb7', cats:['hinshi', 'katsuyo', 'doushi_katsuyo', 'shikibetsu', 'setsuzokushi', 'bunsetsu_kankei'] },
-  { k:'koten', ic:'🏯', nm:'古典の力',           c:'#8e44ad', cats:['kobun', 'kanazukai', 'kobun_joshiki', 'kanbun', 'kigo'] },
+  { k:'koten', ic:'🏯', nm:'古典の力',           c:'#8e44ad', cats:['kobun', 'kanazukai', 'kanbun', 'kigo'] },   // 古文常識は出さない（2027-01-01 教員の指示。進化の分岐からも外した）
 ];
 const KS_AX = {}; KS_AXES.forEach((a, i) => { a.i = i; KS_AX[a.k] = a; });
+// スタート画面の切りかえ（外すと、そのジャンルを出さない。古典は「未計測」になる）
+const KS_OPTS = [
+  { k:'koten',   nm:'古典をふくむ', note:'古文・漢文など', cats:['kobun', 'kanazukai', 'kanbun', 'kigo', 'kanbun_yj', 'kanbun_kt'] },
+  { k:'katsuyo', nm:'活用をふくむ', note:'動詞・形容詞などの活用',   cats:['katsuyo', 'doushi_katsuyo'] },
+];
+// ミニゲーム形式などの問題の、ジャンルの名前と特訓先（CATS にないもの）
+const KS_CAT_LABEL = { kanbun_yj:'読む順タップ（漢文）', kanbun_kt:'返り点をつける（漢文）' };
+const KS_POS10 = ['名詞', '動詞', '形容詞', '形容動詞', '副詞', '連体詞', '接続詞', '感動詞', '助動詞', '助詞'];
+const KS_KEIGO3 = [['S', '尊敬語'], ['K', '謙譲語'], ['T', '丁寧語']];
+const KS_CAT_LAST = ['kanbun'];     // 漢文の4択は、読む順・返り点を出したあと（教員の指示）
+const KS_MG_WANT = { quick:1, full:2 };   // 1つの力で、ミニゲーム形式の問題をいくつ出すか（その形式がある力だけ）
+/* 2027-01-01 再設計（教員の指示）：
+   ・「簡単な診断の方でも、漢字の書きは必要です。必ず入れること」→ お手軽診断でも手書きを出す（書く力は 手書き2＋送り仮名1）。
+   ・「選択肢を読んで感じなどで類推すれば、簡単に分かる問題が散見されます」→ ksGuessable で、正解だけが問題文と字を共有する・正解だけ長い 4択を出さない。
+     品詞は10品詞から、敬語の種類は3つから選ぶ形にして、選択肢からの当て推量をなくす。
+   ・「漢文の問題については、読み順タップなどを入れることが望ましい。返り点を付ける問題もつけるべき」→ 読む順タップ・返り点をつける（KT_PROBLEMS）。漢文の4択は後回し。
+   ・「ミニゲームなどを使うことで、ようやく測れる力もあるはず」→ ミニゲームの操作を小問にした（品詞でGO!＝10品詞、炎狼ラン＝尊敬・謙譲・丁寧、
+     文節だるま落とし＝字の間をタップして文節に区切る、竹林わたり・返り点＝読む順／返り点）。データは kokugo_shindan_mg_data.js（開発ツール/make_shindan_mg_data.js で作る）。
+   ・「『古典を含む』『活用を含む』かどうかについては、選択できるように（習っていない場合、太刀打ちできないため）」→ スタート画面の切りかえ（st.kshindan.opts）。 */
 const KS_COURSE = {
-  quick:{ name:'お手軽診断', icon:'⚡', per:3, hand:false, input:'read' },   // 読みだけは入力（短い答えなので、選ぶより正確に測れる）
+  quick:{ name:'お手軽診断', icon:'⚡', per:3, hand:true, input:'read' },    // 読みだけは入力（短い答えなので、選ぶより正確に測れる）
   full: { name:'しっかり診断', icon:'🔍', per:8, hand:true, input:'all' },
 };
 const KS_GRADES = [
@@ -70,6 +89,8 @@ function ksStore(st){
   if(!k.seen || typeof k.seen !== 'object') k.seen = {};
   if(!Array.isArray(k.types)) k.types = [];
   if(k.progress === undefined) k.progress = null;
+  if(!k.opts || typeof k.opts !== 'object') k.opts = {};
+  KS_OPTS.forEach(o => { if(typeof k.opts[o.k] !== 'boolean') k.opts[o.k] = true; });
   return k;
 }
 function ksToday(){ const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
@@ -84,9 +105,49 @@ function ksLvNorm(cat, lv){
   if((cat === 'shikibetsu' || cat === 'bunsetsu_kankei') && lv >= 10) return Math.floor(lv / 10);
   return lv;
 }
+/* 選択肢から類推できてしまう4択を見つける（教員の指示「選択肢を読んで感じなどで類推すれば、簡単に分かる問題が散見されます」）
+   ① 正解だけが、問題文と同じ漢字をふくむ（例：「協力」の意味 →「力を合わせて…」、「歩く」の類義語 →「歩む」）
+      ・そのジャンルの問題文に共通して出てくる字（「次の文で使われている表現技法」の「法」など）は数えない
+      ・「名詞・副詞…」のように決まった選択肢の組は、その言葉がまるごと問題文にあるときだけ（「春雨」→「春」）
+   ② 正解だけがとびぬけて長い（決まった選択肢の組はのぞく） */
+function ksStrip(s){ return String(s == null ? '' : s).replace(/<[^>]+>/g, '').replace(/\[[^\]]*\]/g, ''); }
+function ksKanjiSet(s){ return new Set([...ksStrip(s)].filter(ch => /[\u4e00-\u9fff々]/.test(ch))); }
+function ksGuessCtx(items){
+  const df = {}, sets = {}; let n = 0;
+  items.forEach(it => {
+    if(!it || !it.q) return; n++;
+    ksKanjiSet(it.q).forEach(ch => df[ch] = (df[ch] || 0) + 1);
+    if(Array.isArray(it.c)){ const k = it.c.slice().sort().join('|'); sets[k] = (sets[k] || 0) + 1; }
+  });
+  const common = new Set(Object.keys(df).filter(ch => n >= 8 && df[ch] / n > 0.2));
+  return { common, sets };
+}
+function ksGuessable(it, ctx){
+  const c = it.c, a = it.a;
+  const fixedSet = (ctx.sets[c.slice().sort().join('|')] || 0) >= 5;
+  const qk = new Set([...ksKanjiSet(it.q)].filter(ch => !ctx.common.has(ch)));
+  if(fixedSet){
+    const q = ksStrip(it.q);
+    const inQ = c.map(x => !!ksStrip(x) && q.indexOf(ksStrip(x)) >= 0);
+    return inQ[a] && inQ.every((v, i) => i === a || !v);
+  }
+  const sh = c.map(x => [...ksKanjiSet(x)].filter(ch => qk.has(ch)).length);
+  if(sh[a] > 0 && sh.every((v, i) => i === a || v === 0)) return true;
+  const L = c.map(x => ksStrip(x).length), mo = Math.max(...L.filter((_, i) => i !== a));
+  return L[a] >= mo + 4 && L[a] >= mo * 1.35;
+}
+// 漢文（読む順・返り点）の難しさ：使う返り点と字数から
+function ksKtB(p, kind){
+  const marks = p.chars.map(c => c.mark).filter(Boolean);
+  let b = marks.some(m => /[上下三]|レ./.test(m) && m !== 'レ') ? 1.6 : marks.some(m => m === '一' || m === '二') ? 0.6 : marks.filter(m => m === 'レ').length >= 2 ? -0.2 : -0.7;
+  b += Math.max(0, p.chars.length - 3) * 0.08;
+  return b + (kind === 'kt' ? 0.4 : 0);
+}
 function ksBuildBank(){
   if(KS_BANK) return KS_BANK;
   const byAxis = {}, byKey = {};
+  let nGuess = 0;
+  const add = e => { byAxis[e.ax].push(e); byKey[e.key] = e; };
   KS_AXES.forEach(a => {
     byAxis[a.k] = [];
     a.cats.forEach(cat => {
@@ -94,22 +155,49 @@ function ksBuildBank(){
       if(!C || !Array.isArray(C.items)) return;
       const lvs = C.items.map(it => ksLvNorm(cat, +it.lv || 1));
       const lo = Math.min(...lvs), hi = Math.max(...lvs);
+      const ctx = ksGuessCtx(C.items);
       C.items.forEach(it => {
         if(!it || !it.q) return;
         const isChoice = Array.isArray(it.c) && typeof it.a === 'number' && it.c.length >= 2;
         const isInput = !isChoice && Array.isArray(it.ans) && it.ans.length > 0;
         if(!isChoice && !isInput) return;
         if(String(it.q).replace(/<[^>]+>/g, '').length > 200) return;                 // 長い本文を読む問題は時間がかかるので出さない
-        if(cat === 'kobun_joshiki' && (+it.lv || 1) >= 4) return;                      // 古文常識の場面読解
         const lvN = ksLvNorm(cat, +it.lv || 1);
         const base = KS_GRADE_B[it.grade] !== undefined ? KS_GRADE_B[it.grade] : KS_NO_GRADE_B;
         const b = base + (hi > lo ? ((lvN - lo) / (hi - lo) - 0.5) * KS_LV_SPAN : 0) + (KS_CAT_D[cat] || 0);
-        const e = { key:qKey(cat, it.q), cat, it, b, c:isChoice ? 1 / it.c.length : 0, kind:isChoice ? 'choice' : 'input', ax:a.k };
-        byAxis[a.k].push(e); byKey[e.key] = e;
+        let kind = isChoice ? 'choice' : 'input', c = isChoice ? 1 / it.c.length : 0, ans = null;
+        if(isChoice){
+          // 品詞：10品詞から選ぶ（品詞でGO!と同じ）。敬語の種類：尊敬・謙譲・丁寧から選ぶ（炎狼ランと同じ）
+          if(cat === 'hinshi' && it.c.every(x => KS_POS10.includes(x))){ kind = 'pos10'; c = 0.1; ans = it.c[it.a]; }
+          else if(cat === 'keigo' && it.c.every(x => /^(尊敬語|謙譲語|丁寧語|美化語)$/.test(x)) && /^(尊敬語|謙譲語|丁寧語)$/.test(it.c[it.a])){ kind = 'keigo3'; c = 1 / 3; ans = it.c[it.a]; }
+          else if(ksGuessable(it, ctx)){ nGuess++; return; }
+        }
+        add({ key:qKey(cat, it.q), cat, it, b, c, cRec:isChoice ? 1 / it.c.length : 0, kind, ans, ax:a.k });
       });
     });
   });
-  KS_BANK = { byAxis, byKey, hand:null };
+  // ミニゲーム形式の問題
+  const M = window.KS_MG_DATA || {};
+  (M.hinshi || []).forEach(x => {
+    if(!KS_POS10.includes(x.a)) return;
+    const hard = { 名詞:-1.0, 動詞:-0.8, 形容詞:-0.5, 形容動詞:0.2, 副詞:0.3, 連体詞:0.6, 接続詞:0.2, 感動詞:0.0, 助動詞:1.3, 助詞:1.3 }[x.a];
+    add({ key:'mg:hs:' + x.s, cat:'hinshi', it:{ q:x.s, e:x.e, base:x.base }, b:hard + (x.e ? 0.4 : 0), c:0.1, kind:'pos10', ans:x.a, ax:'bunpo', mg:'品詞でGO!' });
+  });
+  (M.keigo || []).forEach(x => {
+    const nm = (KS_KEIGO3.find(y => y[0] === x.a) || [])[1]; if(!nm) return;
+    add({ key:'mg:kg:' + x.w, cat:'keigo', it:{ q:x.w, pre:x.pre, e:x.e }, b:[-1.2, -1.2, -0.2, 0.6][x.lv] || 0, c:1 / 3, kind:'keigo3', ans:nm, ax:'keigo', mg:'炎狼ラン' });
+  });
+  (M.bunsetsu || []).forEach(x => {
+    add({ key:'mg:bs:' + x.s, cat:'bunsetsu_kankei', it:{ q:x.s.replace(/\//g, ''), parts:x.s.split('/') }, b:[-1.2, -1.2, -0.4, 0.4][x.lv] || 0, c:0, kind:'bunsetsu', ax:'bunpo', mg:'文節だるま落とし' });
+  });
+  if(typeof KT_PROBLEMS !== 'undefined' && Array.isArray(KT_PROBLEMS)){
+    KT_PROBLEMS.forEach(p => {
+      if(!p || !Array.isArray(p.chars) || !Array.isArray(p.order)) return;
+      add({ key:qKey('kanbun_yj', '読順:' + p.white), cat:'kanbun_yj', it:{ q:p.white, p, e:p.note }, b:ksKtB(p, 'yj'), c:0, kind:'yj', ax:'koten', mg:'読む順タップ' });
+      add({ key:qKey('kanbun_kt', '返点:' + p.white), cat:'kanbun_kt', it:{ q:p.white, p, e:p.note }, b:ksKtB(p, 'kt'), c:0, kind:'kt', ax:'koten', mg:'返り点をつける' });
+    });
+  }
+  KS_BANK = { byAxis, byKey, hand:null, nGuess };
   return KS_BANK;
 }
 // 手書き（しっかり診断の「漢字を書く力」）：漢検対策の書き取りの問題（2級までのすべての字）を借りる
@@ -139,6 +227,13 @@ function ksHandBank(){
 }
 function ksRestoreKK(lv){ try{ if(lv && typeof kdUse === 'function') kdUse(lv); }catch(e){} }
 
+// 出さないジャンル：「出題設定」で未習にしたもの ＋ スタート画面で外したもの（古典・活用）
+function ksExcluded(st, opts){
+  const ex = typeof notLearnedExcludedKeys === 'function' ? notLearnedExcludedKeys(st).slice() : [];
+  KS_OPTS.forEach(o => { if(opts && opts[o.k] === false) o.cats.forEach(c => { if(!ex.includes(c)) ex.push(c); }); });
+  return ex;
+}
+
 /* ---------- 推定（格子のEAP） ---------- */
 function ksP(a, e){ return e.c + (1 - e.c) / (1 + Math.exp(-(a - e.b))); }
 function ksPost(prior, sd, ans, extraLL){
@@ -163,7 +258,7 @@ function ksRecordLL(st, excluded){
     const r = st.q[key], e = B.byKey[key];
     if(!e || !r || !r.t || excluded.includes(e.cat)) return;
     const w = Math.min(r.t, KS_REC_ITEM_MAX) * KS_REC_W;
-    (items[e.ax] = items[e.ax] || []).push({ e, w, pc:r.c / r.t });
+    (items[e.ax] = items[e.ax] || []).push({ e:{ b:e.b, c:e.cRec != null ? e.cRec : e.c }, w, pc:r.c / r.t });   // ふだんは4択で解いているので、その当たりやすさで
   });
   KS_AXES.forEach(a => {
     const list = items[a.k] || [];
@@ -231,9 +326,11 @@ function ksShowStart(){
       <div class="card">
         <div class="ks-step">① あなたの学年は？ <span class="note">（問題の出発点を決めます）</span></div>
         <div class="ks-grades">${KS_GRADES.map(x => `<button class="ks-gbtn${x.g === g ? ' on' : ''}" onclick="ksPickGrade('${x.g}')">${x.nm}</button>`).join('')}</div>
-        <div class="ks-step" style="margin-top:12px">② コースをえらぼう</div>
+        <div class="ks-step" style="margin-top:12px">② 習ったものをえらぼう <span class="note">（まだ習っていないものは外してね）</span></div>
+        <div class="ks-opts">${KS_OPTS.map(o => `<label class="ks-opt${k.opts[o.k] ? ' on' : ''}"><input type="checkbox" ${k.opts[o.k] ? 'checked' : ''} onchange="ksSetOpt('${o.k}',this.checked)"><b>${ksE(o.nm)}</b><span class="note">${ksE(o.note)}</span></label>`).join('')}</div>
+        <div class="ks-step" style="margin-top:12px">③ コースをえらぼう</div>
         <div class="ks-courses">
-          <div class="ks-course quick" onclick="ksBegin('quick')" tabindex="0" id="ksQuickBtn"><b>⚡ お手軽診断</b><div>24問・約5分</div><div class="ks-cm">いまの8つの力を、ざっくり！</div><i>⚡</i></div>
+          <div class="ks-course quick" onclick="ksBegin('quick')" tabindex="0" id="ksQuickBtn"><b>⚡ お手軽診断</b><div>24問・約7分（手書きもあり）</div><div class="ks-cm">いまの8つの力を、ざっくり！</div><i>⚡</i></div>
           <div class="ks-course full" onclick="ksBegin('full')" tabindex="0"><b>🔍 しっかり診断</b><div>64問・約25分（手書きもあり）</div><div class="ks-cm">途中でやめても続きから。くわしく、正確に</div><i>🔍</i></div>
         </div>
         <p class="note">診断中は正解・不正解を出しません（本当の力を測るため）。わからない問題は「わからない」を押そう（当てずっぽうより、正確に測れます）。正解した分だけ、そのジャンルのレベルが上がります。${ksFine() ? '<br>⌨️ 数字キーで選んでEnter／何も選ばずにEnterで「わからない」' : ''}</p>
@@ -253,6 +350,10 @@ function ksPickGrade(g){
   const st = loadStats(); ksStore(st).grade = g; saveStats(st);
   document.querySelectorAll('.ks-gbtn').forEach(b => b.classList.toggle('on', b.getAttribute('onclick').indexOf(`'${g}'`) >= 0));
 }
+function ksSetOpt(key, on){
+  const st = loadStats(); ksStore(st).opts[key] = !!on; saveStats(st);
+  document.querySelectorAll('.ks-opt').forEach(l => { const i = l.querySelector('input'); l.classList.toggle('on', !!(i && i.checked)); });
+}
 function ksDropProgress(){
   if(!confirm('しっかり診断の続きを消して、はじめからにしますか？')) return;
   const st = loadStats(); ksStore(st).progress = null; saveStats(st); ksShowStart();
@@ -264,7 +365,8 @@ function ksBegin(kind){
   if(!k.grade){ alert('はじめに、①であなたの学年をえらんでください。'); return; }
   if(kind === 'full' && k.progress && !confirm('しっかり診断の続きがあります。はじめからやり直しますか？（続きは消えます）')) return;
   ksBuildBank();
-  const excluded = typeof notLearnedExcludedKeys === 'function' ? notLearnedExcludedKeys(st) : [];
+  const opts = Object.assign({}, k.opts);
+  const excluded = ksExcluded(st, opts);
   const last = k.results[k.results.length - 1];
   const start = last ? Math.max(-2, Math.min(3, last.theta)) : ksGradeV(k.grade);
   const C = KS_COURSE[kind];
@@ -272,7 +374,7 @@ function ksBegin(kind){
   const live = KS_AXES.filter(a => !off.includes(a.k)).map(a => a.k);
   const order = [];
   for(let r = 0; r < C.per; r++) order.push(...ksShuffle(live));
-  ksT = { kind, grade:k.grade, start, excluded, off, order, total:order.length, ans:[], used:new Set(), rec:ksRecordLL(st, excluded),
+  ksT = { kind, grade:k.grade, opts, start, excluded, off, order, total:order.length, ans:[], used:new Set(), rec:ksRecordLL(st, excluded),
           seen:k.seen, t0:Date.now(), lvups:{}, lvBlocked:0, mid:false, prevTheta:last ? last.theta : null };
   if(kind === 'full'){ k.progress = ksProgressOf(ksT); saveStats(st); }
   ksNext();
@@ -281,12 +383,12 @@ function ksAxisPool(ax, excluded, kind){
   const B = ksBuildBank();
   const C = KS_COURSE[kind];
   let list = (B.byAxis[ax] || []).filter(e => !excluded.includes(e.cat));
-  if(C.input !== 'all') list = list.filter(e => e.kind === 'choice' || (C.input === 'read' && e.ax === 'read'));
+  if(C.input !== 'all') list = list.filter(e => e.kind !== 'input' || (C.input === 'read' && e.ax === 'read'));   // お手軽は、入力で答えるのは読みだけ
   if(ax === 'write' && C.hand && ksHandReady()) list = list.concat(ksHandBank().filter(e => !excluded.includes(e.cat)));
   return list;
 }
 function ksProgressOf(T){
-  return { kind:T.kind, grade:T.grade, start:T.start, off:T.off, order:T.order, total:T.total, t0:T.t0, mid:T.mid, prevTheta:T.prevTheta,
+  return { kind:T.kind, grade:T.grade, opts:T.opts, start:T.start, off:T.off, order:T.order, total:T.total, t0:T.t0, mid:T.mid, prevTheta:T.prevTheta,
            lvups:T.lvups, ans:T.ans.map(r => ({ key:r.e.key, ok:r.ok, given:r.given, dk:!!r.dk })) };
 }
 function ksSaveProgress(){
@@ -298,9 +400,10 @@ function ksResume(){
   if(!P){ ksShowStart(); return; }
   const B = ksBuildBank();
   if(P.ans.some(r => r.key.indexOf('kk:') === 0)) ksHandBank();
-  const excluded = typeof notLearnedExcludedKeys === 'function' ? notLearnedExcludedKeys(st) : [];
+  const opts = P.opts || {};
+  const excluded = ksExcluded(st, opts);
   const ans = P.ans.map(r => B.byKey[r.key] ? { e:B.byKey[r.key], ok:r.ok, given:r.given, dk:r.dk } : null).filter(Boolean);
-  ksT = { kind:P.kind, grade:P.grade, start:P.start, excluded, off:P.off || [], order:P.order, total:P.total, ans, used:new Set(ans.map(r => r.e.key)),
+  ksT = { kind:P.kind, grade:P.grade, opts, start:P.start, excluded, off:P.off || [], order:P.order, total:P.total, ans, used:new Set(ans.map(r => r.e.key)),
           rec:ksRecordLL(st, excluded), seen:k.seen, t0:P.t0 || Date.now(), lvups:P.lvups || {}, lvBlocked:0, mid:!!P.mid, prevTheta:P.prevTheta };
   ksNext();
 }
@@ -317,9 +420,22 @@ function ksPick(ax){
     const hand = pool.filter(e => e.kind === 'hand'), other = pool.filter(e => e.kind !== 'hand');
     if(hand.length && other.length) pool = (nHand <= nW - nHand) ? hand : other;
   }
-  // 同じ力の中で、まだ出していないジャンルを先に
-  const usedCats = T.ans.filter(r => r.e.ax === ax).map(r => r.e.cat);
-  const fresh = pool.filter(e => !usedCats.includes(e.cat));
+  // ミニゲーム形式の問題を、1つの力で KS_MG_WANT 問まで（その力の2問目から）。古典では、読む順と返り点を1問ずつ
+  const axAns = T.ans.filter(r => r.e.ax === ax);
+  const mgPool = pool.filter(e => e.mg);
+  const mgUsed = axAns.filter(r => r.e.mg);
+  if(mgPool.length && mgUsed.length < (KS_MG_WANT[T.kind] || 1) && axAns.length >= 1){
+    pool = mgPool;
+    const kinds = mgUsed.map(r => r.e.kind), freshK = pool.filter(e => !kinds.includes(e.kind));
+    if(freshK.length) pool = freshK;
+  }else if(mgPool.length && mgUsed.length >= (KS_MG_WANT[T.kind] || 1)){
+    const rest = pool.filter(e => !e.mg); if(rest.length) pool = rest;
+  }
+  // 同じ力の中で、まだ出していないジャンルを先に（漢文の4択は最後）
+  const usedCats = axAns.map(r => r.e.cat);
+  let fresh = pool.filter(e => !usedCats.includes(e.cat));
+  const notLast = fresh.filter(e => !KS_CAT_LAST.includes(e.cat));
+  if(notLast.length) fresh = notLast;
   if(fresh.length) pool = fresh;
   // 前回の診断で出した問題・ふだん3回続けて正解している問題は、なるべく避ける
   const avoid = e => T.seen[e.key] || (st.q && st.q[e.key] && (st.q[e.key].k || 0) >= 3);
@@ -328,7 +444,7 @@ function ksPick(ax){
   // いまの見立てにいちばん近い難しさ（正解の確率がほぼ半分）。はじめの1周は少しばらす
   const est = ksEstimate(T);
   let target = est.axes[ax].v != null ? est.axes[ax].v : est.theta;
-  if(T.ans.filter(r => r.e.ax === ax).length === 0) target += (Math.random() - 0.5);
+  if(axAns.length === 0) target += (Math.random() - 0.5);
   const near = pool.map(e => ({ e, d:Math.abs(e.b - target) + Math.random() * 0.15 })).sort((a, b) => a.d - b.d).slice(0, 6);
   return near[Math.floor(Math.random() * near.length)].e;
 }
@@ -353,7 +469,7 @@ function ksNext(){
     const p = need ? got / need : 0;
     return `<span class="ks-pgem${a.k === e.ax ? ' cur' : ''}${T.off.includes(a.k) ? ' off' : ''}" style="--c:${a.c};--p:${Math.round(p * 100)}%" title="${ksE(a.nm)}"><i></i></span>`;
   }).join('');
-  const catName = e.kind === 'hand' ? '書き取り（手書き）' : ((CATS[e.cat] && CATS[e.cat].name) || '');
+  const catName = e.kind === 'hand' ? '書き取り（手書き）' : e.mg ? e.mg : ksCatLabel(e.cat);
   screen.innerHTML = `
     <div class="ks-bar"><span>${C.icon} ${C.name}　<b>${n + 1}</b>／${T.total}</span><button class="ks-quit" onclick="ksQuit()">中断</button></div>
     <div class="ks-prog"><i style="width:${n / T.total * 100}%"></i></div>
@@ -379,6 +495,14 @@ function ksNext(){
         onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();ksSubmitInput();}">
       <button class="btn inline" onclick="ksSubmitInput()">決定</button></div>`;
     setTimeout(() => { const el = document.getElementById('ksIn'); if(el) try{ el.focus(); }catch(x){} }, 30);
+  }else if(e.kind === 'pos10' || e.kind === 'keigo3'){
+    ksRenderLabels(e, body);
+  }else if(e.kind === 'bunsetsu'){
+    T.cuts = new Set(); ksRenderBunsetsu();
+  }else if(e.kind === 'yj'){
+    T.taps = []; ksRenderYj();
+  }else if(e.kind === 'kt'){
+    T.kmarks = e.it.p.chars.map(() => ''); T.kpick = null; ksRenderKt();
   }else{
     T.order2 = ksShuffle(it.c.map((_, i) => i));
     body.innerHTML = `${subInstructionHtml(e.cat, it)}${kanbunBoxHtml(it.kb)}
@@ -389,6 +513,108 @@ function ksNext(){
     if(typeof setupChoiceKeys === 'function') setupChoiceKeys(pos => ksChoose(T.order2[pos]), it.c.length);
   }
   window.scrollTo(0, 0);
+}
+/* ---------- ミニゲーム形式などの問題 ---------- */
+const KS_PUNCT = /[、。，．！？!?」』）)]/;
+// 【　】や［　］の部分に印をつける
+function ksMarkBr(s){ return ksE(s).replace(/【([^】]*)】|\[([^\]]*)\]/g, (m, a, b) => `<mark class="tech-mark">${a != null ? a : b}</mark>`); }
+// 品詞（10品詞）・敬語の種類（3つ）：決まったボタンから選ぶ
+function ksLabelsOf(e){ return e.kind === 'pos10' ? KS_POS10 : KS_KEIGO3.map(x => x[1]); }
+function ksRenderLabels(e, body){
+  const it = e.it, L = ksLabelsOf(e);
+  let head;
+  if(e.mg === '品詞でGO!') head = `<div class="ks-inst">【　】の言葉の品詞は、どれ？</div><div class="q-text">${ksMarkBr(it.q)}</div>`;
+  else if(e.mg === '炎狼ラン') head = `<div class="ks-inst">${/\[/.test(it.q) ? '［　］の言葉は' : 'この言葉は'}、尊敬語・謙譲語・丁寧語のどれ？</div>${it.pre ? `<div class="note">${ksE(it.pre)}</div>` : ''}<div class="q-text">${ksMarkBr(it.q)}</div>`;
+  else head = `${subInstructionHtml(e.cat, it)}${kanbunBoxHtml(it.kb)}<div class="q-text">${markQuestionHtml(it.q)}</div>`;
+  body.innerHTML = `${head}<div class="choices ks-labels ${e.kind}">${L.map((x, i) => `<button class="choice" onclick="ksChooseLabel(${i})"><span class="choice-num">${i < 9 ? i + 1 : 0}</span>${ksE(x)}</button>`).join('')}</div>`;
+  if(typeof setupChoiceKeys === 'function') setupChoiceKeys(pos => ksChooseLabel(pos), L.length);
+}
+function ksChooseLabel(i){
+  const T = ksT; if(!T || !T.cur || T.busy || (T.cur.kind !== 'pos10' && T.cur.kind !== 'keigo3')) return;
+  const v = ksLabelsOf(T.cur)[i]; if(v == null) return;
+  ksAnswered(v === T.cur.ans, v);
+}
+// 文節に区切る（文節だるま落とし）：字と字の間をタップ
+function ksRenderBunsetsu(){
+  const T = ksT, e = T.cur, chars = [...e.it.q];
+  const body = document.getElementById('ksBody'); if(!body) return;
+  body.innerHTML = `<div class="ks-inst">文節に区切ろう。区切るところ（字と字の間）をタップしてね。</div>
+    <div class="ks-bs">${chars.map((ch, i) => {
+      // 「、」「。」などの前には区切りを置かない（前の字といっしょに折り返す）
+      const punctNext = i < chars.length - 1 && KS_PUNCT.test(chars[i + 1]);
+      const gap = i < chars.length - 1 && !punctNext ? `<button class="ks-bs-gap${T.cuts.has(i) ? ' on' : ''}" onclick="ksBsTap(${i})" aria-label="ここで区切る"><i></i></button>` : '';
+      return (KS_PUNCT.test(ch) ? '' : '<span class="ks-bs-u">') + `<span class="ks-bs-ch">${ksE(ch)}</span>` + (punctNext ? '' : '</span>') + gap;
+    }).join('')}</div>
+    <div class="btn-row"><button class="btn" onclick="ksSubmitBunsetsu()">決定</button></div>`;
+}
+function ksBsTap(i){ const T = ksT; if(!T || !T.cur || T.busy) return; T.cuts.has(i) ? T.cuts.delete(i) : T.cuts.add(i); ksRenderBunsetsu(); }
+function ksSubmitBunsetsu(){
+  const T = ksT; if(!T || !T.cur || T.busy || T.cur.kind !== 'bunsetsu') return;
+  if(!T.cuts.size){ ksDontKnow(); return; }
+  const parts = T.cur.it.parts, right = new Set(); let n = 0;
+  parts.slice(0, -1).forEach(x => { n += [...x].length; right.add(n - 1); });
+  const ok = right.size === T.cuts.size && [...T.cuts].every(i => right.has(i));
+  const chars = [...T.cur.it.q];
+  ksAnswered(ok, chars.map((ch, i) => ch + (T.cuts.has(i) ? '／' : '')).join(''));
+}
+// 漢文の字を縦に並べる（返り点は左下、送り仮名は右下）。mode：'yj' 返り点つき・字をタップ ／ 'kt' 返り点の枠をタップ ／ 'show' 見るだけ
+function ksKbHtml(p, mode, T){
+  const num = {}; if(mode === 'yj') (T.taps || []).forEach((ci, j) => num[ci] = j + 1);
+  return `<div class="ks-kb">${p.chars.map((c, i) => {
+    const mk = mode === 'kt' ? T.kmarks[i] : (c.mark || '');
+    const markHtml = mode === 'kt'
+      ? `<button class="ks-kslot${mk ? ' on' : ''}" onclick="ksKtSlot(${i})" aria-label="返り点の枠">${mk ? ktMarkInner(mk) : ''}</button>`
+      : (mk ? `<span class="ks-kmark">${ktMarkInner(mk)}</span>` : '');
+    const inner = `<span class="ks-kch">${ksE(c.ch)}</span>${c.okuri ? `<span class="ks-kok">${ksE(c.okuri)}</span>` : ''}${markHtml}${num[i] ? `<span class="ks-knum">${num[i]}</span>` : ''}`;
+    return mode === 'yj' ? `<button class="ks-kc tap${num[i] ? ' on' : ''}" onclick="ksYjTap(${i})">${inner}</button>` : `<div class="ks-kc">${inner}</div>`;
+  }).join('')}</div>`;
+}
+function ksRenderYj(){
+  const T = ksT, p = T.cur.it.p;
+  const body = document.getElementById('ksBody'); if(!body) return;
+  body.innerHTML = `<div class="ks-inst">返り点と送り仮名にしたがって、読む順に字をタップしよう。</div>
+    ${ksKbHtml(p, 'yj', T)}
+    <div class="btn-row"><button class="btn secondary" onclick="ksYjUndo()">1つもどす</button><button class="btn" onclick="ksSubmitYj()">決定</button></div>`;
+}
+function ksYjTap(i){ const T = ksT; if(!T || !T.cur || T.busy) return; if(T.taps.includes(i)) return; T.taps.push(i); ksRenderYj(); }
+function ksYjUndo(){ const T = ksT; if(!T || !T.cur || T.busy) return; T.taps.pop(); ksRenderYj(); }
+function ksSubmitYj(){
+  const T = ksT; if(!T || !T.cur || T.busy || T.cur.kind !== 'yj') return;
+  if(!T.taps.length){ ksDontKnow(); return; }
+  const p = T.cur.it.p;
+  const ok = T.taps.length === p.order.length && T.taps.every((ci, j) => ci === p.order[j]);
+  ksAnswered(ok, T.taps.map(ci => p.chars[ci].ch).join('→'));
+}
+function ksKtPalette(p){
+  const base = (typeof KT_BASELINE_MARKS !== 'undefined' ? KT_BASELINE_MARKS : ['レ', '一', '二']).concat(p.extra || []);
+  const pal = []; base.forEach(m => { if(!pal.includes(m)) pal.push(m); });
+  if(!pal.includes('一レ')) pal.push('一レ');                       // 答えのヒントにならないよう、「一レ」はいつも出す
+  if(pal.includes('上') && !pal.includes('上レ')) pal.push('上レ');
+  return pal;
+}
+function ksRenderKt(){
+  const T = ksT, p = T.cur.it.p;
+  const body = document.getElementById('ksBody'); if(!body) return;
+  const kd = typeof ktRuby === 'function' ? ktRuby(p.kudashi) : ksE(p.kudashi);
+  body.innerHTML = `<div class="ks-inst">書き下し文のとおりに読めるように、返り点をつけよう。<br><span class="note">記号をえらんでから、字の左下の枠をタップ（もう一度タップで消える）</span></div>
+    <div class="ks-kd">書き下し文：<b>${kd}</b></div>
+    <div class="ks-ktwrap">${ksKbHtml(p, 'kt', T)}
+      <div class="ks-kpal">${ksKtPalette(p).map(m => `<button class="ks-kchip${T.kpick === m ? ' on' : ''}" onclick="ksKtPick('${m}')">${ktMarkInner(m)}</button>`).join('')}</div></div>
+    <div class="btn-row"><button class="btn" onclick="ksSubmitKt()">決定</button></div>`;
+}
+function ksKtPick(m){ const T = ksT; if(!T || !T.cur || T.busy) return; T.kpick = T.kpick === m ? null : m; ksRenderKt(); }
+function ksKtSlot(i){
+  const T = ksT; if(!T || !T.cur || T.busy) return;
+  if(T.kmarks[i] && (!T.kpick || T.kmarks[i] === T.kpick)) T.kmarks[i] = '';
+  else if(T.kpick) T.kmarks[i] = T.kpick;
+  ksRenderKt();
+}
+function ksSubmitKt(){
+  const T = ksT; if(!T || !T.cur || T.busy || T.cur.kind !== 'kt') return;
+  if(!T.kmarks.some(Boolean)){ ksDontKnow(); return; }
+  const p = T.cur.it.p;
+  const ok = p.chars.every((c, i) => (c.mark || '') === (T.kmarks[i] || ''));
+  ksAnswered(ok, p.chars.map((c, i) => c.ch + (T.kmarks[i] ? '〔' + T.kmarks[i] + '〕' : '')).join(''));
 }
 function ksChoose(oi){
   const T = ksT; if(!T || !T.cur || T.cur.kind !== 'choice' || T.busy) return;
@@ -428,7 +654,7 @@ function ksAnswered(ok, given, dk){
   if(e.kind === 'hand') ksRestoreKK((loadStats().kankenLv) || '3');
   // 結晶がキラッと光ってから次へ
   const g = document.querySelector('.ks-pgem.cur'); if(g){ g.classList.add('flash'); g.style.setProperty('--p', Math.min(100, (T.ans.filter(r => r.e.ax === e.ax).length / T.order.filter(x => x === e.ax).length) * 100) + '%'); }
-  document.querySelectorAll('#ksQ .choice').forEach(b => b.disabled = true);
+  document.querySelectorAll('#ksQ .choice, #ksQ .ks-bs-gap, #ksQ .ks-kc.tap, #ksQ .ks-kslot, #ksQ .ks-kchip, #ksQ .btn').forEach(b => b.disabled = true);
   setTimeout(() => { T.busy = false; T.cur = null; ksNext(); }, e.kind === 'hand' ? 350 : 260);
 }
 function ksLevelUp(cat, T){
@@ -485,7 +711,7 @@ function ksFinish(){
   const est = ksEstimate(T);
   const cats = {};
   T.ans.forEach(r => { const c = cats[r.e.cat] = cats[r.e.cat] || [0, 0]; c[1]++; if(r.ok) c[0]++; });
-  const res = { date:Date.now(), kind:T.kind, grade:T.grade, theta:est.theta, se:est.se, power:ksPower(est.theta), axes:est.axes, cats, lvups:T.lvups, n:T.ans.length };
+  const res = { date:Date.now(), kind:T.kind, grade:T.grade, opts:T.opts, theta:est.theta, se:est.se, power:ksPower(est.theta), axes:est.axes, cats, lvups:T.lvups, n:T.ans.length };
   res.type = ksTypeOf(res).id;
   const st = loadStats(), k = ksStore(st);
   const isNewType = res.type !== 'none' && !k.types.includes(res.type);
@@ -556,9 +782,11 @@ function ksWeakCat(res, ax, qs){
   }
   return A.cats.find(c => !excluded.includes(c) && CATS[c]) || null;
 }
-function ksCatLabel(c){ return c === '__hand' ? '書き取り（手書き）' : ((CATS[c] && CATS[c].name) || c); }
+function ksCatLabel(c){ return c === '__hand' ? '書き取り（手書き）' : KS_CAT_LABEL[c] || ((typeof CATS !== 'undefined' && CATS[c] && CATS[c].name) || (typeof kkGenreName === 'function' ? kkGenreName(c) : c)); }
 function ksGoTrain(c){
   if(c === '__hand'){ if(typeof startKanjiWriteStroke === 'function') startKanjiWriteStroke('exam'); return; }
+  if(c === 'kanbun_kt' && typeof ktStart === 'function'){ ktStart(); return; }
+  if(c === 'kanbun_yj' && typeof yjStart === 'function'){ yjStart(); return; }
   if(typeof startQuiz === 'function') startQuiz(c);
 }
 function ksComment(res, prev){
@@ -591,7 +819,7 @@ function ksShowResult(idx, opt){
   const weak = sorted.slice(0, Math.min(2, Math.max(0, sorted.length - 1)));
   const best = sorted[sorted.length - 1];
   const gName = (KS_GRADES.find(x => x.g === res.grade) || {}).nm || '';
-  const lvTxt = Object.keys(res.lvups || {}).map(c => `${ksE((CATS[c] && CATS[c].name) || (typeof kkGenreName === 'function' ? kkGenreName(c) : c))} ＋${res.lvups[c]}`).join('、');
+  const lvTxt = Object.keys(res.lvups || {}).map(c => `${ksE(ksCatLabel(c))} ＋${res.lvups[c]}`).join('、');
   const B = ksBuildBank();
   if(qs.some(q => q.key.indexOf('kk:') === 0)) ksHandBank();
   screen.innerHTML = `
@@ -658,7 +886,7 @@ function ksCardHtml(a, res, prev, myG, qs, B){
   const x = res.axes[a.k];
   if(!x || x.v == null){
     return `<div class="ks-ac off" id="ks-ac-${a.k}" style="--c:#bbb"><div class="ks-top"><span class="ks-ic">${a.ic}</span><span class="ks-nm">${ksE(a.nm)}</span><span class="ks-medal r-none">―</span></div>
-      <div class="note">未計測です。${res.kind ? '「出題設定」で、まだ習っていないことになっているジャンルだけの力です。' : ''}</div></div>`;
+      <div class="note">未計測です。${a.k === 'koten' && res.opts && res.opts.koten === false ? '今回は「古典をふくむ」を外して受けました。' : '「出題設定」で、まだ習っていないことになっているジャンルだけの力です。'}</div></div>`;
   }
   const r = ksRank(x.v);
   const p = prev && prev.axes[a.k] && prev.axes[a.k].v != null ? prev.axes[a.k].v : null;
@@ -692,9 +920,13 @@ function ksShowReview(){
     const it = e.it, A = KS_AX[e.ax];
     let qHtml, ans;
     if(e.kind === 'hand'){ qHtml = it.html || ksE(it.word || ''); ans = it.ansText || it.target; }
+    else if(e.kind === 'pos10' || e.kind === 'keigo3'){ qHtml = (it.pre ? ksE(it.pre) + ' ' : '') + (e.mg ? ksMarkBr(it.q) : markQuestionHtml(it.q)); ans = e.ans; }
+    else if(e.kind === 'bunsetsu'){ qHtml = '文節に区切る：' + ksE(it.q); ans = it.parts.join('／'); }
+    else if(e.kind === 'yj'){ qHtml = '読む順：' + ksKbHtml(it.p, 'show'); ans = it.p.order.map(ci => it.p.chars[ci].ch).join('→') + '（' + it.p.kudashi.replace(/\([^)]*\)/g, '') + '）'; }
+    else if(e.kind === 'kt'){ qHtml = '返り点をつける：' + ksE(it.p.kudashi.replace(/\([^)]*\)/g, '')); ans = it.p.chars.map(c => c.ch + (c.mark ? '〔' + c.mark + '〕' : '')).join(''); }
     else{ qHtml = markQuestionHtml(it.q); ans = e.kind === 'choice' ? it.c[it.a] : it.ans.join('／'); }
-    const ex = it.e ? (typeof explHtml === 'function' && e.kind !== 'hand' ? explHtml(it.e) : ksE(it.e)) : '';
-    return `<li class="${q.ok ? 'ok' : 'ng'}"><div class="ks-rvh"><b>${q.ok ? '○' : '×'}</b> ${i + 1}．<span style="color:${A.c}">${A.ic}</span> <span class="note">${ksE(e.kind === 'hand' ? '書き取り（手書き）' : (CATS[e.cat] && CATS[e.cat].name) || '')}</span></div>
+    const ex = it.e ? (typeof explHtml === 'function' && e.kind !== 'hand' && !e.mg ? explHtml(it.e) : ksE(it.e)) : '';
+    return `<li class="${q.ok ? 'ok' : 'ng'}"><div class="ks-rvh"><b>${q.ok ? '○' : '×'}</b> ${i + 1}．<span style="color:${A.c}">${A.ic}</span> <span class="note">${ksE(e.kind === 'hand' ? '書き取り（手書き）' : e.mg || ksCatLabel(e.cat))}</span></div>
       <div class="ks-rvq">${qHtml}</div>
       <div class="ks-rva">正解：<b>${ksE(ans)}</b>${q.ok ? '' : `　あなたの答え：${ksE(q.given || '')}`}</div>
       ${ex ? `<details><summary>解説</summary><div class="ks-rve">${ex}</div></details>` : ''}</li>`;
@@ -732,11 +964,13 @@ function ksShowHistory(){
 /* ---------- キーボード：何も選ばずにEnterで「わからない」（数字キーで選ぶのは本体の setupChoiceKeys） ---------- */
 document.addEventListener('keydown', e => {
   if(!ksT || !ksT.cur || ksT.busy || e.defaultPrevented || e.isComposing) return;
-  if(e.key !== 'Enter' || !document.getElementById('ksQ')) return;
+  if(!document.getElementById('ksQ')) return;
+  if(e.key === '0' && ksT.cur.kind === 'pos10' && typeof selectChoiceVisual === 'function'){ e.preventDefault(); selectChoiceVisual(9); return; }   // 10個目（助詞）は0キー
+  if(e.key !== 'Enter') return;
   if(document.querySelector('.kk-q')) return;                 // 手書きの問題は漢検対策のキー操作にまかせる
   const t = e.target;
   if(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'BUTTON')) return;
-  if(ksT.cur.kind === 'choice' && (typeof choiceKeySelected === 'undefined' || choiceKeySelected === null)){ e.preventDefault(); ksDontKnow(); }
+  if(['choice', 'pos10', 'keigo3'].includes(ksT.cur.kind) && (typeof choiceKeySelected === 'undefined' || choiceKeySelected === null)){ e.preventDefault(); ksDontKnow(); }
 });
 
 /* ---------- 見た目 ---------- */
@@ -845,16 +1079,49 @@ function ksInjectCss(){
   svg.ks-hist{width:100%;max-width:520px;height:auto;display:block;margin:0 auto;}
   .ks-hlist{padding-left:1.2em;font-size:.9rem;} .ks-hlist li{cursor:pointer;margin:4px 0;}
   .ks-mid .btn-row{justify-content:center;}
+  .ks-opts{display:flex;flex-wrap:wrap;gap:8px;}
+  .ks-opt{display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:12px;border:1px solid var(--line);background:#fff;cursor:pointer;}
+  .ks-opt.on{border-color:#3b2f6b;background:#f1edfa;}
+  .ks-opt .note{margin-left:2px;}
+  .ks-inst{font-weight:bold;margin:2px 0 8px;}
+  .ks-labels.pos10{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;}
+  .ks-labels.keigo3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
+  .ks-labels .choice{justify-content:center;text-align:center;}
+  .ks-bs{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;font-size:1.6rem;line-height:1;margin:14px 0;row-gap:12px;}
+  .ks-bs-ch{padding:4px 0;} .ks-bs-u{white-space:nowrap;display:inline-flex;align-items:center;}
+  .ks-bs-gap{width:22px;height:46px;border:none;background:none;cursor:pointer;position:relative;padding:0;}
+  .ks-bs-gap i{position:absolute;left:50%;top:6px;bottom:6px;width:2px;margin-left:-1px;background:#ddd;border-radius:2px;}
+  .ks-bs-gap:hover i{background:#aab;}
+  .ks-bs-gap.on i{width:4px;margin-left:-2px;top:0;bottom:0;background:#c0392b;}
+  .ks-kb{display:flex;flex-direction:column;align-items:center;gap:4px;margin:10px auto;}
+  .ks-kc{position:relative;width:4.4rem;height:3.6rem;display:flex;align-items:center;justify-content:center;border:none;background:none;font:inherit;padding:0;}
+  .ks-kc.tap{cursor:pointer;border:1px dashed #ccc;border-radius:10px;background:#fff;}
+  .ks-kc.tap.on{background:#fff4d6;border-color:#e0a800;}
+  .ks-kch{font-size:2rem;font-family:serif;}
+  .ks-kok{position:absolute;left:calc(50% + 1.05rem);top:1.55rem;font-size:.7rem;line-height:1;writing-mode:vertical-rl;color:#333;}
+  .ks-kmark{position:absolute;left:.35rem;bottom:.05rem;font-size:.85rem;color:#c0392b;font-weight:bold;}
+  .ks-kslot{position:absolute;left:.1rem;bottom:0;width:1.5rem;height:1.5rem;border:1.5px dashed #c0392b;border-radius:5px;background:#fff;color:#c0392b;font-weight:bold;font-size:.8rem;cursor:pointer;padding:0;line-height:1;}
+  .ks-kslot.on{border-style:solid;background:#fdecea;}
+  .ks-knum{position:absolute;left:-.55rem;top:-.35rem;background:#e0a800;color:#fff;border-radius:50%;width:1.3rem;height:1.3rem;font-size:.75rem;display:grid;place-items:center;font-weight:bold;}
+  .ks-kd{text-align:center;margin:4px 0;}
+  .ks-ktwrap{display:flex;justify-content:center;align-items:flex-start;gap:18px;}
+  .ks-kpal{display:flex;flex-direction:column;gap:6px;margin-top:10px;}
+  .ks-kchip{min-width:2.6rem;height:2.4rem;border:2px solid #c0392b;border-radius:10px;background:#fff;color:#c0392b;font-weight:bold;font-size:1rem;cursor:pointer;}
+  .ks-kchip.on{background:#c0392b;color:#fff;}
+  .ks-rvq .ks-kb{flex-direction:row;justify-content:flex-start;margin:4px 0;} .ks-rvq .ks-kc{width:3rem;height:2.6rem;} .ks-rvq .ks-kch{font-size:1.4rem;}
   @media (max-width:560px){
     .ks-courses,.ks-grow,.ks-abil{grid-template-columns:1fr;}
     svg.ks-radar{max-width:none;} .ks-power{font-size:3.3rem;} .ks-tname{font-size:1.25rem;}
     .ks-pgems{gap:7px;} .ks-pgem{width:18px;height:18px;}
+    .ks-labels.pos10{grid-template-columns:repeat(2,1fr);}
   }`;
   document.head.appendChild(s);
 }
 
 /* 本体から呼ぶもの */
-window.ksCurrent = () => (ksT && ksT.cur) ? { kind:ksT.cur.kind, b:ksT.cur.b, ax:ksT.cur.ax, a:ksT.cur.it.a, ans:ksT.cur.it.ans } : null;   // 動作確認用（今の問題の情報を読むだけ）
+window.ksCurrent = () => (ksT && ksT.cur) ? { kind:ksT.cur.kind, b:ksT.cur.b, ax:ksT.cur.ax, cat:ksT.cur.cat, a:ksT.cur.it.a, ans:ksT.cur.kind === 'input' ? ksT.cur.it.ans : ksT.cur.ans, parts:ksT.cur.it.parts, p:ksT.cur.it.p } : null;
+window.ksBankInfo = () => { const B = ksBuildBank(); const o = { nGuess:B.nGuess }; KS_AXES.forEach(a => { o[a.k] = {}; B.byAxis[a.k].forEach(e => { const k = e.mg || e.kind; o[a.k][k] = (o[a.k][k] || 0) + 1; }); }); return o; };   // 動作確認用（今の問題の情報を読むだけ）
 Object.assign(window, { ksShowStart, ksPickGrade, ksDropProgress, ksBegin, ksResume, ksChoose, ksSubmitInput, ksDontKnow, ksQuit,
-  ksNext, ksShowResult, ksShowReview, ksShowHistory, ksJumpCard, ksGoTrain, KS_AXES });
+  ksNext, ksShowResult, ksShowReview, ksShowHistory, ksJumpCard, ksGoTrain, KS_AXES,
+  ksSetOpt, ksChooseLabel, ksBsTap, ksSubmitBunsetsu, ksYjTap, ksYjUndo, ksSubmitYj, ksKtPick, ksKtSlot, ksSubmitKt });
 })();
