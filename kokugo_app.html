@@ -302,6 +302,23 @@
      .choices-kanbun-rowを付与し、横に並べて折り返す（教員の指摘、2026-08-04）。 */
   .choices.choices-kanbun-row{ flex-direction:row; flex-wrap:wrap; }
   .choices.choices-kanbun-row .choice{ flex:0 0 auto; }
+  /* 漢詩の縦書き（markQuestionHtml が「」の中の漢詩を見つけて組む。ver16.07） */
+  .kanshi-wrap{display:block; text-align:center; margin:10px 0 12px; white-space:normal;}
+  .kanshi-v{display:inline-block; writing-mode:vertical-rl; text-align:start; font-family:"Yu Mincho","YuMincho","Hiragino Mincho ProN","MS Mincho",serif;
+    font-size:1.35rem; font-weight:bold; line-height:1.75; letter-spacing:.14em; padding:12px 14px; max-width:100%; overflow-x:auto; border:1px solid var(--line); border-radius:10px; background:#fffdf6; color:#222;}
+  .kanshi-t{font-size:1.05rem; padding-inline-start:.4em; margin-inline-start:0; letter-spacing:.1em;}
+  .kanshi-a{font-size:.9rem; text-align:end; margin-inline-end:.6em; letter-spacing:.1em; color:#555;}
+  .kanshi-l{padding-inline-start:1.6em; white-space:nowrap;}
+  .kanshi-t,.kanshi-a{white-space:nowrap;}
+  /* 文節・単語に区切る問題の縦書き（ver16.07） */
+  .vt-wrap{display:block; text-align:center; white-space:normal; margin:4px 0;}
+  .vt-box{display:inline-block; writing-mode:vertical-rl; text-align:start; font-size:1.3rem; letter-spacing:.12em; line-height:1.6; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:#fffdf6;}
+  .choices.choices-vsplit{flex-direction:row-reverse; flex-wrap:wrap; justify-content:center; align-items:flex-start;}
+  .choices.choices-vsplit .choice{flex:0 0 auto; display:flex; flex-direction:column; align-items:center; gap:8px; padding:10px 12px; text-align:center;}
+  .choices.choices-vsplit .choice .choice-num{margin-right:0;}
+  .vt-choice{writing-mode:vertical-rl; font-size:1.2rem; letter-spacing:.1em; line-height:1.5;}
+  .vsep{display:inline-block; width:1.15em; height:.7em; position:relative; vertical-align:middle;}
+  .vsep::after{content:""; position:absolute; left:0; right:0; top:50%; height:2px; margin-top:-1px; background:#c0392b; border-radius:2px;}
   .choice{
     text-align:left; background:var(--card); border:2px solid var(--line);
     border-radius:10px; padding:12px 16px; font-size:.98rem; cursor:pointer;
@@ -5088,7 +5105,7 @@
 <body>
 <div id="app">
   <header>
-    <h1>知識ドリル<span>DX</span><span class="ver-tag">ver16.06</span></h1>
+    <h1>知識ドリル<span>DX</span><span class="ver-tag">ver16.07</span></h1>
     <div class="header-actions">
       <button class="home-btn" onclick="showHelp()">📖 せつめい</button>
       <button class="home-btn" onclick="showHome()">ホームへ</button>
@@ -5248,6 +5265,7 @@ function kanbunMiniHtml(kb){
 /* it.ckbの白文が長い（9〜11字など）問題は、選択肢を縦書きのまま縦に4つ積むと画面が
    非常に長くなるため、横に並べて折り返す専用クラスを付与する（教員の指摘、2026-08-04）。 */
 function choicesClass(it){
+  if(isSplitItem(it)) return " choices-vsplit";
   return (it.ckb && it.ckb[0] && it.ckb[0].length >= 7) ? " choices-kanbun-row" : "";
 }
 
@@ -6650,6 +6668,12 @@ function loadStats(){
           const from = st.q[qKey("hyougen", it.q)], to = qKey("inbun", it.q);
           if(from && !st.q[to]) st.q[to] = JSON.parse(JSON.stringify(from));
         });
+        /* ver16.07：漢詩を縦書きで見せるため、詩を文の中に書いていた漢文の問題5問の問題文を、詩を別の行に出す形に直した。
+           問題ごとの記録は問題文から作る鍵についているので、古い問題文の記録を新しい問題文へ写す（新しい側が空のときだけ） */
+        KANSHI_Q_RENAME.forEach(([o, n]) => {
+          const from = st.q[qKey("kanbun", o)], to = qKey("kanbun", n);
+          if(from && !st.q[to]) st.q[to] = JSON.parse(JSON.stringify(from));
+        });
         /* 転生の種の監査（2026-10-15〜、auditRebirthSeeds参照）。ありえない所持数なら0にして
            st.cheatLogに記録し、その場で保存する（読み込むたびに同じ記録が増えないように）。
            ミニゲーム経由のログイン報酬（mgSyncFromMinigames）より前に見る。 */
@@ -6994,12 +7018,52 @@ function explHtml(s){
 }
 /* 問題文中の《…》を、太字＋下線の強調表示に変換する（表現技法などで、該当箇所を示すのに使う）。
    《》を含まない通常の問題文は、esc(q)と同じ結果になる（安全に共通で使える）。 */
-function markQuestionHtml(q){
-  return String(q).split(/(《[^》]*》)/).map(part => {
+function markQuestionHtmlPart(s){
+  return String(s).split(/(《[^》]*》)/).map(part => {
     const m = part.match(/^《([^》]*)》$/);
     if(m) return `<mark class="tech-mark">${esc(m[1])}</mark>`;
     return esc(part);
   }).join("");
+}
+/* 漢詩の縦書き（ver16.07、教員の指示「横書きでは分かりづらい。本当の漢詩のように縦書きで」）。
+   問題文の中の「床前明月光\n疑是地上霜\n…」のように、漢字だけの同じ字数（5字か7字）の行が4行か8行、「」でくくられている部分を、
+   縦書きの詩にして見せる。すぐ後ろに（作者「題」）があれば、題と作者も詩の右側に縦に入れる。 */
+const KANSHI_RE = /\n?「([\u4E00-\u9FFF々]{5,7}(?:\n[\u4E00-\u9FFF々]{5,7}){3,7})」(?:（([^（）「」\n]{1,8})「([^「」\n]{1,20})」）)?\n?/g;
+function kanshiBlockHtml(lines, author, title){
+  const head = title ? `<div class="kanshi-t">${esc(title)}</div><div class="kanshi-a">${esc(author)}</div>` : "";
+  return `<div class="kanshi-wrap"><div class="kanshi-v">${head}${lines.map(l => `<div class="kanshi-l">${esc(l)}</div>`).join("")}</div></div>`;
+}
+function markQuestionHtml(q){
+  q = String(q);
+  let out = "", last = 0, m;
+  KANSHI_RE.lastIndex = 0;
+  while((m = KANSHI_RE.exec(q))){
+    const lines = m[1].split("\n");
+    if(!(lines.length === 4 || lines.length === 8) || lines.some(l => l.length !== lines[0].length) || !(lines[0].length === 5 || lines[0].length === 7)) continue;
+    out += markQuestionHtmlPart(q.slice(last, m.index)) + kanshiBlockHtml(lines, m[2], m[3]);
+    last = m.index + m[0].length;
+  }
+  return out + markQuestionHtmlPart(q.slice(last));
+}
+const KANSHI_Q_RENAME = [
+  ["李白の「静夜思」（床前明月光、疑是地上霜、挙頭望明月、低頭思故郷）は、漢詩の形式として何と呼ばれるか。","次の漢詩は、漢詩の形式として何と呼ばれるか。\n「床前明月光\n疑是地上霜\n挙頭望明月\n低頭思故郷」（李白「静夜思」）"],
+  ["李白の「早発白帝城」（朝辞白帝彩雲間、千里江陵一日還、両岸猿声啼不住、軽舟已過万重山）は、漢詩の形式として何と呼ばれるか。","次の漢詩は、漢詩の形式として何と呼ばれるか。\n「朝辞白帝彩雲間\n千里江陵一日還\n両岸猿声啼不住\n軽舟已過万重山」（李白「早発白帝城」）"],
+  ["杜甫の「春望」（国破山河在、城春草木深、…渾欲不勝簪、全8行・一行5字）は、漢詩の形式として何と呼ばれるか。","次の漢詩は、漢詩の形式として何と呼ばれるか。\n「国破山河在\n城春草木深\n感時花濺涙\n恨別鳥驚心\n烽火連三月\n家書抵万金\n白頭掻更短\n渾欲不勝簪」（杜甫「春望」）"],
+  ["杜甫の「登高」（風急天高猿嘯哀、…潦倒新停濁酒杯、全8行・一行7字）は、漢詩の形式として何と呼ばれるか。","次の漢詩は、漢詩の形式として何と呼ばれるか。\n「風急天高猿嘯哀\n渚清沙白鳥飛回\n無辺落木蕭蕭下\n不尽長江滾滾来\n万里悲秋常作客\n百年多病独登台\n艱難苦恨繁霜鬢\n潦倒新停濁酒杯」（杜甫「登高」）"],
+  ["杜甫の「春望」\n（国破山河在／城春草木深／感時花濺涙／恨別鳥驚心／烽火連三月／家書抵万金／白頭掻更短／渾欲不勝簪）\nは五言律詩である。押韻について正しい説明はどれか。","杜甫の「春望」\n「国破山河在\n城春草木深\n感時花濺涙\n恨別鳥驚心\n烽火連三月\n家書抵万金\n白頭掻更短\n渾欲不勝簪」\nは五言律詩である。押韻について正しい説明はどれか。"]
+];
+/* 文節・単語に区切る問題（識別の「正しく文節で区切られているのはどれか」など）は、問題文も選択肢も縦書きにする（ver16.07、教員の指示）。
+   区切りの「／」「|」は、縦書きで見やすい横棒（.vsep）にかえる。 */
+function isSplitItem(it){ return !!(it && Array.isArray(it.c) && /(文節|単語)で区切/.test(it.s || "")); }
+function splitVertHtml(s){
+  return String(s).split(/\s*[／|｜]\s*/).map(x => esc(x)).join('<span class="vsep"></span>');
+}
+function questionTextHtml(it){
+  return isSplitItem(it) ? `<div class="vt-wrap"><span class="vt-box">${markQuestionHtml(it.q)}</span></div>` : markQuestionHtml(it.q);
+}
+function choiceLabelHtml(it, oi){
+  if(it.ckb) return kanbunMiniHtml(it.ckb[oi]);
+  return isSplitItem(it) ? `<span class="vt-choice">${splitVertHtml(it.c[oi])}</span>` : esc(it.c[oi]);
 }
 function shuffledOrder(n){
   const a = [...Array(n).keys()];
@@ -10874,7 +10938,7 @@ function renderQuestion(){
     quiz.order = shuffledOrder(it.c.length);
     answerArea = `
       <div class="choices${choicesClass(it)}">
-        ${quiz.order.map((oi,pos)=>`<button class="choice" onclick="answerChoice(${oi})"><span class="choice-num">${pos+1}</span>${it.ckb ? kanbunMiniHtml(it.ckb[oi]) : esc(it.c[oi])}</button>`).join("")}
+        ${quiz.order.map((oi,pos)=>`<button class="choice" onclick="answerChoice(${oi})"><span class="choice-num">${pos+1}</span>${choiceLabelHtml(it, oi)}</button>`).join("")}
       </div>`;
     setupChoiceKeys(pos => answerChoice(quiz.order[pos]), it.c.length);
   }
@@ -10887,7 +10951,7 @@ function renderQuestion(){
       <div class="q-category"><span>${esc(label)}</span>${redoMark}</div>
       ${subInstructionHtml(cat, it)}
       ${kanbunBoxHtml(it.kb)}
-      <div class="q-text">${markQuestionHtml(it.q)}</div>
+      <div class="q-text">${questionTextHtml(it)}</div>
       ${answerArea}
       <div class="feedback" id="fb"></div>
       <div class="btn-row">
@@ -11027,7 +11091,7 @@ function diagRenderQuestion(){
     diag.order = shuffledOrder(it.c.length);
     answerArea = `
       <div class="choices${choicesClass(it)}">
-        ${diag.order.map((oi,pos)=>`<button class="choice" onclick="diagAnswerChoice(${oi})"><span class="choice-num">${pos+1}</span>${it.ckb ? kanbunMiniHtml(it.ckb[oi]) : esc(it.c[oi])}</button>`).join("")}
+        ${diag.order.map((oi,pos)=>`<button class="choice" onclick="diagAnswerChoice(${oi})"><span class="choice-num">${pos+1}</span>${choiceLabelHtml(it, oi)}</button>`).join("")}
       </div>`;
     setupChoiceKeys(pos => diagAnswerChoice(diag.order[pos]), it.c.length);
   }
@@ -11040,7 +11104,7 @@ function diagRenderQuestion(){
       <div class="q-category"><span>🔍 総合診断テスト</span></div>
       ${subInstructionHtml(cat, it)}
       ${kanbunBoxHtml(it.kb)}
-      <div class="q-text">${markQuestionHtml(it.q)}</div>
+      <div class="q-text">${questionTextHtml(it)}</div>
       ${answerArea}
       <div class="feedback" id="diagFb"></div>
       <div class="btn-row">
@@ -15197,7 +15261,7 @@ function hyaRenderQuestion(){
     <div class="card">
       <div class="q-category"><span>百人一首クイズ</span>${redoMark}</div>
       <div class="q-sub">${esc(it.instr)}</div>
-      <div class="q-text">${markQuestionHtml(it.q)}</div>
+      <div class="q-text">${questionTextHtml(it)}</div>
       <div class="choices">${choicesHtml}</div>
       <div class="feedback" id="hyaFb"></div>
       <div class="btn-row">
@@ -16639,7 +16703,7 @@ function renderBattle(){
     battle.order = shuffledOrder(it.c.length);
     answerArea = `
       <div class="choices${choicesClass(it)}">
-        ${battle.order.map((oi,pos)=>`<button class="choice" onclick="battleAnswerChoice(${oi})"><span class="choice-num">${pos+1}</span>${it.ckb ? kanbunMiniHtml(it.ckb[oi]) : esc(it.c[oi])}</button>`).join("")}
+        ${battle.order.map((oi,pos)=>`<button class="choice" onclick="battleAnswerChoice(${oi})"><span class="choice-num">${pos+1}</span>${choiceLabelHtml(it, oi)}</button>`).join("")}
       </div>`;
   }
   screen.innerHTML = `
@@ -16662,7 +16726,7 @@ function renderBattle(){
       <div class="q-category"><span>${esc(CATS[cat].name)}</span><span class="battle-turn-tag">${esc(turnName)}さんの番</span></div>
       ${subInstructionHtml(cat, it)}
       ${kanbunBoxHtml(it.kb)}
-      <div class="q-text">${markQuestionHtml(it.q)}</div>
+      <div class="q-text">${questionTextHtml(it)}</div>
       ${answerArea}
       <div class="feedback" id="fb"></div>
       <div class="btn-row">
@@ -17152,7 +17216,7 @@ function cmShowQuizQuestion(entry){
     cm.order = shuffledOrder(it.c.length);
     answerArea = `
       <div class="choices${choicesClass(it)}">
-        ${cm.order.map((oi,pos)=>`<button class="choice" onclick="cmAnswerChoice(${oi})"><span class="choice-num">${pos+1}</span>${it.ckb ? kanbunMiniHtml(it.ckb[oi]) : esc(it.c[oi])}</button>`).join("")}
+        ${cm.order.map((oi,pos)=>`<button class="choice" onclick="cmAnswerChoice(${oi})"><span class="choice-num">${pos+1}</span>${choiceLabelHtml(it, oi)}</button>`).join("")}
       </div>`;
   }
   // 問題を解いている最中は「クラスマッチをやめる」ボタンを置かない（教員の指示、2026-09-08）。
@@ -17163,7 +17227,7 @@ function cmShowQuizQuestion(entry){
       <div class="boss-timer-bar" style="margin-bottom:12px;"><div class="boss-timer-fill" id="cmTimerFill" style="width:100%"></div></div>
       ${subInstructionHtml(cat, it)}
       ${kanbunBoxHtml(it.kb)}
-      <div class="q-text">${markQuestionHtml(it.q)}</div>
+      <div class="q-text">${questionTextHtml(it)}</div>
       ${answerArea}
       <div class="feedback" id="cmFb"></div>
       <div class="btn-row">
@@ -19838,7 +19902,7 @@ function renderBossBattle(){
       <div class="choices${choicesClass(it)}${bpkLong ? " bpk-long" : ""}">
         ${b.order.map((oi,pos)=>{
           const eliminated = oi === b.eliminatedChoice;
-          return `<button class="choice${eliminated ? " dim" : ""}" ${eliminated ? "disabled" : ""} onclick="bossAnswerChoice(${oi})"><span class="choice-num">${pos+1}</span>${it.ckb ? kanbunMiniHtml(it.ckb[oi]) : esc(it.c[oi])}${eliminated ? "（消去済み）" : ""}</button>`;
+          return `<button class="choice${eliminated ? " dim" : ""}" ${eliminated ? "disabled" : ""} onclick="bossAnswerChoice(${oi})"><span class="choice-num">${pos+1}</span>${choiceLabelHtml(it, oi)}${eliminated ? "（消去済み）" : ""}</button>`;
         }).join("")}
       </div>`;
   }
@@ -19854,7 +19918,7 @@ function renderBossBattle(){
         ${subInstructionHtml(b.itemCat, it)}
         ${kanbunBoxHtml(it.kb)}
         ${bossHasTimeLimit(b.boss) ? `<div class="boss-timer-row" id="bossTimerRow"><div class="boss-timer-bar"><div id="bossTimerFill" class="boss-timer-fill"></div></div></div>` : ""}
-        <div class="boss-q-text">${markQuestionHtml(it.q)}</div>
+        <div class="boss-q-text">${questionTextHtml(it)}</div>
         ${answerArea}
       </div>
       <div class="bpk-g-fb">
@@ -27691,7 +27755,7 @@ function storyRenderQuiz(beat, idx){
       ${progressNote}
       <div class="boss-q-card">
         ${subInstructionHtml(beat.cat, it)}
-        <div class="boss-q-text">${markQuestionHtml(it.q)}</div>
+        <div class="boss-q-text">${questionTextHtml(it)}</div>
         ${answerArea}
         <div class="feedback" id="fb"></div>
         <div class="btn-row"><button class="btn story-advance-btn" id="storyNextBtn" style="display:none" onclick="storyQuizNext()">つぎへ</button></div>
@@ -27816,7 +27880,7 @@ function storyRenderBattle(beat, idx){
       <div class="boss-q-card">
         ${subInstructionHtml(beat.cat, it)}
         <div class="boss-timer-row" id="storyTimerRow"><div class="boss-timer-bar"><div id="storyTimerFill" class="boss-timer-fill"></div></div></div>
-        <div class="boss-q-text">${markQuestionHtml(it.q)}</div>
+        <div class="boss-q-text">${questionTextHtml(it)}</div>
         ${storyBattleHintHtml(beat, it)}
         ${answerArea}
         <div class="feedback" id="fb"></div>
@@ -29086,7 +29150,7 @@ function storyRenderBaseballScreen(){
         <div class="q-level" style="color:#c0392b; font-weight:bold; margin-bottom:6px">${esc(baseballSpeedLabel(bb.batterNumber))}</div>
         ${timerHtml}
         ${subInstructionHtml("yoji", it)}
-        <div class="boss-q-text">${markQuestionHtml(it.q)}</div>
+        <div class="boss-q-text">${questionTextHtml(it)}</div>
         ${choicesHtml}
         ${feedbackHtml}
         <div class="btn-row">${nextBtnHtml}</div>
@@ -30204,7 +30268,7 @@ function storyComboRenderQuestion(){
       <div class="boss-timer-row"><div class="boss-timer-bar"><div id="comboTimerFill" class="boss-timer-fill"></div></div></div>
       <div class="boss-q-card">
         ${subInstructionHtml(c.cat, it)}
-        <div class="boss-q-text">${markQuestionHtml(it.q)}</div>
+        <div class="boss-q-text">${questionTextHtml(it)}</div>
         <div class="choices">
           ${storyRun.order.map((oi,pos)=>`<button class="choice" onclick="storyComboAnswer(${oi})"><span class="choice-num">${pos+1}</span>${esc(it.c[oi])}</button>`).join("")}
         </div>
@@ -40896,6 +40960,6 @@ bootApp();
 </script>
 <!-- 漢検対策モード（2026-12-31〜、まず3級）。問題データと本体。ボタンを押したときに使うだけなので、本体のあとに読む -->
 <script src="kanken3_data.js?v=15.88"></script><script src="kanken_678_data.js?v=15.88"></script><script src="kanken3_data2.js?v=15.88"></script><script src="kanken_p2_data.js?v=15.92"></script><script src="kanken_2_data.js?v=15.99"></script><script src="kanken_45_bushu.js?v=15.88"></script><script src="kanken_45_data.js?v=15.92"></script><script src="kanken_45_data2.js?v=15.92"></script>
-<script src="kanken_yoji_notes.js?v=15.88"></script><script src="kanken_reibun.js?v=15.88"></script><script src="kanken_yomi_add.js?v=15.88"></script><script src="kanken_add_data.js?v=15.88"></script><script src="kanken_mock_add.js?v=15.94"></script><script src="kanken_onkun_data.js?v=15.96"></script><script src="kanken_taigi_one.js?v=15.96"></script><script src="kanken_mock_add2.js?v=16.03"></script><script src="kanken_mode.js?v=16.03"></script><script src="kanken_diag.js?v=15.96"></script><script src="kokugo_shindan_mg_data.js?v=16.01"></script><script src="kokugo_shindan.js?v=16.06"></script>
+<script src="kanken_yoji_notes.js?v=15.88"></script><script src="kanken_reibun.js?v=15.88"></script><script src="kanken_yomi_add.js?v=15.88"></script><script src="kanken_add_data.js?v=15.88"></script><script src="kanken_mock_add.js?v=15.94"></script><script src="kanken_onkun_data.js?v=15.96"></script><script src="kanken_taigi_one.js?v=15.96"></script><script src="kanken_mock_add2.js?v=16.03"></script><script src="kanken_mode.js?v=16.03"></script><script src="kanken_diag.js?v=15.96"></script><script src="kokugo_shindan_mg_data.js?v=16.01"></script><script src="kokugo_shindan.js?v=16.07"></script>
 </body>
 </html>

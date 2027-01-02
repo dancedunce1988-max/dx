@@ -587,7 +587,7 @@ function ksUnitPick(T, u, s, st){
   const near = pool.map(e => ({ e, d:Math.abs(e.b - target) + Math.random() * 0.15
       + ((cnt[grp(e)] || 0) - mn) * (u.cats ? 0.25 : 0.5)                                       // 出し方・ジャンルがかたよらないように
       + (e.ans ? lastA.filter(x => x === e.ans).length * 0.4 : 0)                               // 品詞などで、同じ答えを続けない
-      + (T.seen[e.key] || (st.q && st.q[e.key] && (st.q[e.key].k || 0) >= 3) ? 0.6 : 0) }))     // 前に見た問題・覚えている問題は後回し
+      + (T.seen[e.key] || (st.q && st.q[e.key] && (st.q[e.key].k || 0) >= 3) ? 1.2 : 0) }))     // 前に見た問題・覚えている問題は後回し（ver16.07で0.6→1.2。難しさが大きくずれない限り、初めて見る問題を出す）
     .sort((a, b) => a.d - b.d).slice(0, 6).filter((x, i, l) => x.d <= l[0].d + 0.3);
   return near[Math.floor(Math.random() * near.length)].e;
 }
@@ -628,6 +628,8 @@ function ksPick(ax){
   const avoid = e => T.seen[e.key] || (st.q && st.q[e.key] && (st.q[e.key].k || 0) >= 3);
   const notSeen = pool.filter(e => !avoid(e));
   if(notSeen.length >= 6) pool = notSeen;
+  // 同じ診断の中で、同じ言葉（漢字の読み・書きの語）を別の問題でくり返さない
+  { const words = new Set(T.ans.map(r => ksWordOf(r.e)).filter(Boolean)); const nw = pool.filter(e => !words.has(ksWordOf(e))); if(nw.length) pool = nw; }
   // いまの見立てにいちばん近い難しさ（正解の確率がほぼ半分）。はじめの1周は少しばらす
   const est = ksEstimate(T);
   let target = est.axes[ax].v != null ? est.axes[ax].v : est.theta;
@@ -693,7 +695,7 @@ function ksNext(){
   }else if(e.kind === 'input'){
     if(typeof clearChoiceKeys === 'function') clearChoiceKeys();
     body.innerHTML = `${subInstructionHtml(e.cat, it)}${kanbunBoxHtml(it.kb)}
-      <div class="q-text">${markQuestionHtml(it.q)}</div>
+      <div class="q-text">${typeof questionTextHtml === 'function' ? questionTextHtml(it) : markQuestionHtml(it.q)}</div>
       <div class="ans-row"><input type="text" id="ksIn" class="ans-input" placeholder="${ksE(it.ansPlaceholder || 'ひらがなで入力')}" autocomplete="off" autocapitalize="off"
         onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();ksSubmitInput();}">
       <button class="btn inline" onclick="ksSubmitInput()">決定</button></div>`;
@@ -709,9 +711,9 @@ function ksNext(){
   }else{
     T.order2 = ksShuffle(it.c.map((_, i) => i));
     body.innerHTML = `${subInstructionHtml(e.cat, it)}${kanbunBoxHtml(it.kb)}
-      <div class="q-text">${markQuestionHtml(it.q)}</div>
+      <div class="q-text">${typeof questionTextHtml === 'function' ? questionTextHtml(it) : markQuestionHtml(it.q)}</div>
       <div class="choices${typeof choicesClass === 'function' ? choicesClass(it) : ''}">
-        ${T.order2.map((oi, pos) => `<button class="choice" onclick="ksChoose(${oi})"><span class="choice-num">${pos + 1}</span>${it.ckb ? kanbunMiniHtml(it.ckb[oi]) : ksE(it.c[oi])}</button>`).join('')}
+        ${T.order2.map((oi, pos) => `<button class="choice" onclick="ksChoose(${oi})"><span class="choice-num">${pos + 1}</span>${typeof choiceLabelHtml === 'function' ? choiceLabelHtml(it, oi) : ksE(it.c[oi])}</button>`).join('')}
       </div>`;
     if(typeof setupChoiceKeys === 'function') setupChoiceKeys(pos => ksChoose(T.order2[pos]), it.c.length);
   }
@@ -728,7 +730,7 @@ function ksRenderLabels(e, body){
   let head;
   if(e.mg === '品詞でGO!') head = `<div class="ks-inst">【　】の言葉の品詞は、どれ？</div><div class="q-text">${ksMarkBr(it.q)}</div>`;
   else if(e.mg === '炎狼ラン') head = `<div class="ks-inst">${/\[/.test(it.q) ? '［　］の言葉は' : 'この言葉は'}、尊敬語・謙譲語・丁寧語のどれ？</div>${it.pre ? `<div class="note">${ksE(it.pre)}</div>` : ''}<div class="q-text">${ksMarkBr(it.q)}</div>`;
-  else head = `${subInstructionHtml(e.cat, it)}${kanbunBoxHtml(it.kb)}<div class="q-text">${markQuestionHtml(it.q)}</div>`;
+  else head = `${subInstructionHtml(e.cat, it)}${kanbunBoxHtml(it.kb)}<div class="q-text">${typeof questionTextHtml === 'function' ? questionTextHtml(it) : markQuestionHtml(it.q)}</div>`;
   body.innerHTML = `${head}<div class="choices ks-labels ${e.kind}">${L.map((x, i) => `<button class="choice" onclick="ksChooseLabel(${i})"><span class="choice-num">${i < 9 ? i + 1 : 0}</span>${ksE(x)}</button>`).join('')}</div>`;
   if(typeof setupChoiceKeys === 'function') setupChoiceKeys(pos => ksChooseLabel(pos), L.length);
 }
@@ -742,7 +744,7 @@ function ksRenderBunsetsu(){
   const T = ksT, e = T.cur, chars = [...e.it.q];
   const body = document.getElementById('ksBody'); if(!body) return;
   body.innerHTML = `<div class="ks-inst">文節に区切ろう。区切るところ（字と字の間）をタップしてね。</div>
-    <div class="ks-bs">${chars.map((ch, i) => {
+    <div class="ks-bs ks-vt">${chars.map((ch, i) => {
       // 「、」「。」などの前には区切りを置かない（前の字といっしょに折り返す）
       const punctNext = i < chars.length - 1 && KS_PUNCT.test(chars[i + 1]);
       const gap = i < chars.length - 1 && !punctNext ? `<button class="ks-bs-gap${T.cuts.has(i) ? ' on' : ''}" onclick="ksBsTap(${i})" aria-label="ここで区切る"><i></i></button>` : '';
@@ -847,10 +849,10 @@ function ksAnswered(ok, given, dk){
     if(T.ans.length >= 10 && nOk / T.ans.length < 0.3) T.lvBlocked++;
     else ksLevelUp(e.cat, T);
   }
-  // 前回の診断で出した問題として覚えておく（多くなりすぎないように、1000件まで）
+  // 前回の診断で出した問題として覚えておく（多くなりすぎないように、2000件まで）
   const st = loadStats(), k = ksStore(st);
   k.seen[e.key] = ksToday();
-  const keys = Object.keys(k.seen); if(keys.length > 1000) keys.sort((a, b) => k.seen[a] < k.seen[b] ? -1 : 1).slice(0, keys.length - 1000).forEach(x => delete k.seen[x]);
+  const keys = Object.keys(k.seen); if(keys.length > 2000) keys.sort((a, b) => k.seen[a] < k.seen[b] ? -1 : 1).slice(0, keys.length - 2000).forEach(x => delete k.seen[x]);
   if(KS_COURSE[T.kind].prog) k[KS_COURSE[T.kind].prog] = ksProgressOf(T);
   saveStats(st);
   T.seen = k.seen;
@@ -1098,10 +1100,11 @@ function ksShowResult(idx, opt){
     ${lvTxt ? `<div class="card ks-lvbox">📈 正解した分、ジャンルのレベルが上がりました：${lvTxt}</div>` : ''}
 
     <div class="card" style="text-align:center">
+      <button class="btn" onclick="ksPrintResult(${idx})">📄 PDFにする</button>
       ${qs.length ? `<button class="btn secondary" onclick="ksShowReview()">📝 答えた問題をふりかえる（${qs.length}問）</button>` : ''}
       ${k.results.length >= 2 ? '<button class="btn secondary" onclick="ksShowHistory()">📈 これまでの診断</button>' : ''}
       <button class="btn" onclick="ksShowStart()">診断のメニューへ</button>
-      <p class="note">終了：${ksE(ksDateStr(res.date))}　${ksE(KS_COURSE[res.kind] ? KS_COURSE[res.kind].name : '')}（${res.n || 0}問）<br>
+      <p class="note">「PDFにする」は、印刷の画面で送り先を「PDFに保存」にしてください。<br>終了：${ksE(ksDateStr(res.date))}　${ksE(KS_COURSE[res.kind] ? KS_COURSE[res.kind].name : '')}（${res.n || 0}問）<br>
         ※ 学年は、今のところのめやすです。${res.kind === 'precise' ? 'この診断の答えだけで判定しています。' : 'ふだんのドリルの記録も、少しだけ判定に入っています。'}</p>
     </div>
     <div class="btn-row"><button class="btn secondary" onclick="showHome()">ホームへ</button></div>`;
@@ -1160,6 +1163,132 @@ function ksCardHtml(a, res, prev, myG, qs, B){
       ${x.sd >= 0.85 ? '<div class="note">もう少し問題を解くと、はっきりします。</div>' : ''}
       ${rows ? `<details><summary>ジャンルごとの正答（今回の診断）</summary><table>${rows}</table></details>` : ''}
     </div>`;
+}
+
+/* ---------- 結果をPDFにする（ver16.07、教員の指示）----------
+   A4たて1枚の「結果シート」を組み、印刷の画面を開く（送り先で「PDFに保存」を選ぶ）。ライブラリを使わないので、zip版でも動く。
+   何ができていて何ができていないかを、①8つの力の表 ②できていること／まだできていないこと ③ジャンルごとの正答 ④まちがえた問題 の順にまとめる。
+   入りきらないときは、全体を縮めて必ず1枚に収める。 */
+function ksPlain(s){ return String(s == null ? '' : s).replace(/<[^>]+>/g, '').replace(/[《》]/g, '').replace(/\s*\n\s*/g, ' ').trim(); }
+function ksCut(s, n){ s = ksPlain(s); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+function ksQAOf(e){
+  const it = e.it;
+  if(e.kind === 'hand') return { q:ksPlain(it.html || it.word || ''), a:it.ansText || it.target || '' };
+  if(e.kind === 'bunsetsu') return { q:'文節に区切る：' + it.q, a:it.parts.join('／') };
+  if(e.kind === 'yj') return { q:'読む順：' + it.p.white, a:it.p.kudashi.replace(/\([^)]*\)/g, '') };
+  if(e.kind === 'kt') return { q:'返り点をつける：' + it.p.kudashi.replace(/\([^)]*\)/g, ''), a:it.p.chars.map(c => c.ch + (c.mark ? '〔' + c.mark + '〕' : '')).join('') };
+  if(e.kind === 'pos10' || e.kind === 'keigo3') return { q:(it.pre ? it.pre + ' ' : '') + it.q, a:e.ans };
+  const sub = ksPlain(it.s || '').replace(/[。．]$/, '');   // 問題文が短い（「宰」だけなど）ときは、指示の文もそえる
+  return { q:(ksPlain(it.q).length <= 12 && sub ? ksCut(sub, 18) + '：' : '') + it.q, a:e.kind === 'choice' ? it.c[it.a] : (it.ans || []).join('／') };
+}
+function ksPrintResult(idx){
+  ksInjectCss();
+  const st = loadStats(), k = ksStore(st);
+  if(idx == null) idx = k.results.length - 1;
+  const res = k.results[idx]; if(!res) return;
+  const prev = ksPrevOf(k.results, idx), part = ksIsPartial(res);
+  const qs = idx === k.results.length - 1 ? (k.lastQs || []) : [];
+  const B = ksBuildBank();
+  if(qs.some(q => q.key.indexOf('kk:') === 0)) ksHandBank();
+  const myG = ksGradeV(res.grade);
+  const gName = (KS_GRADES.find(x => x.g === res.grade) || {}).nm || '';
+  const C = KS_COURSE[res.kind] || { name:'', icon:'' };
+  const type = ksTypeOf(res);
+  const axOfCat = c => (KS_AXES.find(a => a.cats.includes(c)) || {}).k || (c === '__hand' || /^kws|^kk/.test(c) ? 'write' : null);
+  // ジャンルごとの正答（今回の診断の1問ずつの記録があればそれから。前の結果は、ジャンルごとの数だけ）
+  const cat = {}, wrong = [];
+  if(qs.length){
+    qs.forEach(q => {
+      const e = B.byKey[q.key]; if(!e) return;
+      const c = e.kind === 'hand' ? '__hand' : e.cat;
+      const x = cat[c] = cat[c] || { ok:0, n:0, ax:e.ax }; x.n++; if(q.ok) x.ok++;
+      if(!q.ok) wrong.push({ e, q });
+    });
+  }else Object.keys(res.cats || {}).forEach(c => { cat[c] = { ok:res.cats[c][0], n:res.cats[c][1], ax:axOfCat(c) }; });
+  const rate = x => x.n ? x.ok / x.n : 0;
+  const mark = x => x.n === 0 ? '' : rate(x) >= 0.8 ? '◎' : rate(x) >= 0.6 ? '○' : rate(x) >= 0.4 ? '△' : '×';
+  const catKeys = Object.keys(cat).sort((a, b) => KS_AXES.findIndex(x => x.k === cat[a].ax) - KS_AXES.findIndex(x => x.k === cat[b].ax) || rate(cat[b]) - rate(cat[a]));
+  // 8つの力の表
+  const axRows = KS_AXES.map(a => {
+    const x = res.axes[a.k];
+    if(!x || x.v == null) return `<tr class="off"><td class="nm"><span style="color:${a.c}">${a.ic}</span> ${ksE(a.nm)}</td><td colspan="6" class="note">未計測</td></tr>`;
+    const p = prev && prev.axes[a.k] && prev.axes[a.k].v != null ? prev.axes[a.k].v : null;
+    const d = x.v - myG;
+    const rel = d >= 0.5 ? '<b class="up">◎ めやすより上</b>' : d >= -0.5 ? '○ めやすくらい' : d >= -1.5 ? '<b class="dn">△ めやすより少し下</b>' : '<b class="dn">× めやすより下</b>';
+    const ch = p == null ? '―' : Math.abs(x.v - p) < 0.25 ? 'ほぼ同じ' : x.v > p ? '<b class="up">⬆ のびた</b>' : '<b class="dn">⬇ 下がった</b>';
+    const n = Object.keys(cat).filter(c => cat[c].ax === a.k).reduce((s, c) => [s[0] + cat[c].ok, s[1] + cat[c].n], [0, 0]);
+    return `<tr><td class="nm"><span style="color:${a.c}">${a.ic}</span> ${ksE(a.nm)}</td><td class="rk">${ksRank(x.v)}</td>
+      <td>${ksE(ksGradeText(x.v))}<div class="bar"><i style="width:${ksPos(x.v)}%;background:${a.c}"></i><u style="left:${ksPos(myG)}%"></u></div></td>
+      <td>${rel}</td><td>${ch}</td><td class="st">${ksStars(x.sd)}</td><td class="num">${n[1] ? `${n[0]}／${n[1]}` : '―'}</td></tr>`;
+  }).join('');
+  // できていること／まだできていないこと
+  const measured = KS_AXES.filter(a => res.axes[a.k] && res.axes[a.k].v != null);
+  const goodAx = measured.filter(a => res.axes[a.k].v >= myG + 0.5), weakAx = measured.filter(a => res.axes[a.k].v < myG - 0.5);
+  const goodCat = catKeys.filter(c => cat[c].n >= 2 && rate(cat[c]) >= 0.75 || cat[c].n === 1 && cat[c].ok === 1);
+  const weakCat = catKeys.filter(c => cat[c].n >= 1 && rate(cat[c]) < 0.5).sort((a, b) => rate(cat[a]) - rate(cat[b]) || cat[b].n - cat[a].n);
+  const catTag = c => `<span class="tag">${ksE(ksCatLabel(c))} <small>${cat[c].ok}/${cat[c].n}</small></span>`;
+  const sortedAx = measured.slice().sort((a, b) => res.axes[a.k].v - res.axes[b.k].v);
+  const next = sortedAx.slice(0, Math.min(2, Math.max(0, sortedAx.length - 1))).map(a => { const c = ksWeakCat(res, a.k, qs); return c ? `${a.ic} ${ksE(a.nm)} → 「${ksE(ksCatLabel(c))}」` : ''; }).filter(Boolean);
+  // 正確診断：ジャンルごとの見きわめ
+  const units = res.units ? KS_UNITS.filter(u => res.units[u.id]).map(u => { const x = res.units[u.id], a = KS_AX[u.ax]; const d = x.v - myG;
+    return `<div class="kp-ur"><span class="cn" style="border-left:4px solid ${a.c}">${ksE(u.nm)}</span><span class="lv">${ksUnitLevelText(x)}<span class="bar"><i style="width:${ksPos(x.v)}%;background:${a.c}"></i><u style="left:${ksPos(myG)}%"></u></span></span><span>${d >= 0.5 ? '<b class="up">◎ 上</b>' : d >= -0.5 ? '○ くらい' : d >= -1.5 ? '<b class="dn">△ 少し下</b>' : '<b class="dn">× 下</b>'}</span><span class="num">${x.ok}／${x.n}</span></div>`; }).join('') : '';
+  const WMAX = 26;
+  const wrongHtml = wrong.slice(0, WMAX).map(({ e, q }) => { const qa = ksQAOf(e); const A = KS_AX[e.ax] || {};
+    return `<li><span class="wc" style="color:${A.c || '#555'}">${ksE(e.kind === 'hand' ? '書き取り' : e.mg || ksCatLabel(e.cat))}</span> ${ksE(ksCut(qa.q, 38))}<br><span class="wa">正解：<b>${ksE(ksCut(qa.a, 30))}</b>　${q.dk ? 'わからない' : 'あなた：' + ksE(ksCut(q.given, 18))}</span></li>`; }).join('');
+  const radar = ksRadarInner(res, prev, 120, true, myG).replace(/ksGradNow/g, 'ksGradPr').replace(/ onclick="[^"]*"/g, '');
+  const ver = ((document.querySelector('.ver-tag') || {}).textContent || '').trim();
+  const html = `<div class="kp-sheet">
+    <div class="kp-head"><div><b>国語知識力診断　結果シート</b>　${C.icon} ${ksE(C.name)}（${res.n || 0}問）</div>
+      <div><span>受けた日：${ksE(ksDateStr(res.date))}　学年：${ksE(gName)}</span><span>名前（　　　　　　　　　　　　）</span></div></div>
+    <div class="kp-top">
+      <svg class="kp-radar" viewBox="-215 -180 430 360">${radar}</svg>
+      <div class="kp-sum">
+        ${part ? `<div class="kp-big">🎯 ${Object.keys(res.units || {}).length}ジャンルを見きわめ</div>` : `<div class="kp-big">国語知識力 <span>${res.power}</span>${prev ? `<small>（前回より ${res.power >= prev.power ? '＋' : '−'}${Math.abs(res.power - prev.power)}）</small>` : '<small>（はじめての診断）</small>'}</div>
+        <div>全体の力：<b>${ksE(ksGradeText(res.theta))}</b></div>
+        <div>タイプ：<b>『${ksE(type.nm)}』</b> <span class="note">${ksE(type.desc)}</span></div>`}
+        <div class="kp-cmt">🐲 ${ksE(ksComment(res, prev))}</div>
+        <div class="kp-leg"><i class="g"></i>金の点線＝あなたの学年（${ksE(gName)}）のめやす　${prev ? '<i class="p"></i>灰色の点線＝前回' : ''}</div>
+      </div>
+    </div>
+    <h4>① 8つの力</h4>
+    <table class="kp-t"><tr><th>力</th><th>ランク</th><th>今の力（学年でいうと）</th><th>学年のめやすと比べて</th><th>前回から</th><th>確かさ</th><th>今回の正答</th></tr>${axRows}</table>
+    <div class="kp-two">
+      <div class="kp-box ok"><h4>✅ できていること</h4>
+        ${goodAx.length ? `<div>学年のめやすより上の力：<b>${goodAx.map(a => a.ic + ksE(a.nm)).join('、')}</b></div>` : ''}
+        ${goodCat.length ? `<div>よく正解したジャンル：${goodCat.map(catTag).join('')}</div>` : ''}
+        ${!goodAx.length && !goodCat.length ? '<div class="note">今回は、はっきり「できている」と言えるジャンルはまだありません。</div>' : ''}</div>
+      <div class="kp-box ng"><h4>🔺 まだできていないこと</h4>
+        ${weakAx.length ? `<div>学年のめやすに届いていない力：<b>${weakAx.map(a => a.ic + ksE(a.nm)).join('、')}</b></div>` : ''}
+        ${weakCat.length ? `<div>正解が半分未満のジャンル：${weakCat.map(catTag).join('')}</div>` : ''}
+        ${!weakAx.length && !weakCat.length ? '<div class="note">今回は、大きな苦手は見つかりませんでした。</div>' : ''}
+        ${next.length ? `<div class="kp-next">次にきたえるとよい：${next.join('　')}</div>` : ''}</div>
+    </div>
+    ${units ? `<h4>② ジャンルごとの見きわめ（正確診断）　<span class="note">学年のめやすと比べて　◎上　○くらい　△少し下　×下　／正答の数</span></h4><div class="kp-units">${units}</div>` : `
+    <h4>② ジャンルごとの正答（今回の診断）　<span class="note">◎8割以上　○6割以上　△4割以上　×4割未満</span></h4>
+    ${catKeys.length ? `<div class="kp-cats">${catKeys.map(c => { const x = cat[c], a = KS_AX[x.ax] || { c:'#888' }; return `<div class="kp-c"><span class="mk">${mark(x)}</span><span class="cn" style="border-left:4px solid ${a.c}">${ksE(ksCatLabel(c))}</span><span class="num">${x.ok}／${x.n}</span><span class="bar"><i style="width:${Math.round(rate(x) * 100)}%;background:${a.c}"></i></span></div>`; }).join('')}</div>` : '<div class="note">ジャンルごとの記録はありません。</div>'}`}
+    ${!qs.length ? '<div class="note" style="margin-top:4px">※ 前の診断の結果なので、1問ずつの記録（まちがえた問題）はのっていません。</div>' : ''}
+    ${qs.length ? `<h4>③ まちがえた・わからなかった問題（${wrong.length}問${wrong.length > WMAX ? `のうち${WMAX}問` : ''}）</h4>
+    ${wrong.length ? `<ol class="kp-w">${wrongHtml}</ol>` : '<div class="note">ありません。すべて正解！</div>'}` : ''}
+    <div class="kp-foot">ランク：SS 入試のさらに上／S 入試レベル／A 中3／B 中2／C 中1／D 小学校。確かさの★が多いほど、判定がはっきりしています。
+      力に合わせて問題の難しさが変わるので、正答の数より「今の力」で比べてください。${res.kind === 'precise' ? 'この診断の答えだけで判定しています。' : 'ふだんのドリルの記録も、少しだけ判定に入っています。'}　知識ドリルDX ${ksE(ver)}</div>
+  </div>`;
+  let el = document.getElementById('ksPrint');
+  if(!el){ el = document.createElement('div'); el.id = 'ksPrint'; document.body.appendChild(el); }
+  el.innerHTML = html;
+  // 1枚に収まるように縮める（A4たて・余白8mm ＝ 194×281mm）
+  el.classList.add('measure');
+  const sh = el.querySelector('.kp-sheet');
+  const maxH = (281 * 96 / 25.4) * 0.97;   // 少しゆとりをもたせる
+  for(const f of [1, 0.95, 0.9, 0.86, 0.82, 0.78, 0.74, 0.7, 0.66, 0.62, 0.58, 0.54, 0.5]){   // 文字の大きさを少しずつ小さくして、1枚に収まる大きさをさがす
+    sh.style.setProperty('--f', f);
+    if(sh.scrollHeight <= maxH) break;
+  }
+  el.classList.remove('measure');
+  const title = document.title, d = new Date(res.date);
+  document.title = `国語知識力診断_${C.name}_${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+  const back = () => { document.title = title; window.removeEventListener('afterprint', back); };
+  window.addEventListener('afterprint', back);
+  setTimeout(() => { window.print(); setTimeout(back, 1500); }, 60);
 }
 
 /* ---------- ふりかえり ---------- */
@@ -1352,6 +1481,12 @@ function ksInjectCss(){
   .ks-bs-gap i{position:absolute;left:50%;top:6px;bottom:6px;width:2px;margin-left:-1px;background:#ddd;border-radius:2px;}
   .ks-bs-gap:hover i{background:#aab;}
   .ks-bs-gap.on i{width:4px;margin-left:-2px;top:0;bottom:0;background:#c0392b;}
+  /* 縦書き（ver16.07、教員の指示）：字は上から下へ、長い文は左の行へ折り返す。区切りの線は横向き */
+  .ks-bs.ks-vt{writing-mode:vertical-rl;flex-direction:row;max-height:min(58vh,30rem);width:fit-content;max-width:100%;margin:14px auto;align-content:flex-start;justify-content:flex-start;row-gap:18px;column-gap:0;font-size:1.55rem;}
+  .ks-vt .ks-bs-ch{padding:0 4px;} .ks-vt .ks-bs-u{display:inline-flex;}
+  .ks-vt .ks-bs-gap{width:48px;height:18px;}
+  .ks-vt .ks-bs-gap i{left:6px;right:6px;top:50%;bottom:auto;width:auto;height:2px;margin:-1px 0 0 0;}
+  .ks-vt .ks-bs-gap.on i{left:0;right:0;width:auto;height:4px;margin:-2px 0 0 0;}
   .ks-kb{display:flex;flex-direction:column;align-items:center;gap:4px;margin:10px auto;}
   .ks-kc{position:relative;width:4.4rem;height:3.6rem;display:flex;align-items:center;justify-content:center;border:none;background:none;font:inherit;padding:0;}
   .ks-kc.tap{cursor:pointer;border:1px dashed #ccc;border-radius:10px;background:#fff;}
@@ -1373,7 +1508,53 @@ function ksInjectCss(){
     svg.ks-radar{max-width:none;} .ks-power{font-size:3.3rem;} .ks-tname{font-size:1.25rem;}
     .ks-pgems{gap:7px;} .ks-pgem{width:18px;height:18px;}
     .ks-labels.pos10{grid-template-columns:repeat(2,1fr);}
-  }`;
+  }
+  /* 結果シート（PDF）。画面ではかくし、印刷のときだけ出す */
+  #ksPrint{display:none;}
+  #ksPrint.measure{display:block;position:absolute;left:-10000px;top:0;width:194mm;}
+  @page{size:A4 portrait;margin:8mm;}
+  @media print{
+    body > *:not(#ksPrint){display:none !important;}
+    body{background:#fff !important;margin:0;padding:0;}
+    #ksPrint{display:block;width:194mm;}
+  }
+  .kp-sheet{--f:1;font-family:"Yu Gothic","YuGothic","Hiragino Sans","Meiryo",sans-serif;font-size:calc(9.2pt * var(--f));line-height:1.4;color:#222;width:194mm;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+  .kp-sheet h4{font-size:1.141em;margin:7px 0 3px;padding:1px 6px;border-left:5px solid #6c3483;background:#f4eefa;}
+  .kp-sheet .note{color:#666;font-size:0.87em;font-weight:normal;}
+  .kp-head{display:flex;flex-direction:column;border-bottom:2.5px solid #6c3483;padding-bottom:3px;gap:1px;} .kp-head > div:last-child{display:flex;justify-content:space-between;}
+  .kp-head b{font-size:1.467em;color:#4a235a;}
+  .kp-top{display:flex;gap:10px;align-items:center;margin-top:4px;}
+  .kp-radar{width:calc(74mm * var(--f));height:calc(62mm * var(--f));flex:0 0 auto;}
+  .kp-sum{flex:1;display:flex;flex-direction:column;gap:3px;}
+  .kp-big{font-size:1.304em;font-weight:bold;} .kp-big span{font-size:1.83em;color:#6c3483;margin:0 4px;} .kp-big small{font-size:.75em;color:#555;}
+  .kp-cmt{background:#fbf7e9;border-radius:6px;padding:4px 7px;}
+  .kp-leg{font-size:0.87em;color:#555;} .kp-leg i{display:inline-block;width:18px;height:0;border-top:2px dashed #d4a017;vertical-align:middle;margin-right:3px;} .kp-leg i.p{border-top-color:#888;margin-left:6px;}
+  .kp-t{width:100%;border-collapse:collapse;font-size:0.957em;}
+  .kp-t th{background:#efe9f5;font-weight:bold;font-size:0.87em;padding:2px 3px;border:1px solid #d9cfe6;}
+  .kp-t td{padding:2px 4px;border:1px solid #e2dcea;vertical-align:middle;}
+  .kp-t td.nm{white-space:nowrap;font-weight:bold;} .kp-t td.num{text-align:center;white-space:nowrap;} .kp-t td.st{white-space:nowrap;color:#d4a017;} .kp-t td.st s{color:#ddd;text-decoration:none;}
+  .kp-t td.rk{text-align:center;font-weight:900;font-size:1.141em;color:#4a235a;} .kp-t tr.off td{color:#aaa;}
+  .kp-t .bar,.kp-c .bar{position:relative;display:block;height:5px;background:#eee;border-radius:3px;margin-top:2px;overflow:visible;}
+  .kp-t .bar i,.kp-c .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;}
+  .kp-t .bar u{position:absolute;top:-2px;bottom:-2px;width:2px;background:#d4a017;}
+  .kp-sheet .up{color:#1e8449;} .kp-sheet .dn{color:#c0392b;}
+  .kp-two{display:flex;gap:6px;margin-top:6px;} .kp-box{flex:1;border:1.5px solid;border-radius:7px;padding:3px 7px 5px;}
+  .kp-box h4{margin:2px 0 3px;border:none;background:none;padding:0;}
+  .kp-box.ok{border-color:#58a06f;background:#f3faf5;} .kp-box.ng{border-color:#d9825b;background:#fdf5f0;}
+  .kp-box > div{margin:2px 0;}
+  .kp-sheet .tag{display:inline-block;border:1px solid #ccc;background:#fff;border-radius:10px;padding:0 6px;margin:1px 2px;font-size:0.902em;} .kp-sheet .tag small{color:#777;}
+  .kp-next{font-weight:bold;color:#a04000;}
+  .kp-cats{display:grid;grid-template-columns:repeat(3,1fr);gap:2px 10px;}
+  .kp-c{display:grid;grid-template-columns:1.3em 1fr auto 18mm;align-items:center;gap:4px;font-size:0.924em;border-bottom:1px dotted #ddd;padding:1px 0;}
+  .kp-c .mk{font-weight:900;text-align:center;} .kp-c .cn{padding-left:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} .kp-c .bar{margin:0;}
+  .kp-w{columns:2;column-gap:8mm;margin:2px 0 0;padding-left:2.2em;font-size:0.891em;}
+  .kp-w li{break-inside:avoid;margin-bottom:2px;} .kp-w .wc{font-weight:bold;font-size:0.826em;} .kp-w .wa{color:#444;}
+  .kp-units{display:grid;grid-template-columns:1fr 1fr;gap:1px 10px;}
+  .kp-ur{display:grid;grid-template-columns:9em 1fr 5.2em 3.4em;align-items:center;gap:5px;font-size:.92em;border-bottom:1px dotted #ddd;padding:1px 0;}
+  .kp-ur .cn{padding-left:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:bold;} .kp-ur .num{text-align:right;white-space:nowrap;}
+  .kp-ur .lv{font-size:.9em;white-space:nowrap;} .kp-ur .bar{position:relative;display:block;height:4px;background:#eee;border-radius:3px;margin-top:1px;}
+  .kp-ur .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;} .kp-ur .bar u{position:absolute;top:-2px;bottom:-2px;width:2px;background:#d4a017;}
+  .kp-foot{margin-top:6px;border-top:1px solid #ccc;padding-top:3px;font-size:0.815em;color:#666;}`;
   document.head.appendChild(s);
 }
 
@@ -1381,7 +1562,7 @@ function ksInjectCss(){
 window.ksCurrent = () => (ksT && ksT.cur) ? { kind:ksT.cur.kind, b:ksT.cur.b, ax:ksT.cur.ax, cat:ksT.cur.cat, a:ksT.cur.it.a, ans:ksT.cur.kind === 'input' ? ksT.cur.it.ans : ksT.cur.ans, parts:ksT.cur.it.parts, p:ksT.cur.it.p } : null;
 window.ksBankInfo = () => { const B = ksBuildBank(); const o = { nGuess:B.nGuess, nCurSkip:B.nCurSkip, nEasy:B.nEasy }; KS_AXES.forEach(a => { o[a.k] = {}; B.byAxis[a.k].forEach(e => { const k = e.mg || e.kind; o[a.k][k] = (o[a.k][k] || 0) + 1; }); }); return o; };   // 動作確認用（今の問題の情報を読むだけ）
 Object.assign(window, { ksShowStart, ksPickGrade, ksDropProgress, ksBegin, ksResume, ksChoose, ksSubmitInput, ksDontKnow, ksQuit,
-  ksNext, ksShowResult, ksShowReview, ksShowHistory, ksJumpCard, ksGoTrain, KS_AXES,
+  ksNext, ksShowResult, ksShowReview, ksShowHistory, ksPrintResult, ksJumpCard, ksGoTrain, KS_AXES,
   ksShowPrecise, ksSetScope, ksFinishEarly,
   ksSetOpt, ksChooseLabel, ksBsTap, ksSubmitBunsetsu, ksYjTap, ksYjUndo, ksSubmitYj, ksKtPick, ksKtSlot, ksSubmitKt });
 })();
